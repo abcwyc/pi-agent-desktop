@@ -182,6 +182,10 @@ interface Props {
 
 export interface ChatInputHandle {
   insertText: (text: string) => void;
+  /** An extension's `setEditorText()`: the draft becomes `text`, as pi's editor `setText()` does. */
+  setText: (text: string) => void;
+  /** An extension's `pasteToEditor()`: `text` at the caret as typed, like a paste. */
+  pasteText: (text: string) => void;
   /** C3: a quote at the caret, starting a paragraph of its own. */
   insertQuote: (text: string) => void;
   insertIfEmpty: (text: string) => void;
@@ -968,6 +972,45 @@ export const ChatInput = forwardRef<ChatInputHandle, Props>(function ChatInput({
   attachedImagesRef.current = attachedImages;
 
   useImperativeHandle(ref, () => ({
+    setText(text: string) {
+      // An extension's setEditorText(): pi's editor setText() replaces the draft (empty clears it).
+      const ta = textareaRef.current;
+      valueRef.current = text;
+      setValue(text);
+      setAtQuery(null);
+      setHashQuery(null);
+      requestAnimationFrame(() => {
+        if (!ta) return;
+        ta.setSelectionRange(text.length, text.length);
+        ta.focus();
+        ta.style.height = "auto";
+        ta.style.height = `${Math.min(ta.scrollHeight, 200)}px`;
+      });
+    },
+    pasteText(text: string) {
+      // An extension's pasteToEditor(): text at the caret, as pi's TUI pastes it. An empty
+      // paste inserts nothing; over a selection it would delete it.
+      if (!text) return;
+      const ta = textareaRef.current;
+      if (!ta) {
+        setValue((v) => v + text);
+        return;
+      }
+      const start = ta.selectionStart ?? ta.value.length;
+      const end = ta.selectionEnd ?? ta.value.length;
+      const next = ta.value.slice(0, start) + text + ta.value.slice(end);
+      valueRef.current = next;
+      setValue(next);
+      setAtQuery(null);
+      setHashQuery(null);
+      requestAnimationFrame(() => {
+        const pos = start + text.length;
+        ta.setSelectionRange(pos, pos);
+        ta.focus();
+        ta.style.height = "auto";
+        ta.style.height = `${Math.min(ta.scrollHeight, 200)}px`;
+      });
+    },
     insertIfEmpty(text: string) {
       const ta = textareaRef.current;
       const current = ta ? ta.value : value;
