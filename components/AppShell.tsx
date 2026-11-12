@@ -1808,6 +1808,13 @@ export function AppShell() {
     });
   }, [fileTabs, terminalTabs, artifactTabs, visibleSideTabs]);
 
+  // An extension's ctx.shutdown() ended the session's runtime, as pi quits: leave it the
+  // way a deleted session is left (the refreshed list shows whether its file remains).
+  const handleSessionEnded = useCallback((sessionId: string) => {
+    handleSessionDeleted(sessionId);
+    handleCloseFileTab(`agent:${sessionId}`);
+  }, [handleSessionDeleted, handleCloseFileTab]);
+
   // --- C1: side chats in right-panel tabs ---
   // Restored once from this browser tab, then written back on every change.
   useEffect(() => {
@@ -3024,6 +3031,7 @@ export function AppShell() {
               newSessionCwd={effectiveNewSessionCwd}
               newSessionDraftKey={newSessionDraftKey}
               onAgentEnd={handleAgentEnd}
+              onSessionEnded={handleSessionEnded}
               onAttentionNeeded={handleAttentionNeeded}
               onSessionCreated={handleSessionCreated}
               onSessionForked={handleSessionForked}
@@ -3360,6 +3368,7 @@ export function AppShell() {
             <div className="session-chat-panel" key={activeSideTab.sessionId}>
               <SessionChatPanel
                 sessionId={activeSideTab.sessionId}
+                onSessionEnded={handleSessionEnded}
                 running={runningSessionIds.has(activeSideTab.sessionId)}
                 modelsRefreshKey={modelsRefreshKey}
                 onAgentEnd={() => setRefreshKey((key) => key + 1)}
