@@ -130,7 +130,7 @@ function AgentRow({
   const side = sideTitle !== undefined;
   const relation = session.relation?.kind === "subagent" ? session.relation : null;
   const status: SubagentSessionStatus = running ? "running" : relation?.status ?? "completed";
-  const primary = main ? t("agentSwitcher.main") : side ? sideTitle : relation?.description || sessionTitle(session);
+  const primary = main ? t("agentSwitcher.main") : side ? sideTitle : session.name || relation?.description || sessionTitle(session);
   const secondary = main
     ? sessionTitle(session)
     : `${side ? t("agentSwitcher.sideChat") : relation?.profile ?? t("agentSwitcher.subagent")} · ${formatRelativeTime(session.modified, locale)}`;
