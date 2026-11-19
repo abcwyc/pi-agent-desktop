@@ -3,6 +3,7 @@ import { existsSync, mkdirSync, readFileSync, realpathSync } from "fs";
 import { basename, dirname, join, resolve } from "path";
 import { promisify } from "util";
 import { allowFileRoot } from "./allowed-roots";
+import { projectGitEnvironment } from "./git-environment";
 import { samePath, toNativePath } from "./paths";
 
 const execFileAsync = promisify(execFile);
@@ -62,7 +63,7 @@ async function git(cwd: string, args: string[], timeoutMs = 10_000): Promise<str
     // detection in the DELETE route) works regardless of system language.
     // GIT_TERMINAL_PROMPT=0 makes credential-hungry network commands (fetch)
     // fail fast instead of blocking the timeout on an invisible prompt.
-    env: { ...process.env, LC_ALL: "C", GIT_TERMINAL_PROMPT: "0" },
+    env: { ...projectGitEnvironment(), GIT_TERMINAL_PROMPT: "0" },
   });
   return stdout.trim();
 }
