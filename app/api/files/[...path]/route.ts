@@ -41,6 +41,7 @@ import { filePathFromApiSegments, isWindowsAbsolutePath, samePath } from "@/lib/
 import { hasParentDirectorySegment, hasWindowsStreamSegment } from "@/lib/path-security";
 import { registerFileWatch } from "@/lib/file-watch-registry";
 import { pageStreamLabel, registerPageStream } from "@/lib/page-stream-registry";
+import { frameAncestorsDirective } from "@/lib/frame-ancestors";
 
 const IGNORED_NAMES = new Set([
   "node_modules", ".git", ".next", "dist", "build", "__pycache__",
@@ -523,7 +524,7 @@ function streamFile(filePath: string, stat: fs.Stats, contentType: string, range
   // <img> preview embedding ignores them.
   if (contentType === "image/svg+xml") {
     headers["Content-Security-Policy"] =
-      "default-src 'none'; img-src data:; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-ancestors 'self'";
+      `default-src 'none'; img-src data:; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; ${frameAncestorsDirective()}`;
     headers["Referrer-Policy"] = "no-referrer";
   }
 
@@ -786,7 +787,7 @@ export async function GET(
         headers: {
           "Content-Type": "text/html; charset=utf-8",
           "Cache-Control": "no-cache",
-          "Content-Security-Policy": "default-src 'none'; img-src data:; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-ancestors 'self'",
+          "Content-Security-Policy": `default-src 'none'; img-src data:; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; ${frameAncestorsDirective()}`,
           "Referrer-Policy": "no-referrer",
           "X-Content-Type-Options": "nosniff",
         },
