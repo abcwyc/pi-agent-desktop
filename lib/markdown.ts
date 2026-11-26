@@ -52,13 +52,19 @@ export function markdownAppUrlTransform(value: string): string {
   return appLinkPattern.test(value) ? value : defaultUrlTransform(value);
 }
 
+// A bare file name with a line suffix (`app.ts:42`): isBareFileLineHref() in
+// lib/file-links.ts, repeated because this module imports no local one (its
+// tests load it without a bundler).
+const BARE_FILE_LINE_HREF = /^[^\s/:?#]+\.[a-zA-Z0-9]+:\d+(?:[:-]\d+)?(?:[?#]|$)/;
+
 /**
- * Also keeps `file:` links, for renderers that open local files in the app, and
+ * Also keeps `file:` links and a bare file name with a line suffix (`app.ts:42`,
+ * which reads as a scheme), for renderers that open local files in the app, and
  * turns a provider's local `sandbox:/absolute/path` alias into that path.
  */
 export function markdownUrlTransform(value: string): string {
   const localValue = normalizeSandboxFileHref(value);
-  return /^file:/i.test(localValue) ? localValue : markdownAppUrlTransform(localValue);
+  return /^file:/i.test(localValue) || BARE_FILE_LINE_HREF.test(localValue) ? localValue : markdownAppUrlTransform(localValue);
 }
 
 /** A link that leaves the page: it names a scheme or another host. */
