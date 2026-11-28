@@ -765,7 +765,7 @@ export const enLocale: LocalePlugin = {
     "transcriptNotice.foldCacheMiss": "cache miss {tokens} tokens{cost}",
     "transcriptNotice.foldCacheMisses": "{count} cache misses {tokens} tokens{cost}",
     "settings.cacheMissNotices": "Show cache and cost notices",
-    "settings.cacheMissNoticesDescription": "pi's showCacheMissNotices: cache misses, cache warming, compaction cost and Anthropic dropping thinking blocks, in the chat. Saved to the global settings.json; a project's .pi/settings.json can override it.",
+    "settings.cacheMissNoticesDescription": "pi's four notices.* settings at once: cache misses, cache warming, compaction cost and providers dropping reasoning, in the chat. Saved to the global settings.json; a project's .pi/settings.json can override each one.",
     "chat.filesWritten": "Files changed",
     "chat.openWrittenFile": "Open {name}",
     "chat.writtenFileMissing": "No longer exists",

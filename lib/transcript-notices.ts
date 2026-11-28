@@ -1,5 +1,5 @@
-// Client-safe: the transcript notices pi's TUI shows under `showCacheMissNotices`
-// (#1265). The server derives them from the session entries
+// Client-safe: the transcript notices pi's TUI shows under its `notices.*`
+// settings (#1265). The server derives them from the session entries
 // (lib/transcript-notices-server.ts) and hangs them on the chat message they
 // follow; the chat renders them as one line each.
 
