@@ -4,7 +4,7 @@ import { join } from "node:path";
 import type { AgentUsage, SessionEntry } from "./types";
 import { withTranscriptNotices, type TranscriptNotice } from "./transcript-notices";
 
-// The notices pi's TUI shows when `showCacheMissNotices` is on (#1265), derived
+// The notices pi's TUI shows under its `notices.*` settings (#1265), derived
 // from session entries so a reload, a reconnect or an older page shows the same
 // ones: cache misses are never persisted, the TUI re-derives them too.
 // `scanCacheMisses()` ports the SDK's core/cache-stats.js, which the package
@@ -313,21 +313,54 @@ export function collectLiveAssistantNotices(
   return notices;
 }
 
+/** pi's `notices.*` settings (1.6.1): one switch per transcript notice, all off by default. */
+export interface NoticeSettings {
+  cacheMisses: boolean;
+  cacheWarming: boolean;
+  compactionCosts: boolean;
+  reasoningDrops: boolean;
+}
+
+export const NOTICE_SETTING_KEYS = ["cacheMisses", "cacheWarming", "compactionCosts", "reasoningDrops"] as const;
+
+type PartialNotices = Partial<NoticeSettings>;
+
 interface CachedSetting {
   stamp: string;
-  value: boolean | undefined;
+  value: PartialNotices | undefined;
 }
 
 const SETTING_CACHE_LIMIT = 200;
 const settingCache = new Map<string, CachedSetting>();
 
 /**
- * One settings file's `showCacheMissNotices`, read without pi's file lock:
+ * One parsed settings file's notice switches, as pi's SettingsManager migrates
+ * it: a legacy `showCacheMissNotices` boolean stands for all four, and keys
+ * already set under `notices` win over it.
+ */
+export function noticesFromSettings(settings: unknown): PartialNotices | undefined {
+  if (!isRecord(settings)) return undefined;
+  const legacy = settings.showCacheMissNotices;
+  const result: PartialNotices = {};
+  if (typeof legacy === "boolean") {
+    for (const key of NOTICE_SETTING_KEYS) result[key] = legacy;
+  }
+  const notices = settings.notices;
+  if (isRecord(notices)) {
+    for (const key of NOTICE_SETTING_KEYS) {
+      if (typeof notices[key] === "boolean") result[key] = notices[key] as boolean;
+    }
+  }
+  return Object.keys(result).length > 0 ? result : undefined;
+}
+
+/**
+ * One settings file's notice switches, read without pi's file lock:
  * `SettingsManager.create()` locks each file (a `settings.json.lock` directory
  * in the project) and busy-waits when another writer holds it, which every
  * history read and every reply would pay. Cached until the file changes.
  */
-function readSettingFile(path: string): boolean | undefined {
+function readSettingFile(path: string): PartialNotices | undefined {
   let stamp: string;
   try {
     const stats = statSync(path);
@@ -338,11 +371,9 @@ function readSettingFile(path: string): boolean | undefined {
   }
   const cached = settingCache.get(path);
   if (cached?.stamp === stamp) return cached.value;
-  let value: boolean | undefined;
+  let value: PartialNotices | undefined;
   try {
-    const parsed: unknown = JSON.parse(readFileSync(path, "utf8").replace(/^\uFEFF/, ""));
-    const raw = isRecord(parsed) ? parsed.showCacheMissNotices : undefined;
-    value = typeof raw === "boolean" ? raw : undefined;
+    value = noticesFromSettings(JSON.parse(readFileSync(path, "utf8").replace(/^\uFEFF/, "")));
   } catch {
     // pi skips a file it cannot parse, keeping the other one.
     value = undefined;
@@ -353,11 +384,32 @@ function readSettingFile(path: string): boolean | undefined {
   return value;
 }
 
-/** pi's `showCacheMissNotices` for a folder: project settings over global, off by default. */
-export function readShowCacheMissNotices(cwd: string, agentDir: string = getAgentDir()): boolean {
-  return readSettingFile(join(cwd, ".pi", "settings.json"))
-    ?? readSettingFile(join(agentDir, "settings.json"))
-    ?? false;
+/** pi's `getNotices()` for a folder: each key from project settings over global, off by default. */
+export function readNoticeSettings(cwd: string, agentDir: string = getAgentDir()): NoticeSettings {
+  return {
+    cacheMisses: false,
+    cacheWarming: false,
+    compactionCosts: false,
+    reasoningDrops: false,
+    ...readSettingFile(join(agentDir, "settings.json")),
+    ...readSettingFile(join(cwd, ".pi", "settings.json")),
+  };
+}
+
+export function anyNoticeShown(settings: NoticeSettings): boolean {
+  return NOTICE_SETTING_KEYS.some((key) => settings[key]);
+}
+
+const NOTICE_SETTING_OF: Record<TranscriptNotice["kind"], keyof NoticeSettings> = {
+  cache_miss: "cacheMisses",
+  cache_warm: "cacheWarming",
+  summary_cost: "compactionCosts",
+  thinking_dropped: "reasoningDrops",
+};
+
+/** The notices whose own switch is on. */
+export function filterTranscriptNotices(notices: readonly TranscriptNotice[], settings: NoticeSettings): TranscriptNotice[] {
+  return notices.filter((notice) => settings[NOTICE_SETTING_OF[notice.kind]]);
 }
 
 /**
@@ -393,8 +445,8 @@ export function withSessionPrices(entries: readonly SessionEntry[], models?: Not
 }
 
 /**
- * A session's notices for the history routes, or undefined while the setting
- * is off. A total miss is priced from the session's own cache reads, then
+ * A session's notices for the history routes, each kind only while its own
+ * `notices.*` switch is on; undefined while all four are off. A total miss is priced from the session's own cache reads, then
  * `models` (an open session's runtime); the extension-loaded runtime is never
  * built here, as that runs every extension with no deadline.
  */
@@ -404,8 +456,16 @@ export function readSessionTranscriptNotices(options: {
   leafId?: string | null;
   models?: NoticeModelLookup;
 }): Map<string, TranscriptNotice[]> | undefined {
-  if (!options.cwd || !readShowCacheMissNotices(options.cwd)) return undefined;
-  return collectTranscriptNotices(options.entries, withSessionPrices(options.entries, options.models), { leafId: options.leafId });
+  if (!options.cwd) return undefined;
+  const settings = readNoticeSettings(options.cwd);
+  if (!anyNoticeShown(settings)) return undefined;
+  const all = collectTranscriptNotices(options.entries, withSessionPrices(options.entries, options.models), { leafId: options.leafId });
+  const shown = new Map<string, TranscriptNotice[]>();
+  for (const [entryId, list] of all) {
+    const kept = filterTranscriptNotices(list, settings);
+    if (kept.length > 0) shown.set(entryId, kept);
+  }
+  return shown;
 }
 
 /** `context` with each message carrying the notices of its entry. */

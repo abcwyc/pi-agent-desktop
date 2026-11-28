@@ -16,18 +16,21 @@ async function match(baseUrl, modelId = "") {
   return response.json();
 }
 
-test("Aliyun Token Plan's Beijing endpoint is pi's qwen-token-plan-cn, with GLM-5.3's settings", async () => {
-  const result = await match("https://token-plan.cn-beijing.maas.aliyuncs.com/compatible-mode/v1/", "glm-5.3");
+// pi 1.6.0 moved the Qwen Token Plan providers to these gateways (the old
+// aliyuncs.com hosts still serve requests but are no longer in the catalog).
+test("Qwen Token Plan Team CN's endpoint is pi's qwen-token-plan-cn, with GLM-5.3's settings", async () => {
+  const result = await match("https://token-plan.maas.qianwenaiapi.com/compatible-mode/v1/", "glm-5.3");
   assert.ok(result.providers.some((p) => p.id === "qwen-token-plan-cn"));
   assert.ok(result.model, "glm-5.3 is in the built-in catalog");
   assert.equal(result.model.reasoning, true);
   assert.equal(result.model.thinkingLevelMap.medium, null);
   assert.equal(result.model.thinkingLevelMap.max, "max");
-  assert.equal(result.model.compat.supportsDeveloperRole, false);
+  // pi 1.6 stopped spelling out `false` here; a non-OpenAI endpoint detects it as false anyway.
+  assert.notEqual(result.model.compat.supportsDeveloperRole, true);
 });
 
 test("An unknown model at a built-in endpoint still names the provider", async () => {
-  const result = await match("https://token-plan.cn-beijing.maas.aliyuncs.com/compatible-mode/v1", "not-a-real-model");
+  const result = await match("https://token-plan.maas.qianwenaiapi.com/compatible-mode/v1", "not-a-real-model");
   assert.ok(result.providers.length > 0);
   assert.equal(result.model, null);
 });
