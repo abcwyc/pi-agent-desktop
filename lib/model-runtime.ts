@@ -33,14 +33,53 @@ export async function createModelRuntimeWithExtensions(
     allowModelNetwork: false,
     refreshOnCreate: false,
   });
-  const services = await createAgentSessionServices({
-    cwd: agentDir,
-    agentDir,
-    modelRuntime: runtime,
-    resourceLoaderOptions: { noPromptTemplates: true, noThemes: true, extensionFactories: [llamaCppExtension] },
-  });
+  const refreshes = trackRefreshes(runtime);
+  let services: Awaited<ReturnType<typeof createAgentSessionServices>>;
+  try {
+    services = await createAgentSessionServices({
+      cwd: agentDir,
+      agentDir,
+      modelRuntime: runtime,
+      resourceLoaderOptions: { noPromptTemplates: true, noThemes: true, extensionFactories: [llamaCppExtension] },
+    });
+    await refreshes.settled();
+  } finally {
+    refreshes.stop();
+  }
   await rememberProviderModels(services.modelRuntime);
   return services.modelRuntime;
+}
+
+/**
+ * Registering an extension provider (llama.cpp here) makes the SDK start
+ * `void this.refresh({ allowNetwork: false })` beside the refresh
+ * `createAgentSessionServices()` awaits. That background pass rebuilds every
+ * provider, which empties the pi.dev catalog overlays until it restores them
+ * from models-store.json. On a loaded machine it can finish after services
+ * resolve, so a fresh runtime briefly listed only the built-in models and the
+ * models a catalog refresh had just stored were missing. Wait for every
+ * refresh started while the services were built; a newer pass for a provider
+ * aborts the older one, so the last to settle leaves the overlays restored.
+ */
+function trackRefreshes(runtime: ModelRuntime): { settled(): Promise<void>; stop(): void } {
+  const pending = new Set<Promise<unknown>>();
+  const original = runtime.refresh;
+  const tracked: ModelRuntime["refresh"] = (options) => {
+    const promise = original.call(runtime, options);
+    pending.add(promise);
+    const forget = () => pending.delete(promise);
+    promise.then(forget, forget);
+    return promise;
+  };
+  runtime.refresh = tracked;
+  return {
+    async settled() {
+      while (pending.size > 0) await Promise.allSettled([...pending]);
+    },
+    stop() {
+      if (runtime.refresh === tracked) runtime.refresh = original;
+    },
+  };
 }
 
 /**
