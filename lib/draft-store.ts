@@ -1,4 +1,4 @@
-import { APP_PREF_KEYS, getPrefJson, setPrefJson } from "./app-prefs";
+import { APP_PREF_KEYS, getPrefJson } from "./app-prefs";
 import { CHAT_ATTACHMENT_MAX_FILES, splitMessageForComposer } from "./chat-attachments";
 import {
   MAX_ATTACHED_IMAGES,
@@ -32,7 +32,9 @@ const drafts = new Map<string, ChatDraft>();
 const MAX_PERSISTED_IMAGE_BYTES = 400_000; // approx decoded size via base64 length
 const MAX_PERSISTED_DRAFTS = 40;
 
-let hydrated = false;
+const STORAGE_PREFIX = "pi-chat-draft-v2:";
+const pending = new Set<string>();
+let migrated = false;
 let persistTimer: ReturnType<typeof setTimeout> | null = null;
 
 /** Where a fresh composer's draft waits once the page leaves it; the next fresh composer in that cwd takes it back. */
@@ -54,69 +56,110 @@ function isEmptyDraft(draft: ChatDraft): boolean {
 
 function imagePersistable(image: ChatDraftImage): boolean {
   // base64 length ≈ 4/3 of bytes; keep a conservative cap so localStorage stays usable.
-  return image.data.length * 0.75 <= MAX_PERSISTED_IMAGE_BYTES;
+  return typeof image?.data === "string" && typeof image.mimeType === "string" && image.data.length * 0.75 <= MAX_PERSISTED_IMAGE_BYTES;
 }
 
-function hydrateFromStorage(): void {
-  if (hydrated || typeof window === "undefined") return;
-  hydrated = true;
-  const stored = getPrefJson<Record<string, ChatDraft>>(APP_PREF_KEYS.chatDrafts);
-  if (!stored || typeof stored !== "object") return;
-  for (const [key, draft] of Object.entries(stored)) {
-    if (!draft || typeof draft.value !== "string" || !Array.isArray(draft.images)) continue;
-    if (isEmptyDraft(draft)) continue;
-    drafts.set(key, {
-      value: draft.value,
-      images: draft.images
-        .filter((image) => image && typeof image.data === "string" && typeof image.mimeType === "string")
-        .filter(imagePersistable)
-        .map((image) => ({ data: image.data, mimeType: image.mimeType })),
-    });
+function storedFields(draft: ChatDraft): ChatDraft {
+  return { value: draft.value, images: draft.images.filter(imagePersistable) };
+}
+
+function migrateDrafts(storage: Storage): void {
+  if (migrated) return;
+  const legacy = getPrefJson<Record<string, ChatDraft>>(APP_PREF_KEYS.chatDrafts);
+  if (legacy) {
+    let at = 0;
+    for (const [key, draft] of Object.entries(legacy)) {
+      const target = STORAGE_PREFIX + key;
+      if (typeof draft?.value !== "string" || !Array.isArray(draft.images) || storage.getItem(target) !== null) continue;
+      storage.setItem(target, JSON.stringify({ ...storedFields(draft), at: ++at }));
+    }
+    storage.removeItem(APP_PREF_KEYS.chatDrafts);
   }
+  migrated = true;
 }
 
-function schedulePersist(): void {
+function trimStoredDrafts(storage: Storage): void {
+  const keys: string[] = [];
+  for (let i = 0; i < storage.length; i++) {
+    const key = storage.key(i);
+    if (key?.startsWith(STORAGE_PREFIX)) keys.push(key);
+  }
+  if (keys.length <= MAX_PERSISTED_DRAFTS) return;
+  const oldestFirst = keys.map(key => ({ key, at: JSON.parse(storage.getItem(key) ?? "null")?.at ?? 0 }))
+    .sort((a, b) => a.at - b.at);
+  for (const { key } of oldestFirst.slice(0, keys.length - MAX_PERSISTED_DRAFTS)) storage.removeItem(key);
+}
+
+function schedulePersist(key: string): void {
   if (typeof window === "undefined") return;
+  pending.delete(key);
+  pending.add(key);
   if (persistTimer) clearTimeout(persistTimer);
   persistTimer = setTimeout(() => {
     persistTimer = null;
-    const entries = [...drafts.entries()]
-      .slice(-MAX_PERSISTED_DRAFTS)
-      .map(([key, draft]) => [
-        key,
-        {
-          value: draft.value,
-          images: draft.images.filter(imagePersistable),
-        },
-      ] as const);
-    setPrefJson(APP_PREF_KEYS.chatDrafts, Object.fromEntries(entries));
+    try {
+      const storage = window.localStorage;
+      migrateDrafts(storage);
+      const now = Date.now();
+      const count = pending.size;
+      let index = 0;
+      for (const changed of pending) {
+        const draft = drafts.get(changed);
+        const target = STORAGE_PREFIX + changed;
+        try {
+          if (draft) {
+            // Preserve edit order within a single debounced batch.
+            const at = now + index++ / count;
+            storage.setItem(target, JSON.stringify({ ...storedFields(draft), at }));
+          } else {
+            storage.removeItem(target);
+          }
+          pending.delete(changed);
+        } catch {
+          // Retry this key on the next save; other drafts can still fit.
+        }
+      }
+      trimStoredDrafts(storage);
+    } catch {
+      // Storage may be full or unavailable. Keep unsaved edits in memory.
+    }
   }, 250);
 }
 
 export function getDraft(key: string): ChatDraft | null {
-  hydrateFromStorage();
-  const draft = drafts.get(key);
-  return draft ? cloneDraft(draft) : null;
+  const current = drafts.get(key);
+  if (current) return cloneDraft(current);
+  if (pending.has(key) || typeof window === "undefined") return null;
+
+  let saved: ChatDraft | undefined;
+  try {
+    const storage = window.localStorage;
+    migrateDrafts(storage);
+    saved = JSON.parse(storage.getItem(STORAGE_PREFIX + key) ?? "null");
+  } catch {
+    // A failed migration leaves the original snapshot readable.
+    saved = getPrefJson<Record<string, ChatDraft>>(APP_PREF_KEYS.chatDrafts)?.[key];
+  }
+  if (typeof saved?.value !== "string" || !Array.isArray(saved.images)) return null;
+  const draft = storedFields(saved);
+  if (isEmptyDraft(draft)) return null;
+  drafts.set(key, draft);
+  return cloneDraft(draft);
 }
 
 export function setDraft(key: string, draft: ChatDraft): void {
-  hydrateFromStorage();
   if (isEmptyDraft(draft)) {
     drafts.delete(key);
-    schedulePersist();
+    schedulePersist(key);
     return;
   }
-  // Map.set() does not refresh insertion order for an existing key. Delete it
-  // first so the persistence cap below keeps the most recently edited drafts.
-  drafts.delete(key);
   drafts.set(key, cloneDraft(draft));
-  schedulePersist();
+  schedulePersist(key);
 }
 
 export function clearDraft(key: string): void {
-  hydrateFromStorage();
   drafts.delete(key);
-  schedulePersist();
+  schedulePersist(key);
 }
 
 export function mergeRestoredSubmissionText(submitted: string, current: string): string {
