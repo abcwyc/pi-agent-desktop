@@ -14,6 +14,14 @@ Typecheck: `node_modules/.bin/tsc --noEmit` · Lint: `npm run lint`
 
 ## Local environment traps
 
+- **This checkout is a mirror of `origin/main`, not where work lands.** Changes
+  are made in `.claude/worktrees/*` (or any branch), pushed, and merged on
+  GitHub, so `main` here only moves when something pulls it — it is almost
+  always behind, and after a dependency bump its `node_modules` lags the
+  lockfile (`tsc` then fails on missing modules, `npm test` stops at
+  `check:deps`). Run `npm run sync` (fast-forward pull, then `npm ci` only when
+  needed) before any check, build or test here; a health check that skips it
+  reports on a stale snapshot.
 - **Building (or starting a fresh `next dev`) from inside the Pi desktop app's shell
   fails.** The app exports `NODE_ENV=production`, `__NEXT_PRIVATE_ORIGIN` and
   `__NEXT_PRIVATE_STANDALONE_CONFIG` (its own serialized Next config, from which function
