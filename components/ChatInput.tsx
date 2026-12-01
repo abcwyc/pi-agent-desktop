@@ -156,6 +156,12 @@ interface Props {
    * `/` in a fresh composer is what shows a dialog session_start asks (#1678).
    */
   extensionUiOpen?: boolean;
+  /**
+   * An extension's dialog, panel or claimed web card waits on the person. Esc does not stop the
+   * run meanwhile: as in pi's TUI, where the extension's UI holds the keys, Esc is that UI's. A
+   * waiting card sits in the transcript, so unlike `extensionUiOpen` it leaves the menus alone.
+   */
+  extensionUiWaiting?: boolean;
   onLoadSlashCommands?: () => Promise<SlashCommandInfo[]> | SlashCommandInfo[];
   onBuiltinCommand?: (message: string) => Promise<BuiltinSlashCommandResult>;
   onAudioUnlock?: () => void;
@@ -840,7 +846,7 @@ export const ChatInput = forwardRef<ChatInputHandle, Props>(function ChatInput({
   savedDefaultThinkingLevel, onSetDefaultThinkingLevel,
   retryInfo, onAbortRetry, routedModel, branchSummaryPending = false, onAbortBranchSummary, automation, onSetAutomation, queuedMessages, onQueuedMessageAction, inputHistory = [], onRecallQueue,
   slashCommands, slashCommandsLoading, onLoadSlashCommands,
-  extensionUiOpen = false,
+  extensionUiOpen = false, extensionUiWaiting = false,
   onBuiltinCommand,
   onAudioUnlock,
   onPromptWithStreamingBehavior,
@@ -1982,8 +1988,9 @@ export const ChatInput = forwardRef<ChatInputHandle, Props>(function ChatInput({
         return;
       }
 
-      // Esc stops the agent when no slash/@/history menu or IME composition is active.
-      if (e.key === "Escape" && !isComposing && isStreaming && onAbort) {
+      // Esc stops the agent when no slash/@/history menu or IME composition is active and no
+      // extension UI waits on the person.
+      if (e.key === "Escape" && !isComposing && isStreaming && onAbort && !extensionUiWaiting) {
         e.preventDefault();
         onAbort();
         return;
@@ -1998,7 +2005,7 @@ export const ChatInput = forwardRef<ChatInputHandle, Props>(function ChatInput({
         }
       }
     },
-    [isMobile, enterSendMode, isStreaming, onSteer, onFollowUp, onAbort, extensionUiOpen, slashMenuOpen, slashQuery, displayedSlashCommands, slashActiveIndex, applySlashCommand, sendQueued, handleSend, getNextSlashIndex, hashMenuOpen, hashQuery, hashMatches, hashActiveIndex, applyHashCompletion, atMenuOpen, atQuery, atMatches, atActiveIndex, applyAtCompletion, historyMenuOpen, inputHistory, historyActiveIndex, applyHistoryInput, value, setHashActiveIndex, setHashMenuOpen]
+    [isMobile, enterSendMode, isStreaming, onSteer, onFollowUp, onAbort, extensionUiOpen, extensionUiWaiting, slashMenuOpen, slashQuery, displayedSlashCommands, slashActiveIndex, applySlashCommand, sendQueued, handleSend, getNextSlashIndex, hashMenuOpen, hashQuery, hashMatches, hashActiveIndex, applyHashCompletion, atMenuOpen, atQuery, atMatches, atActiveIndex, applyAtCompletion, historyMenuOpen, inputHistory, historyActiveIndex, applyHistoryInput, value, setHashActiveIndex, setHashMenuOpen]
   );
 
   const handleInput = useCallback(() => {

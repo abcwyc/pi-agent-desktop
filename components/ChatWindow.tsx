@@ -363,6 +363,10 @@ export function ChatWindow({ session, workspaceKind, searchTarget, onSearchTarge
     onScrollPositionChange,
   });
   const sessionBusy = agentRunning || bashRunning;
+  // An extension's dialog or panel waits on the person. In pi's TUI it holds the
+  // keys meanwhile, so Esc is its own (cancel, or a long-lived component's own use) and never
+  // reaches the editor's interrupt. Esc outside it here stops nothing; Stop still does.
+  const extensionUiWaiting = Boolean(extensionDialog || extensionCustomUi);
   // A refused thinking level's error opens Settings › Models on that model.
   const openModelSettings = useCallback((provider: string, modelId: string) => {
     rememberModelSettingsFocus(provider, modelId);
@@ -579,8 +583,8 @@ export function ChatWindow({ session, workspaceKind, searchTarget, onSearchTarge
   // Register the abort handler for the global Esc shortcut
   // A side chat's tab leaves it to the main chat (C1).
   useEffect(() => {
-    if (!panel) registerAbortHandler(sessionBusy ? handleAbort : null);
-  }, [panel, sessionBusy, handleAbort]);
+    if (!panel) registerAbortHandler(sessionBusy && !extensionUiWaiting ? handleAbort : null);
+  }, [panel, sessionBusy, extensionUiWaiting, handleAbort]);
 
   // --- Lazy-load historical messages ---
   // Only render the last N messages initially. When the user scrolls to the
@@ -1255,6 +1259,7 @@ export function ChatWindow({ session, workspaceKind, searchTarget, onSearchTarge
       slashCommandsLoading={slashCommandsLoading}
       onLoadSlashCommands={loadSlashCommands}
       extensionUiOpen={Boolean(extensionDialog || extensionCustomUi)}
+      extensionUiWaiting={extensionUiWaiting}
       onBuiltinCommand={handleBuiltinSlashCommand}
       onAudioUnlock={unlockAudio}
       autoFocus={isNew}

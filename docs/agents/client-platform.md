@@ -34,6 +34,9 @@
 ## Sidebar breakpoint (`components/AppShell.tsx`)
 - The mobile drawer starts closed on entering the mobile breakpoint. Desktop open state is remembered separately, seeded from the URL's initial `sidebarCollapsed` value and updated only by explicit desktop toggles. Returning to desktop restores that preference; mobile drawer toggles, backdrop clicks and toolbar actions must not replace it.
 
+## Global shortcuts (`hooks/useKeyboardShortcuts.ts`)
+- Esc stops the running agent unless the event is already `defaultPrevented` (a nearer Settings, menu or viewer closed on it) or the focus is a `TEXTAREA`/`INPUT`, which ChatInput owns. Neither stops it while an extension dialog or panel waits on the person (`extensionUiWaiting` in `ChatWindow`: no abort handler is registered, and ChatInput's Esc skips `onAbort`; ChatInput's menus follow `extensionUiOpen`, the same two): pi's TUI gives that UI the keys, so Esc is its own (a dialog's cancel, a game's quit) and never reaches the editor's interrupt. An Esc meant for something else must not end a long-lived `custom()` such as tic-tac-toe, whose agent turns run while it stays open; Stop still stops, and Esc inside the UI still reaches it. `e2e/extension-dialog.mjs` checks both Escs against an open panel. See [mcp-settings.md](mcp-settings.md) for the Escape stacking that depends on this.
+
 ## Completion sound
 - `hooks/useAudio.ts` stores the toggle in `localStorage` as `pi-sound-enabled` and reuses one `AudioContext`.
 - Autoplay policy requires unlocking sound from a user gesture: `ChatInput` calls the unlock hook from interactive controls, and `ChatWindow` plays the tone from `onAgentEnd`.
