@@ -26,6 +26,7 @@ import { isFilePathReferencedBySession } from "@/lib/session-file-references";
 import { hasJsonContentType, isApiRequestAllowed } from "@/lib/request-security";
 import {
   inspectUploadTargets,
+  isInsideGitDirectory,
   parseUploadConflictStrategy,
   replaceUploadFile,
   validateUploadFileNames,
@@ -37,7 +38,7 @@ import {
 } from "@/lib/bounded-form-data";
 import { isDesktopApiRequestAllowed } from "@/lib/desktop-api-auth";
 import { filePathFromApiSegments, isWindowsAbsolutePath, samePath } from "@/lib/paths";
-import { hasParentDirectorySegment } from "@/lib/path-security";
+import { hasParentDirectorySegment, hasWindowsStreamSegment } from "@/lib/path-security";
 import { registerFileWatch } from "@/lib/file-watch-registry";
 import { pageStreamLabel, registerPageStream } from "@/lib/page-stream-registry";
 
@@ -143,7 +144,13 @@ async function getUploadDirectory(segments: string[]): Promise<
 > {
   const directory = filePathFromApiSegments(segments);
   const allowedRoots = await getAllowedFileRoots();
-  if (!isFilePathAllowed(directory, allowedRoots)) {
+  // `.git` (any case, `GIT~1`, an NTFS stream such as `.git::$INDEX_ALLOCATION`)
+  // is refused before anything is looked up, and again once links resolve.
+  if (
+    !isFilePathAllowed(directory, allowedRoots)
+    || hasWindowsStreamSegment(directory)
+    || isInsideGitDirectory(directory, allowedRoots)
+  ) {
     return { response: NextResponse.json({ error: "Access denied" }, { status: 403 }) };
   }
 
@@ -168,7 +175,12 @@ async function getUploadDirectory(segments: string[]): Promise<
       // Ignore stale session roots that no longer exist.
     }
   }
-  if (!isFilePathAllowed(realDirectory, realRoots) || isCredentialPath(realDirectory)) {
+  if (
+    !isFilePathAllowed(realDirectory, realRoots)
+    || isCredentialPath(realDirectory)
+    || hasWindowsStreamSegment(realDirectory)
+    || isInsideGitDirectory(realDirectory, realRoots)
+  ) {
     return { response: NextResponse.json({ error: "Access denied" }, { status: 403 }) };
   }
 

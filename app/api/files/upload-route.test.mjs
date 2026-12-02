@@ -134,3 +134,16 @@ test("overwrite refuses directories and directory links without touching their t
   assert.equal(fs.lstatSync(path.join(directory, "linked")).isSymbolicLink(), true);
   assert.equal(fs.readFileSync(path.join(outside, "secret.txt"), "utf8"), "private contents");
 });
+
+test("an upload into .git, by any spelling Git reads as .git, is refused (#1867)", async () => {
+  const { directory } = fixture();
+  const hooks = path.join(directory, ".git", "hooks");
+  fs.mkdirSync(hooks, { recursive: true });
+  fs.writeFileSync(path.join(directory, ".git", "config"), "[core]\n");
+  assert.equal((await upload(hooks, "overwrite", ["post-commit"])).status, 403);
+  assert.equal((await upload(path.join(directory, ".git"), "overwrite", ["config"])).status, 403);
+  assert.equal((await upload(path.join(directory, ".git::$INDEX_ALLOCATION"), "overwrite", ["config"])).status, 403);
+  assert.equal((await upload(directory, "overwrite", [".git"])).status, 400);
+  assert.deepEqual(fs.readdirSync(hooks), []);
+  assert.equal(fs.readFileSync(path.join(directory, ".git", "config"), "utf8"), "[core]\n");
+});
