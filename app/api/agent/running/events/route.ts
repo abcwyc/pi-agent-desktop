@@ -1,5 +1,6 @@
 import { getRunningRpcSessionIds, subscribeRunningSessions } from "@/lib/rpc-manager";
 import { getSessionListVersion } from "@/lib/session-reader";
+import { getSessionUiStateRevision } from "@/lib/session-ui-state";
 
 export const dynamic = "force-dynamic";
 
@@ -40,15 +41,23 @@ export async function GET(req: Request) {
       // through the gap between snapshot and subscription. Every frame carries
       // the session-list version: renames/deletes/creates in other windows bump
       // it, letting connected sidebars refetch without waiting for focus.
+      // sessionUiStateRevision lets the sidebar pick up pins/archive changed in
+      // another window (one stat while the state file is unchanged).
+      const frame = (ids: string[]) => ({
+        type: "running",
+        runningSessionIds: ids,
+        sessionListVersion: getSessionListVersion(),
+        sessionUiStateRevision: getSessionUiStateRevision(),
+      });
       const nextUnsubscribe = subscribeRunningSessions((ids) => {
-        encode({ type: "running", runningSessionIds: ids, sessionListVersion: getSessionListVersion() });
+        encode(frame(ids));
       });
       if (closed) nextUnsubscribe();
       else unsubscribe = nextUnsubscribe;
 
       // Initial snapshot so the client renders the correct state immediately.
       // (A duplicate frame here is harmless: the client just sets the same set.)
-      encode({ type: "running", runningSessionIds: getRunningRpcSessionIds(), sessionListVersion: getSessionListVersion() });
+      encode(frame(getRunningRpcSessionIds()));
 
       // Heartbeat to keep the connection alive through proxies/timeouts.
       if (!closed) heartbeat = setInterval(() => {

@@ -5,13 +5,18 @@ import test from "node:test";
 const routeSource = readFileSync(new URL("./running/events/route.ts", import.meta.url), "utf8");
 const rpcManagerSource = readFileSync(new URL("../../../lib/rpc-manager.ts", import.meta.url), "utf8");
 
-test("running SSE frames carry the session-list version for cross-window refresh", () => {
+test("running SSE frames carry the session-list version and the session UI state revision for cross-window refresh", () => {
   assert.match(routeSource, /import \{ getSessionListVersion \} from "@\/lib\/session-reader"/);
-  const frames = routeSource.match(/encode\(\{ type: "running"[\s\S]*?\}\)/g) ?? [];
-  assert.ok(frames.length >= 2, "expected initial + subscriber frames");
-  for (const frame of frames) {
-    assert.match(frame, /sessionListVersion: getSessionListVersion\(\)/, frame);
-  }
+  const frame = routeSource.slice(routeSource.indexOf("const frame = (ids: string[]) => ({"));
+  const body = frame.slice(0, frame.indexOf("});"));
+  assert.match(body, /type: "running"/);
+  assert.match(body, /sessionListVersion: getSessionListVersion\(\)/);
+  // Pins and archive changed in another window (#272).
+  assert.match(body, /sessionUiStateRevision: getSessionUiStateRevision\(\)/);
+  // The initial snapshot and every subscriber frame go through it.
+  assert.match(routeSource, /subscribeRunningSessions\(\(ids\) => \{\s*encode\(frame\(ids\)\);/);
+  assert.match(routeSource, /encode\(frame\(getRunningRpcSessionIds\(\)\)\);/);
+  assert.doesNotMatch(routeSource, /encode\(\{ type: "running"/);
 });
 
 test("running-state broadcasts fire on both agent_start and agent_end", () => {
