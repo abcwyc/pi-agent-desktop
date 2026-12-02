@@ -60,7 +60,40 @@ export function previousCronRun(expr: string, timezone: string, at: Date): Date 
   // croner's previousRuns() works in whole seconds and leaves out the slot equal to
   // the reference's second. Looking one second ahead yields the newest slot at or
   // before trunc(at), and slots fall on whole seconds, so none after `at` can appear.
-  return build(expr, timezone).previousRuns(1, new Date(at.getTime() + 1000))[0] ?? null;
+  const cron = build(expr, timezone);
+  try {
+    return cron.previousRuns(1, new Date(at.getTime() + 1000))[0] ?? null;
+  } catch {
+    // croner 10.0.1's backward search throws (TypeError) when it steps into a short
+    // month under a `*` day field, e.g. "0 9 * 4 *" from any date outside April.
+    // Its forward search is sound, so find the slot from there instead.
+    return lastSlotAtOrBefore(cron, at);
+  }
+}
+
+const HOUR_MS = 3_600_000;
+const LOOKBACK_LIMIT_MS = 20 * 366 * 24 * HOUR_MS;
+
+/** Newest slot at or before `at`, using only forward searches. */
+function lastSlotAtOrBefore(cron: Cron, at: Date): Date | null {
+  const atMs = at.getTime();
+  let lo: Date | null = null;
+  for (let span = HOUR_MS; !lo && span <= LOOKBACK_LIMIT_MS; span *= 2) {
+    const first = cron.nextRun(new Date(atMs - span));
+    if (first && first.getTime() <= atMs) lo = first;
+  }
+  if (!lo) return null;
+  // Every slot after `lo` and at or before `at` lies at or before `hi`.
+  let hi = atMs;
+  for (;;) {
+    const next = cron.nextRun(lo);
+    if (!next || next.getTime() > hi) return lo;
+    lo = next;
+    const mid = Math.floor((lo.getTime() + hi) / 2);
+    const probe = cron.nextRun(new Date(mid));
+    if (probe && probe.getTime() <= hi) lo = probe;
+    else hi = mid;
+  }
 }
 
 /** Slots strictly after `since` and strictly before `until`, capped at `limit`. */

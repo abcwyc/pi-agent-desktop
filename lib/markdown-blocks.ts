@@ -1,4 +1,6 @@
 const FENCE = /^ {0,3}(`{3,}|~{3,})/;
+// A closing fence carries no info string: "```ts" inside a ``` block is content.
+const CLOSING_FENCE = /^ {0,3}(`{3,}|~{3,})[ \t]*\r?$/;
 const LIST_ITEM = /^(?:[*+-]|\d{1,9}[.)])(?:[ \t]|$)/;
 const HTML_TAG = /<[A-Za-z!/?]/;
 const INLINE_CODE = /`[^`]*`/g;
@@ -43,7 +45,7 @@ export function splitMarkdownBlocks(markdown: string): string[] {
       const marker = fenceMatch[1][0];
       const size = fenceMatch[1].length;
       if (!fence) fence = { marker, size };
-      else if (marker === fence.marker && size >= fence.size) fence = null;
+      else if (marker === fence.marker && size >= fence.size && CLOSING_FENCE.test(line)) fence = null;
     } else if (!fence) {
       const prose = line.replace(INLINE_CODE, "");
       if (HTML_TAG.test(prose)) rawHtml = true;
