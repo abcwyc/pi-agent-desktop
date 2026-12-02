@@ -24,73 +24,73 @@
   },
   "driftedUpstreamFiles": {
     "components/MarkdownBody.tsx": {
-      "risk": "medium",
-      "drift": 173,
-      "structuralDrift": 171,
+      "risk": "high",
+      "drift": 320,
+      "structuralDrift": 308,
       "disposition": "accepted",
       "reason": "Uses the fork's headless streaming adapter and coalesced preprocessing while preserving Pi's plugins and widget mapping. Incoming markdown changes must retain the static/safety fallbacks, immediate completion and stream replacement behavior."
     },
     "components/SessionSidebar.tsx": {
       "risk": "high",
-      "drift": 3504,
+      "drift": 5505,
       "reason": "~500 lines were MOVED OUT into components/ProjectPicker.tsx and components/path-ui.tsx, which do not exist upstream. git merge does not track cross-file moves: an upstream edit to the project-picker block can merge back cleanly and silently resurrect a second copy.",
-      "structuralDrift": 2969,
+      "structuralDrift": 5250,
       "disposition": "accepted"
     },
     "components/AppShell.tsx": {
       "risk": "high",
-      "drift": 2385,
+      "drift": 3452,
       "reason": "Top-bar redesign (toolbar consolidated into a more-menu, inline styles to classNames) plus the mount point for desktop chrome. The desktop-only parts moved to components/desktop/; the remaining 376 structural lines are the fork's own interaction design, not desktop plumbing, so this file stays high risk by design rather than by neglect.",
-      "structuralDrift": 1984,
+      "structuralDrift": 3004,
       "disposition": "accepted"
     },
     "components/FileExplorer.tsx": {
-      "risk": "medium",
-      "drift": 82,
+      "risk": "high",
+      "drift": 454,
       "reason": "Fork interaction changes in an upstream-owned tree: touch/keyboard-reachable row actions, visible action feedback, upload affordances, and the two-step confirmation for linked directories that enclose the project/home. Incoming tree changes require review.",
-      "structuralDrift": 49,
+      "structuralDrift": 276,
       "disposition": "accepted"
     },
     "components/TabBar.tsx": {
       "risk": "medium",
-      "drift": 92,
+      "drift": 187,
       "reason": "Accessibility work plus the terminal-tab affordance: role=\"tab\", aria-selected, roving tabIndex, keyboard activation, and a New terminal button. The terminal action is fork interaction design inside an upstream-owned component, so incoming TabBar changes require review.",
-      "structuralDrift": 55,
+      "structuralDrift": 138,
       "disposition": "accepted"
     },
     "components/ChatWindow.tsx": {
       "risk": "high",
-      "drift": 779,
+      "drift": 1498,
       "reason": "Redesigned empty state — the new-session branding header (app icon + PRODUCT_NAME) is removed and only the update chip remains. Part of the fork's interaction design. Kept deliberately.",
-      "structuralDrift": 657,
+      "structuralDrift": 1276,
       "disposition": "accepted"
     },
     "hooks/useTheme.ts": {
       "risk": "medium",
-      "drift": 31,
+      "drift": 38,
       "reason": "Follows the OS colour scheme until the user picks a theme explicitly, and drops the ToggleOrigin argument so the view transition always starts from the centre. The view transition itself is unchanged from upstream. Kept deliberately.",
-      "structuralDrift": 31,
+      "structuralDrift": 38,
       "disposition": "accepted"
     },
     "components/ChatInput.tsx": {
       "risk": "high",
-      "drift": 1249,
+      "drift": 2091,
       "reason": "Single circular Send/Stop replaces the upstream Steer/Follow-up controls. ComposerOutbox docks editable pending messages above the composer; ordinary submissions queue until completion. Preserve concentric geometry and the independent Config control. Covered by ChatInput tests and e2e/composer-outbox.mjs.",
-      "structuralDrift": 937,
+      "structuralDrift": 1623,
       "disposition": "accepted"
     },
     "hooks/useAgentSession.ts": {
       "risk": "high",
-      "drift": 533,
+      "drift": 1663,
       "reason": "Fork session lifecycle guards plus editable composer outbox submission, queue events and per-message edit/send/delete. Restoring an edited pending message must target the original session draft and preserve current input. Never replace with upstream direct followUp submission.",
-      "structuralDrift": 533,
+      "structuralDrift": 1663,
       "disposition": "accepted"
     },
     "components/MessageView.tsx": {
       "risk": "high",
-      "drift": 533,
+      "drift": 1408,
       "reason": "Message bubble markup adjusted.",
-      "structuralDrift": 332,
+      "structuralDrift": 953,
       "disposition": "accepted"
     },
     "lib/i18n/registry.ts": {
@@ -108,9 +108,9 @@
     },
     "app/layout.tsx": {
       "risk": "low",
-      "drift": 18,
+      "drift": 28,
       "reason": "native-theme.css import, branding title, dark-mode bootstrap script.",
-      "structuralDrift": 18,
+      "structuralDrift": 28,
       "disposition": "accepted"
     },
     "eslint.config.mjs": {
@@ -121,14 +121,14 @@
     },
     "lib/rpc-manager.ts": {
       "risk": "high",
-      "drift": 384,
+      "drift": 908,
       "reason": "Fork runtime integration and editable ComposerQueue admission. Drain pending messages only after full SDK/RPC idle, preserve prompt preflight and MCP preparation, and pause delivery on Stop. Individual queue actions must never clear/rebuild SDK queues.",
-      "structuralDrift": 384,
+      "structuralDrift": 908,
       "disposition": "accepted"
     },
     "components/BranchNavigator.tsx": {
       "risk": "medium",
-      "drift": 121,
+      "drift": 145,
       "reason": "className hook only, no structural change — the intended shape for every restyled file.",
       "structuralDrift": 93,
       "disposition": "accepted"
@@ -172,8 +172,8 @@
     },
     "app/api/default-cwd/route.ts": {
       "risk": "low",
-      "drift": 6,
-      "structuralDrift": 12,
+      "drift": 5,
+      "structuralDrift": 5,
       "disposition": "accepted",
       "reason": "Routes homedir() through userHome() so Next's file tracer stops folding it into a build-time glob of the whole user profile — the walk that made every Windows build fail. One import plus call swaps; conflicts here would be textual."
     },
@@ -186,22 +186,22 @@
     },
     "lib/skill-lock.ts": {
       "risk": "low",
-      "drift": 4,
-      "structuralDrift": 4,
+      "drift": 6,
+      "structuralDrift": 6,
       "disposition": "accepted",
       "reason": "Routes homedir() through userHome() so Next's file tracer stops folding it into a build-time glob of the whole user profile — the walk that made every Windows build fail. One import plus call swaps; conflicts here would be textual."
     },
     "app/api/cwd/validate/route.ts": {
       "risk": "medium",
-      "drift": 40,
-      "structuralDrift": 40,
+      "drift": 43,
+      "structuralDrift": 43,
       "disposition": "accepted",
       "reason": "Routes homedir() through userHome() so Next's file tracer stops folding it into a build-time glob of the whole user profile — the walk that made every Windows build fail. Also recognizes the hidden Chat workspace and returns its server-owned identity instead of treating it as a project. Incoming changes to path validation require review."
     },
     "lib/web-push.ts": {
       "risk": "medium",
-      "drift": 189,
-      "structuralDrift": 189,
+      "drift": 208,
+      "structuralDrift": 208,
       "disposition": "accepted",
       "reason": "Fork adds failed / waiting-for-you pushes (notifySessionEvent, sessionPushPayload), a caller-supplied session name that skips SessionManager.listAll(), and per-device test send / unsubscribe. An upstream rewrite of the notifier must keep all three event kinds, 404/410 pruning, and sendTest rethrowing delivery errors. Subscriptions made through the encrypted relay carry relayDevice and are skipped once that device is revoked (isRelayDevicePaired)."
     },
@@ -213,9 +213,9 @@
       "reason": "Fork adds the tap-driven enable/disable/test path iOS requires (permission only from a user gesture in a Home Screen web app) and pushRegistration(), which never waits on serviceWorker.ready unbounded: dev builds and the desktop shell register no worker."
     },
     "lib/request-security.ts": {
-      "risk": "low",
-      "drift": 19,
-      "structuralDrift": 19,
+      "risk": "medium",
+      "drift": 36,
+      "structuralDrift": 36,
       "disposition": "accepted",
       "reason": "Admits the Settings › Remote access tailnet name only for an authorized Tailscale user, and its https Origin. A merge that drops the remoteAccess parameter fails closed (the phone loses access); one that admits the host without isRemoteAccessRequestAuthorized would open the server to the whole tailnet."
     },
@@ -345,6 +345,7 @@
     "2026-10-17 — components/FileViewer.tsx: removed the dead FileViewerStatus component. No runtime path used it, so the file retains the toolbar while matching the behavior upstream owns.",
     "2026-10-17 — lib/i18n/messages/{en,zh-CN,zh-TW}.ts: restored to upstream shape; fork additions, replacements, and deliberate deletions moved to lib/i18n/locale-plugins.ts. Runtime message maps are unchanged, but future upstream locale edits no longer conflict with a rewritten fork pack.",
     "2026-10-19 — Rebased local menu/composer customizations onto desktop 0.7.4 (3b6a877), keeping upstream component extractions and SDK 1.3.0. Shared AppSelect/AppCombobox and app-menu tokens (including 4px row gaps) apply to the extracted settings/project/session menus; Config remains a separate entry. Runtime userHome tracing guards, concentric composer geometry and right-aligned toolbar survive. Synchronization procedure: docs/fork-sync.zh-CN.md.",
-    "2026-10-25 — components/MessageView.tsx: backported readable completed write content from agegr/pi-web #1024. Streamed input, empty files and additional arguments, ambiguous paths and paths truncated by the header keep the generic JSON view. No syntax highlighting or styling changes; the implementation converges with pi-web and is retained until the next upstream sync. Drift re-measured against the recorded 6fcd7d4 baseline."
+    "2026-10-25 — components/MessageView.tsx: backported readable completed write content from agegr/pi-web #1024. Streamed input, empty files and additional arguments, ambiguous paths and paths truncated by the header keep the generic JSON view. No syntax highlighting or styling changes; the implementation converges with pi-web and is retained until the next upstream sync. Drift re-measured against the recorded 6fcd7d4 baseline.",
+    "2026-11-30 — Drift re-measured against the merge base with pi-web-upstream/main (f130910) for every driftedUpstreamFiles entry that carries structuralDrift (the configuration entries stay unmeasured by design): components/MarkdownBody.tsx (171→308 structural) high, components/FileExplorer.tsx (49→276 structural) high, lib/request-security.ts (19→36 structural) medium; the other 15 refreshed their counts within the same band. Only measurements and risk changed — dispositions and reasons stand. Measured with scripts/measure-fork-drift.mjs after the desktop 0.8.8 sync."
   ]
 }
