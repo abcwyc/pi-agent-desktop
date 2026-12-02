@@ -48,6 +48,8 @@ test("no file preview iframe combines scripts with the app origin", async () => 
     assert.ok(!(sandbox.includes("allow-scripts") && sandbox.includes("allow-same-origin")), `unsafe sandbox: ${sandbox}`);
   }
   const htmlPreview = viewer.slice(viewer.indexOf('isHtml && effectiveDisplayMode === "preview" ? ('), viewer.indexOf('isMarkdown && effectiveDisplayMode === "preview" ? ('));
-  assert.match(htmlPreview, /srcDoc=\{content\}\s+sandbox="allow-scripts"/);
+  // The scripted preview is the file's text with the storage shim in front (#1494).
+  assert.match(htmlPreview, /srcDoc=\{htmlScriptPreview\}\s+sandbox="allow-scripts"/);
+  assert.match(viewer, /injectSandboxedHtmlPolyfill\(viewerContent\)/);
   assert.match(htmlPreview, /src=\{htmlPreviewUrl\}\s+sandbox="allow-same-origin"/);
 });

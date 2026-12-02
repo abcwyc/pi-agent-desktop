@@ -17,6 +17,9 @@ import {
   isVideoPath,
 } from "@/lib/file-types";
 import { encodeFilePathForApi, getFileDirectory, getFileName, getRelativeFilePath } from "@/lib/file-paths";
+import { fileVersion, fileVersionChanged } from "@/lib/file-version";
+import { injectSandboxedHtmlPolyfill } from "@/lib/html-sandbox-polyfill";
+import { HIDDEN_PAGE_GRACE_MS, usePageHiddenFor } from "@/hooks/usePageHidden";
 import { DelimitedTable } from "./DelimitedTable";
 import { isDelimitedTablePath } from "@/lib/delimited-table";
 import { parsePdfPageFragment, resolveLocalFileHref, shouldOpenLocalFileInApp } from "@/lib/file-links";
@@ -589,6 +592,8 @@ function ImageViewer({ filePath, cwd, sourceSessionId, watchEnabled = true }: Pr
   const [error, setError] = useState<string | null>(null);
   const esRef = useRef<EventSource | null>(null);
   const syncRequestRef = useRef(0);
+  // The version on screen; a reconnect that finds it unchanged loads nothing.
+  const shownVersionRef = useRef<string | null>(null);
 
   const ext = getFileName(filePath).toLowerCase().split(".").pop() ?? "";
 
@@ -598,6 +603,7 @@ function ImageViewer({ filePath, cwd, sourceSessionId, watchEnabled = true }: Pr
     setNaturalSize(null);
     setError(null);
     setWatching(false);
+    shownVersionRef.current = null;
   }, [filePath, sourceSessionId]);
 
   useEffect(() => {
@@ -615,15 +621,18 @@ function ImageViewer({ filePath, cwd, sourceSessionId, watchEnabled = true }: Pr
       const requestId = ++syncRequestRef.current;
       fetch(getFileApiUrl(filePath, "meta", sourceSessionId))
         .then((response) => response.json())
-        .then((next: { size?: number; error?: string }) => {
+        .then((next: { size?: number; mtime?: string; error?: string }) => {
           if (!active || requestId !== syncRequestRef.current) return;
           if (next.error) {
             setError(next.error);
             return;
           }
           if (typeof next.size === "number") setSize(next.size);
-          setNaturalSize(null);
           setError(null);
+          const version = fileVersion(next);
+          if (!fileVersionChanged(shownVersionRef.current, version)) return;
+          shownVersionRef.current = version;
+          setNaturalSize(null);
           setBust((value) => value + 1);
         })
         .catch((nextError) => {
@@ -640,8 +649,10 @@ function ImageViewer({ filePath, cwd, sourceSessionId, watchEnabled = true }: Pr
     });
     es.addEventListener("change", (e) => {
       syncRequestRef.current += 1;
+      shownVersionRef.current = null;
       try {
-        const d = JSON.parse((e as MessageEvent).data) as { size?: number };
+        const d = JSON.parse((e as MessageEvent).data) as { size?: number; mtime?: string };
+        shownVersionRef.current = fileVersion(d);
         if (typeof d.size === "number") setSize(d.size);
       } catch { /* ignore */ }
       setNaturalSize(null);
@@ -723,33 +734,50 @@ function AudioViewer({ filePath, cwd, sourceSessionId, watchEnabled = true }: Pr
   const [duration, setDuration] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
   const esRef = useRef<EventSource | null>(null);
+  // The version on screen; a reconnect that finds it unchanged keeps playback.
+  const shownVersionRef = useRef<string | null>(null);
 
   const ext = getFileName(filePath).toLowerCase().split(".").pop() ?? "";
 
   useEffect(() => {
-    if (!watchEnabled) return;
     setBust(0);
     setSize(null);
     setDuration(null);
     setError(null);
     setWatching(false);
+    shownVersionRef.current = null;
+  }, [filePath, sourceSessionId]);
 
+  useEffect(() => {
+    setWatching(false);
     if (esRef.current) {
       esRef.current.close();
       esRef.current = null;
     }
+    if (!watchEnabled) return;
 
+    let active = true;
     const synchronize = () => {
       fetch(getFileApiUrl(filePath, "meta", sourceSessionId))
         .then((response) => response.json())
-        .then((next: { size?: number; error?: string }) => {
+        .then((next: { size?: number; mtime?: string; error?: string }) => {
+          if (!active) return;
           if (next.error) {
             setError(next.error);
             return;
           }
           if (typeof next.size === "number") setSize(next.size);
+          // The first read records what is on screen; a later one (a reconnect,
+          // after the page was hidden) reloads only a file that changed.
+          const version = fileVersion(next);
+          const shown = shownVersionRef.current;
+          shownVersionRef.current = version;
+          if (shown !== null && fileVersionChanged(shown, version)) {
+            setDuration(null);
+            setBust((b) => b + 1);
+          }
         })
-        .catch((nextError) => setError(String(nextError)));
+        .catch((nextError) => { if (active) setError(String(nextError)); });
     };
 
     const es = new EventSource(getFileApiUrl(filePath, "watch", sourceSessionId));
@@ -761,7 +789,8 @@ function AudioViewer({ filePath, cwd, sourceSessionId, watchEnabled = true }: Pr
     });
     es.addEventListener("change", (e) => {
       try {
-        const d = JSON.parse((e as MessageEvent).data) as { size?: number };
+        const d = JSON.parse((e as MessageEvent).data) as { size?: number; mtime?: string };
+        shownVersionRef.current = fileVersion(d);
         if (typeof d.size === "number") setSize(d.size);
       } catch { /* ignore */ }
       setDuration(null);
@@ -772,8 +801,9 @@ function AudioViewer({ filePath, cwd, sourceSessionId, watchEnabled = true }: Pr
     es.onerror = () => setWatching(false);
 
     return () => {
+      active = false;
       es.close();
-      esRef.current = null;
+      if (esRef.current === es) esRef.current = null;
     };
   }, [filePath, sourceSessionId, watchEnabled]);
 
@@ -826,6 +856,8 @@ function VideoViewer({ filePath, cwd, sourceSessionId, watchEnabled = true }: Pr
   const [error, setError] = useState<string | null>(null);
   const esRef = useRef<EventSource | null>(null);
   const syncRequestRef = useRef(0);
+  // The version on screen; a reconnect that finds it unchanged loads nothing.
+  const shownVersionRef = useRef<string | null>(null);
 
   const ext = getFileName(filePath).toLowerCase().split(".").pop() ?? "";
 
@@ -835,6 +867,7 @@ function VideoViewer({ filePath, cwd, sourceSessionId, watchEnabled = true }: Pr
     setDuration(null);
     setError(null);
     setWatching(false);
+    shownVersionRef.current = null;
   }, [filePath, sourceSessionId]);
 
   useEffect(() => {
@@ -852,15 +885,18 @@ function VideoViewer({ filePath, cwd, sourceSessionId, watchEnabled = true }: Pr
       const requestId = ++syncRequestRef.current;
       fetch(getFileApiUrl(filePath, "meta", sourceSessionId))
         .then((response) => response.json())
-        .then((next: { size?: number; error?: string }) => {
+        .then((next: { size?: number; mtime?: string; error?: string }) => {
           if (!active || requestId !== syncRequestRef.current) return;
           if (next.error) {
             setError(next.error);
             return;
           }
           if (typeof next.size === "number") setSize(next.size);
-          setDuration(null);
           setError(null);
+          const version = fileVersion(next);
+          if (!fileVersionChanged(shownVersionRef.current, version)) return;
+          shownVersionRef.current = version;
+          setDuration(null);
           setBust((value) => value + 1);
         })
         .catch((nextError) => {
@@ -877,8 +913,10 @@ function VideoViewer({ filePath, cwd, sourceSessionId, watchEnabled = true }: Pr
     });
     es.addEventListener("change", (e) => {
       syncRequestRef.current += 1;
+      shownVersionRef.current = null;
       try {
-        const d = JSON.parse((e as MessageEvent).data) as { size?: number };
+        const d = JSON.parse((e as MessageEvent).data) as { size?: number; mtime?: string };
+        shownVersionRef.current = fileVersion(d);
         if (typeof d.size === "number") setSize(d.size);
       } catch { /* ignore */ }
       setDuration(null);
@@ -979,6 +1017,9 @@ function DocumentViewer({ filePath, cwd, sourceSessionId, initialPage, watchEnab
   const [size, setSize] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
   const esRef = useRef<EventSource | null>(null);
+  // The version on screen; a reconnect that finds it unchanged keeps the
+  // preview (and a PDF's place) as it is.
+  const shownVersionRef = useRef<string | null>(null);
 
   const ext = getFileExt(filePath);
   const isPdf = ext === "pdf";
@@ -988,30 +1029,42 @@ function DocumentViewer({ filePath, cwd, sourceSessionId, initialPage, watchEnab
     : getFileApiUrl(filePath, "preview", sourceSessionId, bust ? { v: bust } : undefined);
 
   useEffect(() => {
-    if (!watchEnabled) return;
     setBust(0);
     setSize(null);
     setError(null);
     setWatching(false);
+    shownVersionRef.current = null;
+  }, [filePath, sourceSessionId]);
 
+  useEffect(() => {
+    setWatching(false);
     if (esRef.current) {
       esRef.current.close();
       esRef.current = null;
     }
+    if (!watchEnabled) return;
 
+    let active = true;
     const synchronize = () => {
       fetch(getFileApiUrl(filePath, "meta", sourceSessionId))
         .then((r) => r.json())
-        .then((d: { size?: number; error?: string }) => {
-          if (d.error) setError(d.error);
-          if (typeof d.size === "number") {
-            setSize(d.size);
-            if (!isPdf && d.size > DOCX_PREVIEW_MAX_BYTES) {
+        .then((next: { size?: number; mtime?: string; error?: string }) => {
+          if (!active) return;
+          if (next.error) setError(next.error);
+          if (typeof next.size === "number") {
+            setSize(next.size);
+            if (!isPdf && next.size > DOCX_PREVIEW_MAX_BYTES) {
               setError("DOCX too large for preview (>10MB)");
             }
           }
+          // The first read records what is on screen; a later one (a reconnect,
+          // after the page was hidden) reloads only a file that changed.
+          const version = fileVersion(next);
+          const shown = shownVersionRef.current;
+          shownVersionRef.current = version;
+          if (shown !== null && fileVersionChanged(shown, version)) setBust((b) => b + 1);
         })
-        .catch((e) => setError(String(e)));
+        .catch((e) => { if (active) setError(String(e)); });
     };
     synchronize();
 
@@ -1024,7 +1077,8 @@ function DocumentViewer({ filePath, cwd, sourceSessionId, initialPage, watchEnab
     });
     es.addEventListener("change", (e) => {
       try {
-        const d = JSON.parse((e as MessageEvent).data) as { size?: number };
+        const d = JSON.parse((e as MessageEvent).data) as { size?: number; mtime?: string };
+        shownVersionRef.current = fileVersion(d);
         if (typeof d.size === "number") {
           setSize(d.size);
           if (!isPdf && d.size > DOCX_PREVIEW_MAX_BYTES) {
@@ -1040,8 +1094,9 @@ function DocumentViewer({ filePath, cwd, sourceSessionId, initialPage, watchEnab
     es.onerror = () => setWatching(false);
 
     return () => {
+      active = false;
       es.close();
-      esRef.current = null;
+      if (esRef.current === es) esRef.current = null;
     };
   }, [filePath, isPdf, sourceSessionId, watchEnabled]);
 
@@ -1090,8 +1145,13 @@ export function FileViewer({
   initialState,
   initialPage,
   onStateChange,
-  watchEnabled = true,
+  watchEnabled: watchRequested = true,
 }: Props) {
+  // A page hidden past the grace lets go of its file watch (#1283: one browser
+  // connection each); the watch's `connected` on return re-reads the file only
+  // if it changed meanwhile.
+  const pageHidden = usePageHiddenFor(HIDDEN_PAGE_GRACE_MS);
+  const watchEnabled = watchRequested && !pageHidden;
   if (isImagePath(filePath)) {
     return <ImageViewer filePath={filePath} cwd={cwd} sourceSessionId={sourceSessionId} watchEnabled={watchEnabled} />;
   }
@@ -1147,6 +1207,9 @@ function TextFileViewer({
   const [htmlPreviewRevision, setHtmlPreviewRevision] = useState(0);
   const esRef = useRef<EventSource | null>(null);
   const contentRequestRef = useRef(0);
+  // The version of the content on screen; a reconnect that finds it unchanged
+  // keeps what is loaded (Load more chunks, scroll, highlighting).
+  const shownVersionRef = useRef<string | null>(null);
   const gitDiffRequestRef = useRef(0);
   const contentRef = useRef<HTMLDivElement | null>(null);
   const autoDiffAppliedRef = useRef(false);
@@ -1205,12 +1268,13 @@ function TextFileViewer({
     const requestId = ++contentRequestRef.current;
     return fetch(getFileApiUrl(filePath, "read", sourceSessionId, { offset: offset || undefined }))
       .then((r) => r.json())
-      .then((d: FileData & { error?: string }) => {
+      .then((d: FileData & { mtime?: string; error?: string }) => {
         if (requestId !== contentRequestRef.current) return null;
         if (d.error) {
           setError(d.error);
           return null;
         }
+        shownVersionRef.current = fileVersion(d);
         setError(null);
         setData((current) => offset && current
           ? { ...d, content: current.content + d.content }
@@ -1260,6 +1324,7 @@ function TextFileViewer({
     setGitDiff(null);
     setGitDiffResolved(false);
     setWatching(false);
+    shownVersionRef.current = null;
 
     fetchContent(filePath).finally(() => {
       if (active) setLoading(false);
@@ -1280,6 +1345,7 @@ function TextFileViewer({
 
     if (!watchEnabled) return;
 
+    let active = true;
     const synchronize = () => {
       void fetchContent(filePath);
       void fetchGitDiff(filePath);
@@ -1291,8 +1357,28 @@ function TextFileViewer({
     es.addEventListener("connected", () => {
       setWatching(true);
       // The server emits connected only after its watcher exists. Reading now
-      // closes the gap between the last snapshot and live events.
-      synchronize();
+      // closes the gap between the last snapshot and live events, unless the
+      // file on screen is still the one on disk (a reconnect after the page was
+      // hidden). The diff is read again either way: a commit made meanwhile
+      // changes it, not the file.
+      if (shownVersionRef.current === null) {
+        synchronize();
+        return;
+      }
+      fetch(getFileApiUrl(filePath, "meta", sourceSessionId))
+        .then((response) => response.json())
+        .then((meta: { size?: number; mtime?: string }) => {
+          if (!active) return;
+          if (fileVersionChanged(shownVersionRef.current, fileVersion(meta))) {
+            synchronize();
+            setHtmlPreviewRevision((revision) => revision + 1);
+          } else {
+            void fetchGitDiff(filePath);
+          }
+        })
+        .catch(() => {
+          if (active) synchronize();
+        });
     });
 
     es.addEventListener("change", () => {
@@ -1309,6 +1395,7 @@ function TextFileViewer({
     es.onerror = markDisconnected;
 
     return () => {
+      active = false;
       es.close();
       if (esRef.current === es) esRef.current = null;
     };
@@ -1352,6 +1439,12 @@ function TextFileViewer({
   const isHtml = !isBinary && language === "html";
   const isMarkdown = !isBinary && language === "markdown";
   const htmlHasScripts = isHtml && /<script\b/i.test(viewerContent);
+  // The scripted preview runs at an opaque origin, where localStorage and
+  // sessionStorage throw; the shim gives it in-memory ones first (#1494).
+  const htmlScriptPreview = useMemo(
+    () => htmlScriptsEnabled && htmlHasScripts ? injectSandboxedHtmlPolyfill(viewerContent) : "",
+    [htmlHasScripts, htmlScriptsEnabled, viewerContent],
+  );
   const htmlPreviewUrl = getFileApiUrl(filePath, "serve", sourceSessionId, { v: htmlPreviewRevision });
   // A CSV/TSV table renders from its first chunk too (DelimitedTable marks it incomplete).
   const hasPreview = isDelimitedTable || (!data?.truncated && (isHtml || isMarkdown));
@@ -1525,7 +1618,6 @@ function TextFileViewer({
 
   if (!data && !isDeletedDiff) return null;
 
-  const content = viewerContent;
   const markdownDirectory = getFileDirectory(filePath);
   const lines = sourceLines;
   const displayModes: DisplayMode[] = isDeletedDiff
@@ -1712,7 +1804,7 @@ function TextFileViewer({
           htmlScriptsEnabled && htmlHasScripts ? (
             <iframe
               key="html-preview-scripts"
-              srcDoc={content}
+              srcDoc={htmlScriptPreview}
               sandbox="allow-scripts"
               style={{ width: "100%", height: "100%", border: "none", background: "var(--bg)" }}
               title={t("i18n.htmlPreview")}

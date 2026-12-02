@@ -65,3 +65,34 @@ test("the sidebar scrollbar hides again and a failed list load is reported", asy
   assert.match(sidebar, /t\("sidebar\.loadFailed"\)/);
   assert.match(sidebar, /onClick=\{\(\) => void loadSessions\(true, true\)\}/);
 });
+
+// Lost in merges because the fork owns these components; found by an import
+// graph of the tree (2026-12), each module tested yet imported by nothing.
+test("Linux desktop paste falls back to the native clipboard image (#40, WebKit bug 320303)", async () => {
+  const source = await read("./ChatInput.tsx");
+  assert.match(source, /import \{[^}]*readClipboardImageFileNative[^}]*\} from "@\/lib\/desktop-native"/);
+  assert.match(source, /items\.length === 0 && isTauriDesktop\(\)\) \{\n\s+e\.preventDefault\(\);\n\s+void readClipboardImageFileNative\(\)/);
+});
+
+test("the scripted HTML preview gets in-memory storage before the page's scripts (#1494)", async () => {
+  const source = await read("./FileViewer.tsx");
+  assert.match(source, /injectSandboxedHtmlPolyfill\(viewerContent\)/);
+  assert.match(source, /srcDoc=\{htmlScriptPreview\}\n\s+sandbox="allow-scripts"/);
+});
+
+test("a hidden page lets go of its file watch and reloads only a changed file on return (#1283)", async () => {
+  const source = await read("./FileViewer.tsx");
+  assert.match(source, /const pageHidden = usePageHiddenFor\(HIDDEN_PAGE_GRACE_MS\);\n\s+const watchEnabled = watchRequested && !pageHidden;/);
+  // Image, audio, video, document and text viewers each compare versions.
+  assert.equal(source.match(/const shownVersionRef = useRef<string \| null>\(null\);/g)?.length, 5);
+});
+
+test("the agent stream has a heartbeat watchdog and a hidden page releases it (#1283)", async () => {
+  const source = await read("../hooks/useAgentSession.ts");
+  // The lease reply no longer reports `renewed`; the watchdog is what notices a dead stream.
+  assert.match(source, /staleAfterMs: EVENT_STREAM_STALE_MS,/);
+  assert.doesNotMatch(source, /result\.renewed === 0/);
+  assert.match(source, /if \(!canReleaseHiddenEventStream\(reply\)\) \{/);
+  assert.match(source, /\(sessionPropIdRef\.current === sid && !eventStreamReleasedRef\.current\)/);
+  assert.match(source, /if \(sessionLeaseShowsActivity\(reply\)\) reattachEventStreamRef\.current\(sid\);/);
+});

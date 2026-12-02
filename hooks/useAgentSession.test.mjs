@@ -139,7 +139,9 @@ test("fresh sessions use the preference while persisted and live sessions restor
     preferenceSource,
     /const existingSessionId = session\?\.id;[\s\S]*?useLayoutEffect\(\(\) => \{\s*if \(chatWorkspace\) \{\s*setToolPresetState\("none"\);\s*return;\s*\}\s*if \(!existingSessionId && \(!isNew \|\| sessionIdRef\.current\)\) return;\s*setToolPresetState\(getPreferredToolPreset\(\)\)/,
   );
-  assert.match(source, /if \(agentState\?\.running\) \{\s*loadTools\(session\.id\)/);
+  // The mount and a hidden page's return apply a loaded state the same way.
+  assert.match(source, /if \(agentState\?\.running\) \{\s*loadTools\(sid\)/);
+  assert.match(source, /applyLoadedAgentState\(session\.id, loadedAgentState\)/);
   assert.match(
     source,
     /setToolPresetState\(chatWorkspace\s*\? "none"\s*: d\.toolNames !== undefined\s*\? getPresetFromToolNames\(d\.toolNames\)\s*: CONFIGURED_TOOL_PRESET\)/,
@@ -415,7 +417,7 @@ test("uses server pagination state instead of guessing from rendered rows", () =
   assert.doesNotMatch(chatWindowSource, /rendered\.length >= visibleCount/);
 });
 
-test("keeps the selected session warm while idle and renews its lease", () => {
+test("keeps the selected session's stream open while idle and renews its lease", () => {
   assert.match(source, /sessionRunning\?: boolean/);
   assert.match(
     source,
@@ -424,8 +426,11 @@ test("keeps the selected session warm while idle and renews its lease", () => {
   assert.match(source, /sessionPropIdRef\.current === sid/);
   assert.match(source, /SESSION_LEASE_RENEW_INTERVAL_MS = 30_000/);
   assert.match(source, /fetch\(`\/api\/agent\/\$\{encodeURIComponent\(sid\)\}\/lease`/);
-  assert.match(source, /setInterval\(\(\) => void renewLease\(\), SESSION_LEASE_RENEW_INTERVAL_MS\)/);
-  assert.match(source, /result\.renewed === 0[\s\S]*?closeEvents\(\)[\s\S]*?maintainEventsConnected\(sid\)/);
+  assert.match(source, /setInterval\(\(\) => void renew\(\), SESSION_LEASE_RENEW_INTERVAL_MS\)/);
+  // The lease reply says what is under way; a dead stream is the heartbeat
+  // watchdog's to notice (the reply has no `renewed` count any more).
+  assert.match(source, /staleAfterMs: EVENT_STREAM_STALE_MS,/);
+  assert.doesNotMatch(source, /result\.renewed === 0/);
   assert.match(source, /if \(sessionPropIdRef\.current === sid\) \{[\s\S]*?cancelEventStreamGrace\(\);[\s\S]*?return;/);
   assert.match(source, /maintainEventsConnected\(sid\)/);
   assert.doesNotMatch(source, /void connectEvents\(/);
@@ -443,10 +448,10 @@ test("opens the selected session's event stream even when Strict Mode re-runs ef
   // or shouldMaintain() refuses to open the stream on mount and on every
   // switch back to a running session.
   const warmSource = source.slice(
-    source.indexOf("  // Keep the selected session warm even while its agent is idle."),
-    source.indexOf("    const renewLease = async () => {"),
+    source.indexOf("  // Keep the selected session's stream open even while its agent is idle."),
+    source.indexOf("  const requestLease = useCallback"),
   );
-  assert.match(warmSource, /sessionHookMountedRef\.current = true;\s*maintainEventsConnected\(sid\);/);
+  assert.match(warmSource, /sessionHookMountedRef\.current = true;\s*eventStreamReleasedRef\.current = false;\s*maintainEventsConnected\(sid\);/);
   assert.ok(
     warmSource.indexOf("sessionHookMountedRef.current = true;")
       < warmSource.indexOf("maintainEventsConnected(sid);"),
@@ -499,11 +504,12 @@ test("keeps one reducer-owned assistant partial and consumes Pi JSON deltas", ()
 
 test("restoring a running session does not clear an SSE snapshot", () => {
   const mountSource = source.slice(
-    source.indexOf("// Load session on mount"),
+    source.indexOf("  const applyLoadedAgentState = useCallback"),
     source.indexOf("useEffect(() => {\n    onSystemPromptChange"),
   );
 
   assert.match(mountSource, /dispatch\(\{ type: "resume" \}\)/);
+  assert.match(mountSource, /applyLoadedAgentState\(session\.id, loadedAgentState\)/);
   assert.doesNotMatch(mountSource, /dispatch\(\{ type: "start" \}\)/);
 });
 
@@ -562,7 +568,7 @@ test("keeps calls a tool made itself out of the running tools", () => {
     assert.notEqual(guard, -1, `${from} must skip nested tool events`);
     assert.ok(guard < caseSource.indexOf("const id = event.toolCallId"), `${from} must skip them before using the id`);
   }
-  assert.match(source, /import \{ isNestedToolExecutionEvent, isSystemMessageEvent \} from "@\/lib\/agent-event-wire";/);
+  assert.match(source, /import \{ AGENT_EVENT_HEARTBEAT_MS, isNestedToolExecutionEvent, isSystemMessageEvent \} from "@\/lib\/agent-event-wire";/);
 });
 
 test("plays the enabled sound once when an extension dialog appears over an empty slot", () => {

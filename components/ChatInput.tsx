@@ -62,6 +62,7 @@ import type { ChatAccessControls } from "@/hooks/useChatAccess";
 import { ComposerProjectChip, getProjectLabel } from "./ComposerProjectChip";
 import { ComposerOutbox, type ComposerQueueAction } from "./ComposerOutbox";
 import { useSessionMentionPalette } from "@/hooks/useSessionMentionPalette";
+import { isTauriDesktop, readClipboardImageFileNative } from "@/lib/desktop-native";
 
 
 export interface AttachedImage {
@@ -1964,6 +1965,21 @@ export const ChatInput = forwardRef<ChatInputHandle, Props>(function ChatInput({
       e.preventDefault();
       const files = imageItems.map((item) => item.getAsFile()).filter((f): f is File => f !== null);
       processImageFiles(files);
+      return;
+    }
+    // WebKitGTK (Linux) delivers an empty clipboardData.items list on paste
+    // even when the clipboard holds an image (WebKit bug 320303). Fall back to
+    // the Tauri clipboard-manager readImage() only in the desktop shell, and
+    // only when the browser gave us nothing, so plain-text paste is untouched.
+    if (!compact && items.length === 0 && isTauriDesktop()) {
+      e.preventDefault();
+      void readClipboardImageFileNative()
+        .then((file) => {
+          if (file) processImageFiles([file]);
+        })
+        .catch(() => {
+          /* nothing to paste */
+        });
       return;
     }
 
