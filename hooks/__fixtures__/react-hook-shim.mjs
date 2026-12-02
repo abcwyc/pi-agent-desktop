@@ -24,7 +24,22 @@ export function useState(initial) {
   });
   return [state.value, state.set];
 }
+export function useReducer(reducer, initial, init) {
+  const [state, setState] = useState(() => (init ? init(initial) : initial));
+  return [state, (action) => setState((previous) => reducer(previous, action))];
+}
+// Context without providers: a hook reads the context's default value.
+export function createContext(value) { return { _value: value, Provider: () => null }; }
+export function useContext(context) { return context._value; }
+export function useSyncExternalStore(_subscribe, getSnapshot) { return getSnapshot(); }
+// Modules the hook imports may define components; nothing here renders them.
+export function jsx() { return null; }
+export const jsxs = jsx;
+export const jsxDEV = jsx;
+export const Fragment = Symbol("Fragment");
+export const memoComponent = (component) => component;
 function memo(fn, deps) {
+
   const entry = slot(() => ({ deps: undefined, value: undefined }));
   if (changed(entry.deps, deps)) { entry.value = fn(); entry.deps = deps; }
   return entry.value;

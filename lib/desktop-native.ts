@@ -414,12 +414,6 @@ export async function clearAppCacheNative(): Promise<number> {
   return invoke<number>("clear_app_cache");
 }
 
-export async function showMainWindowNative(): Promise<void> {
-  if (!isTauriDesktop()) return;
-  const { invoke } = await import("@tauri-apps/api/core");
-  await invoke("show_main_window_cmd");
-}
-
 let desktopReadyReported = false;
 
 /**

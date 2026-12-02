@@ -218,12 +218,20 @@ function maskUrlWith(url: string, isReference: ReferenceTest, hidden?: HiddenPar
   let masked = false;
   let rest = url;
   let prefix = "";
+  // `;name=value` parameters, the way JDBC and SQL Server URLs carry
+  // credentials (`sqlserver://db:1433;user=sa;password=…`): in the authority
+  // and in path segments, masked as query parameters are.
+  const maskParameters = (text: string): string => {
+    const semicolon = text.indexOf(";");
+    if (semicolon < 0) return text;
+    return text.slice(0, semicolon) + maskQuery(text.slice(semicolon));
+  };
   const authority = URL_AUTHORITY.exec(url);
   if (authority) {
     const [whole, scheme, host] = authority;
     const at = host.lastIndexOf("@");
     if (at >= 0 && !isReference(safeDecode(host.slice(0, at)))) {
-      prefix = `${scheme}${SECRET_MASK}${host.slice(at)}`;
+      prefix = `${scheme}${SECRET_MASK}@${maskParameters(host.slice(at + 1))}`;
       masked = true;
       const userinfo = host.slice(0, at);
       hide(hidden, userinfo);
@@ -231,41 +239,46 @@ function maskUrlWith(url: string, isReference: ReferenceTest, hidden?: HiddenPar
       const colon = userinfo.indexOf(":");
       if (colon >= 0) hide(hidden, userinfo.slice(colon + 1));
     } else {
-      prefix = whole;
+      prefix = at >= 0
+        ? `${scheme}${host.slice(0, at + 1)}${maskParameters(host.slice(at + 1))}`
+        : `${scheme}${maskParameters(host)}`;
     }
     rest = url.slice(whole.length);
   }
   const queryStart = rest.search(/[?#]/);
   const path = queryStart < 0 ? rest : rest.slice(0, queryStart);
-  let query = queryStart < 0 ? "" : rest.slice(queryStart);
+  const query = queryStart < 0 ? "" : rest.slice(queryStart);
   const maskedPath = path
     .split("/")
     .map((segment) => {
-      if (!looksLikeSecretValue(safeDecode(segment))) return segment;
+      if (!looksLikeSecretValue(safeDecode(segment))) return maskParameters(segment);
       masked = true;
       hide(hidden, segment);
       return SECRET_MASK;
     })
     .join("/");
-  query = query.replace(/([?&#;])([^&#;]*)/g, (match, separator: string, part: string) => {
-    const equals = part.indexOf("=");
-    if (equals < 0) {
-      // A bare key (`?ghp_…`), as some servers take it.
-      const decoded = safeDecode(part);
-      if (!looksLikeSecretValue(decoded) || isReference(decoded)) return match;
+  return { value: `${prefix}${maskedPath}${maskQuery(query)}`, masked };
+
+  function maskQuery(text: string): string {
+    return text.replace(/([?&#;])([^&#;]*)/g, (match, separator: string, part: string) => {
+      const equals = part.indexOf("=");
+      if (equals < 0) {
+        // A bare key (`?ghp_…`), as some servers take it.
+        const decoded = safeDecode(part);
+        if (!looksLikeSecretValue(decoded) || isReference(decoded)) return match;
+        masked = true;
+        hide(hidden, part);
+        return `${separator}${SECRET_MASK}`;
+      }
+      const name = part.slice(0, equals);
+      const decoded = safeDecode(part.slice(equals + 1));
+      if (decoded === "" || isReference(decoded)) return match;
+      if (!isSecretParameterName(name) && !looksLikeSecretValue(decoded)) return match;
       masked = true;
-      hide(hidden, part);
-      return `${separator}${SECRET_MASK}`;
-    }
-    const name = part.slice(0, equals);
-    const decoded = safeDecode(part.slice(equals + 1));
-    if (decoded === "" || isReference(decoded)) return match;
-    if (!isSecretParameterName(name) && !looksLikeSecretValue(decoded)) return match;
-    masked = true;
-    hide(hidden, part.slice(equals + 1));
-    return `${separator}${name}=${SECRET_MASK}`;
-  });
-  return { value: `${prefix}${maskedPath}${query}`, masked };
+      hide(hidden, part.slice(equals + 1));
+      return `${separator}${name}=${SECRET_MASK}`;
+    });
+  }
 }
 
 /**
