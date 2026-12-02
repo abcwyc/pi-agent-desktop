@@ -8,11 +8,21 @@
 // (keyboard shortcut, native app menu, composer folder pick) must honour it too.
 
 import { useSyncExternalStore } from "react";
-import { APP_PREF_KEYS, getPref, getPrefJson, removePref, setPref, setPrefJson } from "./app-prefs";
+import { APP_PREF_KEYS, getPref, getPrefJson, removePref, setPref } from "./app-prefs";
+import type { SessionUiStateRequest } from "./session-ui-state-shared";
+
+// The archive lives in the server's session UI state (`archivedProjects` in
+// `pi-web-session-state.json`, #272): localStorage belongs to one webview
+// origin, and the desktop server's port can change. The sidebar owns the
+// state (`useSessionUiState`) and feeds this store through
+// `bindArchivedProjects()`; until it has, the store shows what an older build
+// left in localStorage, which the sidebar then migrates.
 
 const EMPTY: ReadonlySet<string> = new Set();
 const listeners = new Set<() => void>();
 let cached: ReadonlySet<string> | null = null;
+type Writer = (request: SessionUiStateRequest) => Promise<boolean>;
+let writer: Writer | null = null;
 
 function subscribe(cb: () => void): () => void {
   listeners.add(cb);
@@ -23,9 +33,16 @@ function emit(): void {
   listeners.forEach((cb) => cb());
 }
 
+function sameSet(a: ReadonlySet<string>, b: ReadonlySet<string>): boolean {
+  if (a.size !== b.size) return false;
+  for (const item of a) if (!b.has(item)) return false;
+  return true;
+}
+
 /** Archived project roots; one stable Set per change so it can be a snapshot. */
 export function readArchivedProjects(): ReadonlySet<string> {
   if (cached) return cached;
+  // Before the server state arrived: an older build's localStorage copy.
   const stored = getPrefJson<unknown>(APP_PREF_KEYS.archivedProjects);
   cached = Array.isArray(stored)
     ? new Set(stored.filter((root): root is string => typeof root === "string"))
@@ -33,17 +50,41 @@ export function readArchivedProjects(): ReadonlySet<string> {
   return cached;
 }
 
-function write(next: ReadonlySet<string>): void {
-  cached = next;
-  if (next.size === 0) removePref(APP_PREF_KEYS.archivedProjects);
-  else setPrefJson(APP_PREF_KEYS.archivedProjects, [...next]);
+function setCached(next: ReadonlySet<string>): void {
+  if (cached && sameSet(cached, next)) return;
+  cached = next.size === 0 ? EMPTY : next;
   emit();
+}
+
+/**
+ * The sidebar hands over the server's archived roots and its write path. The
+ * roots are adopted only once its state is synced; pass `write: null` on
+ * unmount.
+ */
+export function bindArchivedProjects(roots: ReadonlySet<string> | null, write: Writer | null): void {
+  writer = write;
+  if (roots) setCached(roots);
+}
+
+/** POST the change through the sidebar's queue, or directly while no sidebar is mounted. */
+function persist(request: SessionUiStateRequest): void {
+  if (writer) {
+    void writer(request);
+    return;
+  }
+  void fetch("/api/sessions/ui-state", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(request),
+    cache: "no-store",
+  }).catch(() => {});
 }
 
 export function archiveProjectRoot(projectRoot: string): void {
   const current = readArchivedProjects();
   if (current.has(projectRoot)) return;
-  write(new Set([...current, projectRoot]));
+  setCached(new Set([...current, projectRoot]));
+  persist({ action: "archive-project", projectKey: projectRoot, root: projectRoot, archived: true });
 }
 
 /** Returns true when the root was archived (and is now restored). */
@@ -52,7 +93,8 @@ export function restoreProjectRoot(projectRoot: string): boolean {
   if (!current.has(projectRoot)) return false;
   const next = new Set(current);
   next.delete(projectRoot);
-  write(next);
+  setCached(next);
+  persist({ action: "archive-project", projectKey: projectRoot, root: projectRoot, archived: false });
   return true;
 }
 
