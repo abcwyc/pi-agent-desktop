@@ -84,17 +84,3 @@ export function groupByProject(
 
   return [...groups.values()].sort((a, b) => b.latestModified.localeCompare(a.latestModified));
 }
-
-/**
- * Convenience: which project group owns `sessionId`? Returns null if the
- * id is not in the groups (e.g. live run that has not been flushed yet).
- */
-export function findProjectForSession(
-  groups: ProjectGroup[],
-  sessionId: string,
-): ProjectGroup | null {
-  for (const group of groups) {
-    if (group.sessions.some((s) => s.id === sessionId)) return group;
-  }
-  return null;
-}
