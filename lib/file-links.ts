@@ -41,11 +41,20 @@ function normalizeLocalPath(filePath: string): string {
   const isUnc = normalized.startsWith("//");
   const leadingSlash = normalized.startsWith("/") && !isWindowsDrive && !isUnc;
   const parts: string[] = [];
+  // The drive (`C:`) or share (`host/share`) is the root: `..` stops there as
+  // it stops at `/`, instead of popping the root itself off.
+  let rootPartCount = isWindowsDrive ? 1 : isUnc ? 2 : 0;
 
   for (const part of normalized.split("/")) {
     if (!part || part === ".") continue;
+    if (rootPartCount > 0 && part !== "..") {
+      parts.push(part);
+      rootPartCount -= 1;
+      continue;
+    }
     if (part === "..") {
-      if (parts.length > 0 && parts[parts.length - 1] !== "..") {
+      const root = isWindowsDrive ? 1 : isUnc ? 2 : 0;
+      if (parts.length > root && parts[parts.length - 1] !== "..") {
         parts.pop();
       } else if (!leadingSlash && !isWindowsDrive && !isUnc) {
         parts.push(part);
@@ -56,7 +65,7 @@ function normalizeLocalPath(filePath: string): string {
   }
 
   const joined = parts.join("/");
-  if (isWindowsDrive) return joined;
+  if (isWindowsDrive) return parts.length === 1 ? `${joined}/` : joined;
   if (isUnc) return `//${joined}`;
   return leadingSlash ? `/${joined}` : joined;
 }
