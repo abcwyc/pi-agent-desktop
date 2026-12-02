@@ -148,57 +148,51 @@ jobs:
           tagName: v__VERSION__
           releaseName: pi-agent-desktop v__VERSION__
           releaseBody: |
-            ## Pi Agent Desktop 0.8.8
-
-            ### New
-
-            - **Charts in replies.** A ```` ```chart ```` block in a reply is drawn as a themed SVG chart (bar, line, area, pie, scatter, heatmap, waterfall, funnel and more); hovering a mark shows its exact values.
-            - **Folded tool steps.** Runs of steps that only think and call tools fold into one row with tool counts, failures and time. Thinking in tool steps is hidden by default; "Show thinking" in Process details or Settings › General › Display & input brings it back.
-            - **Thinking level probe.** Settings › Models › "Test thinking levels" checks which levels a custom model's endpoint accepts and suggests a thinking level map.
-            - **Built-in provider match.** A custom provider at an endpoint pi already ships names the built-in provider, and "Use pi's settings" copies its reasoning, thinking map and compat settings.
+            ## Pi Agent Desktop 0.8.9
 
             ### Improved
 
-            - When a provider refuses the thinking level, the chat explains it and links to Model settings for that model.
-            - Tool-call arguments show as rows again instead of a JSON blob; a turn shows the model name once and tool steps no longer carry a Copy row.
-            - Blank HTML/SVG/React previews and Mermaid syntax errors report what went wrong and offer "Ask to fix"; a renderer that fails to load offers Retry.
-            - Transcript notices follow pi 1.7.0's per-notice switches (cache misses, cache warming, compaction costs, reasoning drops).
-            - A one-time GitHub star request after a week of use.
+            - **Faster session search.** Repeat full-text searches across sessions take milliseconds instead of re-reading every session file.
+            - **Lighter background windows.** A window hidden for 30 seconds releases its session's idle event stream and file watches, and reconnects when you come back.
 
             ### Fixed
 
-            - Session titles no longer fail on endpoints that refuse reasoning effort "none".
-            - Version & Updates no longer reports an older cached release as current; the background check runs daily.
-            - Notices dismissed in quick succession no longer leave an invisible row that blocks clicks.
-            - Next.js 16.4.6 with its security fixes.
+            - Pinned and archived sessions, chats and projects are now saved by the app instead of in browser storage, so they no longer disappear when the desktop app starts on a different port (for example after a Homebrew upgrade). Pinning and archiving now exclude each other.
+            - Drafts typed in two tabs no longer overwrite each other; each session keeps its own draft.
+            - Session search now finds messages that contain Unicode line separators.
+            - The model list no longer briefly shows only built-in models right after a catalog refresh.
+            - Linux: pasting an image falls back to the system clipboard.
+            - Scripted HTML file previews that use storage work again.
+            - A fence line with text after it (such as ```` ```js ````) inside a code block no longer ends the block early.
+            - Scheduled tasks whose day of month is `*` no longer fail to compute their last run in months shorter than 31 days.
+            - Secrets in `;name=value` parameters of MCP server URLs are now masked.
+            - Windows: paths can no longer use `..` to climb above a drive or network-share root.
+            - Dependency security update (minimatch).
 
             Bundled components: pi 1.7.0, pi-web 0.15.0.
 
             ---
 
-            ## Pi Agent Desktop 0.8.8
-
-            ### 新增
-
-            - **回复图表。** 回复中的 ```` ```chart ```` 代码块会画成随主题变化的 SVG 图表（柱状、折线、面积、饼图、散点、热力图、瀑布、漏斗等），鼠标悬停显示精确数值。
-            - **折叠工具步骤。** 连续只有思考和工具调用的步骤会折叠成一行，显示工具次数、失败数和耗时。工具步骤中的思考默认隐藏，可在“处理详情”或设置 › 常规 › 聊天显示与输入中打开“显示思考”。
-            - **探测思考档位。** 设置 › 模型 › “探测思考档位”会检测自定义模型的接口接受哪些档位，并给出思考档位映射建议。
-            - **匹配内置 Provider。** 自定义 Provider 的地址与 pi 内置的相同时，会提示对应的内置 Provider，“套用 pi 内置设置”可复制其推理、思考档位映射和兼容设置。
+            ## Pi Agent Desktop 0.8.9
 
             ### 改进
 
-            - Provider 拒绝当前思考档位时，聊天中会说明原因，并提供该模型的“模型设置”入口。
-            - 工具调用参数恢复为逐行显示，不再是一整段 JSON；同一轮只显示一次模型名，工具步骤不再带“复制”。
-            - HTML/SVG/React 预览空白和 Mermaid 语法错误会说明问题并提供“让模型修复”；渲染器加载失败时提供“重试”。
-            - 对话中的提示跟随 pi 1.7.0 的逐项开关（缓存未命中、缓存预热、压缩费用、推理丢弃）。
-            - 使用满一周后会邀请一次为项目点 GitHub Star。
+            - **会话搜索更快。** 重复的跨会话全文搜索只需几毫秒，不再每次重读所有会话文件。
+            - **后台更省资源。** 窗口隐藏 30 秒后会释放当前会话的空闲事件流和文件监听，回到窗口时自动重连。
 
             ### 修复
 
-            - 接口不接受推理强度 "none" 时，会话标题不再生成失败。
-            - “版本与更新”不再把缓存里的旧版本当作最新版；后台检查改为每天一次。
-            - 快速连续关闭通知后，不再残留挡住点击的隐形通知。
-            - 升级到 Next.js 16.4.6，包含其安全修复。
+            - 置顶和存档的会话、Chat 与项目改由应用保存，不再放在浏览器存储里，桌面版换用其他端口启动时（例如 Homebrew 升级后）不会再丢失。置顶与存档现在互斥。
+            - 两个标签页里的草稿不再互相覆盖，每个会话各自保存草稿。
+            - 会话搜索能找到包含 Unicode 行分隔符的消息。
+            - 刷新模型目录后，模型列表不再短暂只显示内置模型。
+            - Linux：粘贴图片时会回退到系统剪贴板。
+            - 使用存储的脚本型 HTML 文件预览恢复正常。
+            - 代码块内带后续文字的围栏行（如 ```` ```js ````）不再提前结束代码块。
+            - 日期字段为 `*` 的定时任务，在不足 31 天的月份里计算上次运行时间不再出错。
+            - MCP 服务器 URL 中 `;name=value` 形式的参数里的密钥现在会被遮盖。
+            - Windows：路径不能再用 `..` 越过盘符或网络共享根目录。
+            - 依赖安全更新（minimatch）。
 
             内置组件版本：pi 1.7.0、pi-web 0.15.0。
           releaseDraft: true
