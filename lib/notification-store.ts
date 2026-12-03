@@ -95,9 +95,9 @@ function scheduleExpiry(): void {
   const now = Date.now();
   const deadlines = notices
     .filter(autoExpires)
-    .map((notice) => notice.createdAt + NOTICE_VISIBLE_MS)
-    .filter((deadline) => deadline > now);
+    .map((notice) => notice.createdAt + NOTICE_VISIBLE_MS);
   if (deadlines.length === 0) return;
+  // A new notice can reschedule a callback that is already overdue.
   expiryTimer = setTimeout(() => {
     expiryTimer = null;
     const current = Date.now();
@@ -109,7 +109,7 @@ function scheduleExpiry(): void {
       emit();
     }
     scheduleExpiry();
-  }, Math.min(...deadlines) - now);
+  }, Math.max(0, Math.min(...deadlines) - now));
 }
 
 function addNotice(input: AppNoticeInput): string {
