@@ -35,7 +35,8 @@ import {
 } from "./subagents";
 import type { SessionEntry } from "./types";
 import type { DebugParentNotification, DebugSubagentRun } from "./debug-types";
-import { buildSubagentPromptPlan } from "./subagent-prompt";
+import { buildSubagentPromptPlan, subagentPromptLoaderOptions } from "./subagent-prompt";
+import { isChatWorkspacePath } from "./chat-workspace";
 import { createSubagentSkillsBinding } from "./subagent-skills";
 import { appendSubagentInputFiles, loadSubagentInputFiles, subagentInputLimits } from "./subagent-input";
 import { getProjectTrustStatus } from "./project-trust";
@@ -692,16 +693,12 @@ export function createSubagentController(
           ...subagentExtensionLoaderOptions({ ...profile, mcp: mcpEnabled }, configuredPackageRoots(childCwd, agentDir, settingsManager)),
           ...skillsBinding.loaderOptions,
           ...(extensionFactories.length > 0 ? { extensionFactories } : {}),
-          noPromptTemplates: true,
-          noThemes: true,
-          noContextFiles: true,
-          ...(chatOnly || promptPlan.exactSystemPrompt !== undefined
-            ? {
-                systemPrompt: " ",
-                systemPromptOverride: () => undefined,
-              }
-            : {}),
-          appendSystemPrompt,
+          ...subagentPromptLoaderOptions({
+            appendSystemPrompt,
+            exactSystemPrompt: promptPlan.exactSystemPrompt,
+          }),
+          // A chat stays context-file-free for its children too (fork-chat-workspace.md).
+          ...(isChatWorkspacePath(childCwd) ? { noContextFiles: true } : {}),
         },
       });
 

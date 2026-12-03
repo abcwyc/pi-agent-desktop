@@ -3,11 +3,10 @@ import { chmodSync, realpathSync, renameSync, statSync, unlinkSync, writeFileSyn
 import { basename, dirname, join } from "path";
 
 /**
- * Replace a file atomically: the bytes land in a sibling temp file that is then
- * renamed onto the destination, so a process killed mid-write leaves the old
- * file whole. The caller must create the parent directory first.
+ * Replace a file atomically without exposing credentials through default
+ * process permissions. The caller must create the parent directory first.
  */
-function writeFileAtomicSync(path: string, contents: string, mode: number, exactMode = false): void {
+export function writePrivateFileAtomicSync(path: string, contents: string): void {
   const dir = dirname(path);
   const tempPath = join(dir, `.${basename(path)}-${randomUUID()}.tmp`);
   let operationFailed = false;
@@ -16,11 +15,9 @@ function writeFileAtomicSync(path: string, contents: string, mode: number, exact
     writeFileSync(tempPath, contents, {
       encoding: "utf8",
       flag: "wx",
-      mode,
+      mode: 0o600,
       flush: true,
     });
-    // The umask masked `mode`; a replaced file gets its exact bits back before it takes the name.
-    if (exactMode) chmodSync(tempPath, mode);
     renameSync(tempPath, path);
   } catch (error) {
     operationFailed = true;
