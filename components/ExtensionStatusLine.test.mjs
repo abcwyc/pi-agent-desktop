@@ -43,7 +43,8 @@ test("ctx.ui.setStatus reaches the shelf under the composer", () => {
   // was once removed and the state left dangling, so statuses were silently dropped.
   assert.match(hookSource, /case "setStatus":\s*setExtensionStatuses\(/);
   assert.match(hookSource, /\.extensionStatuses !== undefined\) setExtensionStatuses\(/);
-  assert.match(chatWindowSource, /\{hasExtensionStatus && <ExtensionStatusLine statuses=\{extensionStatuses\} \/>\}/);
+  assert.match(chatWindowSource, /<SessionStatusBar/);
+  assert.match(chatWindowSource, /extensionStatus=\{hasExtensionStatus \? <ExtensionStatusLine statuses=\{extensionStatuses\} \/> : null\}/);
 });
 
 test("follows a session an extension command moved to", async () => {

@@ -5304,6 +5304,116 @@ html.dark {
   background: var(--bg);
 }
 
+/* The session status bar under the composer: one scrolling row of cells, on
+   the same 35px line the extension status text used. A segment with no value
+   is not rendered, so the row never shows a line of dashes. */
+.session-status-bar {
+  display: flex;
+  flex: 1 1 auto;
+  align-items: stretch;
+  min-width: 0;
+  max-width: 100%;
+  overflow-x: auto;
+  overflow-y: hidden;
+  overscroll-behavior-x: contain;
+  scrollbar-width: thin;
+  color: var(--text-muted);
+  font-family: var(--font-mono);
+  font-size: var(--fs-micro);
+}
+
+.session-status-item {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 6px;
+  min-height: 35px;
+  padding: 0 11px;
+  border: 0;
+  border-right: var(--hairline) solid color-mix(in srgb, var(--border) 78%, transparent);
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  white-space: nowrap;
+}
+
+.session-status-item:last-child {
+  border-right: 0;
+}
+
+button.session-status-item {
+  cursor: pointer;
+  transition: background var(--dur-fast) var(--ease-native), color var(--dur-fast) var(--ease-native);
+}
+
+button.session-status-item:hover {
+  background: var(--bg-hover);
+  color: var(--text);
+}
+
+button.session-status-item:focus-visible {
+  outline: 2px solid var(--focus-ring);
+  outline-offset: -2px;
+}
+
+.session-status-dot {
+  width: 7px;
+  height: 7px;
+  flex: 0 0 auto;
+  border-radius: 50%;
+  background: var(--success);
+}
+
+.session-status-dot.is-busy {
+  background: var(--warning);
+  animation: session-status-pulse 1.4s ease-in-out infinite;
+}
+
+@keyframes session-status-pulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.35; }
+}
+
+.session-status-tone-accent { color: var(--accent); }
+.session-status-tone-success { color: var(--success); }
+.session-status-tone-warning { color: var(--warning); }
+.session-status-tone-danger { color: var(--danger); font-weight: var(--fw-semibold); }
+
+.session-status-extensions {
+  padding: 0;
+}
+
+.session-status-extensions > .extension-status-line {
+  min-height: 0;
+  max-height: none;
+  padding: 0 11px;
+  overflow: visible;
+  flex: 0 0 auto;
+}
+
+.session-status-extensions .extension-status-text {
+  min-height: 0;
+  align-items: center;
+  font-size: var(--fs-micro);
+}
+
+.session-status-more {
+  display: none;
+  margin-left: auto;
+}
+
+/* A phone keeps the phase and the context share; the rest is one tap away in
+   the session-stats panel the "more" button opens. */
+@media (max-width: 640px) {
+  .session-status-extra {
+    display: none;
+  }
+
+  .session-status-more {
+    display: flex;
+  }
+}
+
 .message-user {
   margin-bottom: 18px !important;
 }

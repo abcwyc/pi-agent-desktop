@@ -24,6 +24,7 @@ import { NewSessionWelcome } from "./NewSessionWelcome";
 import { ConversationNavigator, type ConversationTurnLocation } from "./ConversationNavigator";
 import { ExtensionWidgets } from "./ExtensionWidgets";
 import { ExtensionStatusLine, formatExtensionStatusLine } from "./ExtensionStatusLine";
+import { SessionStatusBar } from "./SessionStatusBar";
 import { AnsiText } from "./AnsiText";
 import { useI18n } from "@/hooks/useI18n";
 import { useIsMobile } from "@/hooks/useIsMobile";
@@ -1287,6 +1288,7 @@ export function ChatWindow({ session, workspaceKind, searchTarget, onSearchTarge
   const aboveEditorWidgets = extensionWidgets.filter((widget) => widget.placement !== "belowEditor");
   const belowEditorWidgets = extensionWidgets.filter((widget) => widget.placement === "belowEditor");
   const hasExtensionStatus = formatExtensionStatusLine(extensionStatuses).length > 0;
+  const hasSessionStatus = Boolean(session) && !isNew;
 
   return (
     <div
@@ -1855,10 +1857,25 @@ export function ChatWindow({ session, workspaceKind, searchTarget, onSearchTarge
           />
         )}
         {chatInputElement}
-        {(belowEditorWidgets.length > 0 || hasExtensionStatus) && (
-          <div className={`extension-status-shelf${belowEditorWidgets.length > 0 ? " has-widgets" : ""}${hasExtensionStatus ? " has-status" : ""}`}>
+        {(belowEditorWidgets.length > 0 || hasExtensionStatus || hasSessionStatus) && (
+          <div className={`extension-status-shelf${belowEditorWidgets.length > 0 ? " has-widgets" : ""}${hasExtensionStatus || hasSessionStatus ? " has-status" : ""}`}>
             {belowEditorWidgets.length > 0 && <ExtensionWidgets widgets={belowEditorWidgets} />}
-            {hasExtensionStatus && <ExtensionStatusLine statuses={extensionStatuses} />}
+            <SessionStatusBar
+              hasSession={hasSessionStatus}
+              agentPhase={agentPhase}
+              isCompacting={isCompacting}
+              sessionBusy={sessionBusy}
+              model={displayModelValue}
+              thinkingLevel={thinkingLevel}
+              routedModel={routedModel}
+              contextUsage={contextUsage}
+              sessionStats={sessionStats}
+              branch={session?.branch}
+              isWorktree={session?.isWorktree}
+              queuedMessages={queuedMessages}
+              extensionStatus={hasExtensionStatus ? <ExtensionStatusLine statuses={extensionStatuses} /> : null}
+              onOpenStats={onSessionStatsPanelOpen}
+            />
           </div>
         )}
       </div>
