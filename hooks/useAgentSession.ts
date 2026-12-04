@@ -501,6 +501,7 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
   const executeBashRef = useRef<(command: string, excludeFromContext: boolean) => Promise<void> | undefined>(undefined);
   const handleNavigateRef = useRef<((entryId: string) => Promise<boolean>) | undefined>(undefined);
   const scrollContainerRef = useRef<HTMLDivElement | null>(null);
+  const messageContentRef = useRef<HTMLDivElement | null>(null);
   const ensuringNewSessionRef = useRef<Promise<string | null> | null>(null);
   // The command list as last loaded, and the get_commands request under way, if
   // any. A bare /mcp reads them to tell whose /mcp it is (handleBuiltinSlashCommand).
@@ -3117,6 +3118,23 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
     };
   }, [messages.length, loading, handleScrollPositionChange]);
 
+  useLayoutEffect(() => {
+    const container = scrollContainerRef.current;
+    const content = messageContentRef.current;
+    if (loading || !container || !content || typeof ResizeObserver === "undefined") return;
+    // Markdown pacing, images and previews can grow after an SSE event's
+    // animation frame has already scrolled. Follow the rendered geometry too,
+    // using the same attachment flag that upward user scrolling clears.
+    const observer = new ResizeObserver(() => {
+      if (initialScrollDoneRef.current && !pendingScrollToUserRef.current && isNearBottomRef.current) {
+        scrollToBottom("auto");
+      }
+    });
+    observer.observe(content);
+    observer.observe(container);
+    return () => observer.disconnect();
+  }, [loading, messages.length, scrollToBottom]);
+
   useEffect(() => {
     if (!agentRunning) setPromptAnchorActive(false);
   }, [agentRunning]);
@@ -3269,7 +3287,7 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
     promptAnchorActive,
     showScrollToBottom,
     // Refs
-    sessionIdRef, scrollContainerRef,
+    sessionIdRef, scrollContainerRef, messageContentRef,
     lastUserMsgRef, pendingScrollToUserRef, initialScrollDoneRef,
     // Actions
     branchSummaryPending, handleAbortBranchSummary, routedModel,

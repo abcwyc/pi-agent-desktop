@@ -124,6 +124,20 @@ pi 0.86 cache warming appends `type:"usage"` entries (`kind: "cache_warm"`); `li
 ## Per-session scroll restore must be saved before the render-phase reset
 Switching sessions resets chat state *during render* (`sessionIdentity !== appliedIdentity` in `useAgentSession`), so the message list is emptied in the same commit — the browser clamps the container's `scrollTop` to 0 before any effect cleanup runs. Saving the position from an effect cleanup therefore records 0 for every switch (which restores as "top of the chat"). The save lives inside the render-phase reset block; an unmount-only cleanup covers ChatWindow remounts (there the DOM is still intact when cleanup runs). Positions and the lazy-load `visibleCount` are cached per session in module-level LRUs (`lib/scroll-memory.ts`): `scrollTop` is a pixel offset into the render window that existed at save time, so `visibleCount` must be restored with it or the offset lands on the wrong message. A viewport at the bottom is deliberately not saved — the restore path then falls back to scroll-to-bottom so users following the tail keep following it.
 
+## Tail follow tracks rendered height
+`useAgentSession` owns both the scrollport and message-content refs. Its ResizeObserver
+follows changes to the rendered content and viewport while `isNearBottomRef` is attached.
+SSE animation-frame scrolling alone is insufficient: Markdown preprocessing and paced
+word rendering can grow the reply after that frame, leaving the last lines beneath the
+floating composer. Upward scrolling still detaches follow, and pending prompt positioning
+and initial scroll restoration keep priority. The composer's trailing spacer remains the
+clearance for its measured height.
+
+`PLAYWRIGHT_CHANNEL=chrome node e2e/chat-scroll-tail.mjs` replays synthetic SSE through
+the real application with isolated history and no model calls. It checks loaded long
+history, delayed Markdown growth, composer/viewport resizing, detached history reading
+and return to latest at desktop and phone widths.
+
 ## The session load must have a deadline
 Switching chats does **not** remount `ChatWindow` — `AppShell.handleSelectSession` deliberately keeps `sessionKey` stable so the input dock does not flash. That makes the single `GET /api/sessions/[id]` in `loadSession()` the only thing that ever clears `loading`, and the retry button only appears once the load *fails*. A bare `fetch` there is a hang away from leaving "loading session" on screen permanently, which is exactly what desktop users hit on the first switches after a cold start. It goes through `fetchWithRetry()` (`lib/fetch-timeout.ts`): a hung first attempt is abandoned, then retried once with a longer deadline — the server finishes its cold-start work regardless of the client giving up, so the retry usually lands warm.
 
