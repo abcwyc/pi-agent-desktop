@@ -102,6 +102,61 @@ fn get_desktop_api_token(token: tauri::State<'_, DesktopApiToken>) -> String {
     token.0.clone()
 }
 
+#[cfg(target_os = "windows")]
+fn explorer_compatible_path(path: &Path) -> PathBuf {
+    use std::ffi::OsString;
+    use std::os::windows::ffi::{OsStrExt, OsStringExt};
+
+    // Strip any `\\?\` verbatim prefix first, then convert forward slashes to
+    // backslashes: the web UI normalizes Windows paths to `/` for URLs, which
+    // Win32 file APIs accept in `Path::exists()` while `explorer.exe` rejects
+    // them and silently falls back to opening Home/Desktop. `std::path::absolute`
+    // resolves relative paths and `..` without dereferencing symlinks, and
+    // re-collecting `components()` drops trailing slashes on non-root dirs.
+    let simplified = dunce::simplified(path);
+    let normalized = if simplified
+        .as_os_str()
+        .encode_wide()
+        .take(4)
+        .eq(r"\\?\".encode_utf16())
+    {
+        simplified.to_path_buf()
+    } else {
+        let wide: Vec<u16> = simplified
+            .as_os_str()
+            .encode_wide()
+            .map(|unit| if unit == b'/' as u16 { b'\\' as u16 } else { unit })
+            .collect();
+        PathBuf::from(OsString::from_wide(&wide))
+    };
+    let absolute = std::path::absolute(&normalized).unwrap_or(normalized);
+    dunce::simplified(&absolute).components().collect()
+}
+
+#[cfg(target_os = "windows")]
+fn explorer_select_arg(path: &Path) -> Result<std::ffi::OsString, String> {
+    use std::ffi::OsString;
+    use std::os::windows::ffi::OsStrExt;
+
+    if path
+        .as_os_str()
+        .encode_wide()
+        .any(|unit| unit == b'"' as u16 || unit == 0)
+    {
+        return Err(format!(
+            "Path cannot be revealed in Explorer: {}",
+            path.display()
+        ));
+    }
+    // Quote only the path after `/select,` via `raw_arg`: `explorer.exe` splits
+    // unquoted commas (e.g. `C:\dir\a,b.txt`), while Rust's `.arg()` would wrap
+    // the entire `/select,...` token only when whitespace is present.
+    let mut arg = OsString::from("/select,\"");
+    arg.push(path.as_os_str());
+    arg.push("\"");
+    Ok(arg)
+}
+
 fn open_path_with_default_app(path: &Path) -> Result<(), String> {
     if !path.exists() {
         return Err(format!("Path does not exist: {}", path.display()));
@@ -118,11 +173,12 @@ fn open_path_with_default_app(path: &Path) -> Result<(), String> {
 
     #[cfg(target_os = "windows")]
     {
+        let target = explorer_compatible_path(path);
         // explorer.exe applies the default file association without going
         // through the cmd parser, where `&` or `^` in an otherwise legal path
         // (`C:\src\R&D\notes.txt`) would be read as a command separator.
         Command::new("explorer.exe")
-            .arg(path)
+            .arg(&target)
             .creation_flags(CREATE_NO_WINDOW)
             .spawn()
             .map_err(|error| error.to_string())?;
@@ -159,8 +215,16 @@ fn reveal_path_in_file_manager(path: &Path) -> Result<(), String> {
 
     #[cfg(target_os = "windows")]
     {
-        Command::new("explorer.exe")
-            .arg(format!("/select,{}", path.to_string_lossy()))
+        let target = explorer_compatible_path(path);
+        let mut command = Command::new("explorer.exe");
+        if target.parent().is_none() {
+            // A drive or UNC root (e.g. `D:\`, `\\server\share\`) has no parent
+            // to select inside and ends with `\`, which would escape a closing quote.
+            command.arg(&target);
+        } else {
+            command.raw_arg(explorer_select_arg(&target)?);
+        }
+        command
             .creation_flags(CREATE_NO_WINDOW)
             .spawn()
             .map_err(|error| error.to_string())?;
@@ -980,6 +1044,44 @@ mod tests {
                 r"C:\Users\毕良霞\AppData\Local\Pi Agent\resources\server\desktop-server.cjs"
             )
         );
+    }
+
+    #[cfg(target_os = "windows")]
+    #[test]
+    fn normalizes_windows_paths_for_explorer() {
+        assert_eq!(
+            super::explorer_compatible_path(Path::new(
+                "C:/Projects/demo/docs/readme.md"
+            )),
+            PathBuf::from(r"C:\Projects\demo\docs\readme.md")
+        );
+        assert_eq!(
+            super::explorer_compatible_path(Path::new(r"\\?\C:\Projects\demo\docs\")),
+            PathBuf::from(r"C:\Projects\demo\docs")
+        );
+        assert_eq!(
+            super::explorer_compatible_path(Path::new("C:/Projects/a/../b/./c.md")),
+            PathBuf::from(r"C:\Projects\b\c.md")
+        );
+        assert_eq!(
+            super::explorer_compatible_path(Path::new("//server/share/dir/file.md")),
+            PathBuf::from(r"\\server\share\dir\file.md")
+        );
+        let root = super::explorer_compatible_path(Path::new("C:/"));
+        assert_eq!(root, PathBuf::from(r"C:\"));
+        assert!(root.parent().is_none());
+    }
+
+    #[cfg(target_os = "windows")]
+    #[test]
+    fn builds_explorer_select_arg_with_quoted_windows_path() {
+        let target =
+            super::explorer_compatible_path(Path::new("C:/Projects/My App/a,b & notes.md"));
+        assert_eq!(
+            super::explorer_select_arg(&target).unwrap(),
+            std::ffi::OsString::from(r#"/select,"C:\Projects\My App\a,b & notes.md""#)
+        );
+        assert!(super::explorer_select_arg(Path::new(r#"C:\bad"name.md"#)).is_err());
     }
 
     #[cfg(not(windows))]
