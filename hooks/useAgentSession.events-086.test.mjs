@@ -82,6 +82,7 @@ function harness() {
     dispatch() {},
     cancelEventStreamGrace() {},
     sdkAgentActiveRef: { current: false },
+    endedSessionRef: { current: null },
     bashRunningRef,
     agentRunningRef,
     sessionIdRef,

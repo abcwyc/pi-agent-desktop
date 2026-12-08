@@ -17,23 +17,26 @@ test("new-session startup sends only explicit browser overrides", () => {
 });
 
 test("new-session startup adopts server state only while explicit overrides are unchanged", () => {
+  // The rule lives in applyNewSessionStartState(), shared by /api/agent/new's answer
+  // and the get_state read after a session_start dialog (#1678).
   const ensureSource = source.slice(
-    source.indexOf("const ensureNewSession"),
+    source.indexOf("const applyNewSessionStartState"),
     source.indexOf("const loadSlashCommands"),
   );
 
+  assert.match(ensureSource, /applyNewSessionStartState\(result, selectedModel, selectedThinkingLevel\)/);
   assert.match(
     ensureSource,
-    /result\.model && newSessionModelOverrideRef\.current === selectedModel/,
+    /state\.model && newSessionModelOverrideRef\.current === selectedModel/,
   );
-  assert.match(ensureSource, /setPendingModel\(result\.model\)/);
-  assert.match(ensureSource, /setNewSessionDefaultModel\(result\.model\)/);
+  assert.match(ensureSource, /setPendingModel\(state\.model\)/);
+  assert.match(ensureSource, /setNewSessionDefaultModel\(state\.model\)/);
   assert.match(
     ensureSource,
     /thinkingLevelOverrideRef\.current === selectedThinkingLevel/,
   );
-  assert.match(ensureSource, /setLiveThinkingLevel\(asConcreteThinkingLevel\(result\.thinkingLevel\)\)/);
-  assert.match(ensureSource, /setNewSessionDefaultThinkingLevel\(asConcreteThinkingLevel\(result\.thinkingLevel\)\)/);
+  assert.match(ensureSource, /setLiveThinkingLevel\(asConcreteThinkingLevel\(state\.thinkingLevel\)\)/);
+  assert.match(ensureSource, /setNewSessionDefaultThinkingLevel\(asConcreteThinkingLevel\(state\.thinkingLevel\)\)/);
 });
 
 test("model-list refresh does not overwrite a live session or explicit thinking override", () => {
