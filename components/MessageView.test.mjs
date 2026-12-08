@@ -14,6 +14,7 @@ const {
   getModelDisplayName,
   getTokenEstimateText,
   getToolCallInputText,
+  getToolPreview,
   replaceUserMessageText,
 } = await jiti.import("./MessageView.tsx");
 const { I18nProvider } = await jiti.import("@/hooks/useI18n");
@@ -877,4 +878,17 @@ test("a working step hides its thinking unless asked; an answer and a search hit
   assert.match(renderMessage({ ...base, content: [thinking, { type: "text", text: "Here is the answer." }] }), /Planning the next command/);
   assert.match(renderMessage({ ...base, content: [thinking, call] }, { searchBlock: thinking }), /Planning the next command/);
   assert.match(renderMessage({ ...base, content: [thinking, call] }, { isStreaming: true }), /Planning the next command/);
+});
+
+test("pi's read, edit, write and ls cards show the home folder as ~ (#1846)", () => {
+  const preview = (name, input) => getToolPreview({ type: "toolCall", toolCallId: "t", toolName: name, input });
+  assert.equal(preview("read", { path: "/Users/alex/repo/src/x.ts" }), "~/repo/src/x.ts");
+  assert.equal(preview("edit", { path: "/home/alex/repo/x.ts", edits: [] }), "~/repo/x.ts");
+  assert.equal(preview("write", { path: "/home/alex", content: "" }), "~");
+  assert.equal(preview("ls", { path: "/Users/alex/repo" }), "~/repo");
+  assert.equal(preview("read", { path: "/opt/repo/x.ts" }), "/opt/repo/x.ts");
+  assert.equal(preview("read", { path: "src/x.ts" }), "src/x.ts");
+  // Other tools, and a command, keep the path as written.
+  assert.equal(preview("mcp__fs__read", { path: "/Users/alex/repo/x.ts" }), "/Users/alex/repo/x.ts");
+  assert.equal(preview("bash", { command: "cat /Users/alex/repo/x.ts" }), "cat /Users/alex/repo/x.ts");
 });

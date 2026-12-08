@@ -16,6 +16,7 @@ import { isThinkingLevelRefusal, refusalAllowedValues } from "@/lib/thinking-lev
 import { diffGapLabel, parseUnifiedPatch, type SplitDiffCell, type SplitDiffFile } from "@/lib/patch";
 import type { FileLinkTarget } from "@/lib/file-links";
 import { stripAnsi } from "@/lib/ansi";
+import { shortenPath } from "@/lib/display-path";
 import { applyPatchPreviewToFiles, applyPatchResultHasFailures, extractApplyPatchPaths, getApplyPatchInputText, parseApplyPatchInput } from "@/lib/apply-patch";
 import { isApplyPatchToolName, isEditToolName, isWriteToolName } from "@/lib/tool-names";
 import { isToolCallExpanded, setToolCallExpanded } from "@/lib/tool-call-expansion";
@@ -2270,6 +2271,9 @@ function previewText(text: string): string {
 }
 
 
+/** pi's built-in tools whose cards show their path with the home folder as `~`. */
+const HOME_SHORTENED_TOOLS = new Set(["read", "edit", "write", "ls"]);
+
 export function getToolPreview(block: ToolCallContent): string {
   const input = block.input;
   if (!input || typeof input !== "object") return "";
@@ -2278,8 +2282,11 @@ export function getToolPreview(block: ToolCallContent): string {
 
   // Common tool input patterns
   if ("command" in input) return String(input.command).slice(0, 120);
-  if ("path" in input) return String(input.path).slice(0, 120);
-  if ("file_path" in input) return String(input.file_path).slice(0, 120);
+  // pi's own read, edit, write and ls cards show the home folder as `~`
+  // (its TUI's renderToolPath() -> shortenHomePath()); other tools keep the path as written.
+  const shorten = (path: string) => HOME_SHORTENED_TOOLS.has(block.toolName) ? shortenPath(path) : path;
+  if ("path" in input) return shorten(String(input.path)).slice(0, 120);
+  if ("file_path" in input) return shorten(String(input.file_path)).slice(0, 120);
   if ("pattern" in input) return String(input.pattern).slice(0, 120);
   if ("query" in input) return String(input.query).slice(0, 120);
 
