@@ -148,53 +148,39 @@ jobs:
           tagName: v__VERSION__
           releaseName: pi-agent-desktop v__VERSION__
           releaseBody: |
-            ## Pi Agent Desktop 0.8.9
+            ## Pi Agent Desktop 0.8.10
 
             ### Improved
 
-            - **Faster session search.** Repeat full-text searches across sessions take milliseconds instead of re-reading every session file.
-            - **Lighter background windows.** A window hidden for 30 seconds releases its session's idle event stream and file watches, and reconnects when you come back.
+            - **pi 1.8.0.** MCP servers that only speak the new stateless MCP revision now connect, Code mode can generate images with OpenRouter models served on `/images`, and more provider errors (Amazon Bedrock throttling, Google `MALFORMED_RESPONSE`, gateway stream failures) are retried automatically.
 
             ### Fixed
 
-            - Pinned and archived sessions, chats and projects are now saved by the app instead of in browser storage, so they no longer disappear when the desktop app starts on a different port (for example after a Homebrew upgrade). Pinning and archiving now exclude each other.
-            - Drafts typed in two tabs no longer overwrite each other; each session keeps its own draft.
-            - Session search now finds messages that contain Unicode line separators.
-            - The model list no longer briefly shows only built-in models right after a catalog refresh.
-            - Linux: pasting an image falls back to the system clipboard.
-            - Scripted HTML file previews that use storage work again.
-            - A fence line with text after it (such as ```` ```js ````) inside a code block no longer ends the block early.
-            - Scheduled tasks whose day of month is `*` no longer fail to compute their last run in months shorter than 31 days.
-            - Secrets in `;name=value` parameters of MCP server URLs are now masked.
-            - Windows: paths can no longer use `..` to climb above a drive or network-share root.
-            - Dependency security update (minimatch).
+            - Long replies no longer finish rendering underneath the composer while the chat is following the latest output.
+            - Windows: "Show in Explorer" on a file referenced in chat now selects that file instead of opening Home or Desktop.
+            - A notice whose time ran out just as another notice appeared no longer stays on screen indefinitely.
+            - Windows: an MCP server `command` that includes its arguments (such as `npx -y foo`) now fails, as it already did on macOS and Linux; put the arguments in `args`.
+            - Dependency security updates (cross-spawn, minimatch).
 
-            Bundled components: pi 1.7.0, pi-web 0.15.0.
+            Bundled components: pi 1.8.0, pi-web 0.15.0.
 
             ---
 
-            ## Pi Agent Desktop 0.8.9
+            ## Pi Agent Desktop 0.8.10
 
             ### 改进
 
-            - **会话搜索更快。** 重复的跨会话全文搜索只需几毫秒，不再每次重读所有会话文件。
-            - **后台更省资源。** 窗口隐藏 30 秒后会释放当前会话的空闲事件流和文件监听，回到窗口时自动重连。
+            - **pi 1.8.0。** 只支持新版无状态 MCP 协议的服务器现在可以连接；Code mode 可以用 OpenRouter 在 `/images` 上提供的模型生成图片；更多服务商错误（Amazon Bedrock 限流、Google `MALFORMED_RESPONSE`、网关流中断）会自动重试。
 
             ### 修复
 
-            - 置顶和存档的会话、Chat 与项目改由应用保存，不再放在浏览器存储里，桌面版换用其他端口启动时（例如 Homebrew 升级后）不会再丢失。置顶与存档现在互斥。
-            - 两个标签页里的草稿不再互相覆盖，每个会话各自保存草稿。
-            - 会话搜索能找到包含 Unicode 行分隔符的消息。
-            - 刷新模型目录后，模型列表不再短暂只显示内置模型。
-            - Linux：粘贴图片时会回退到系统剪贴板。
-            - 使用存储的脚本型 HTML 文件预览恢复正常。
-            - 代码块内带后续文字的围栏行（如 ```` ```js ````）不再提前结束代码块。
-            - 日期字段为 `*` 的定时任务，在不足 31 天的月份里计算上次运行时间不再出错。
-            - MCP 服务器 URL 中 `;name=value` 形式的参数里的密钥现在会被遮盖。
-            - Windows：路径不能再用 `..` 越过盘符或网络共享根目录。
-            - 依赖安全更新（minimatch）。
+            - 对话跟随最新输出时，长回复不再在输入框下方渲染完。
+            - Windows：对聊天中引用的文件使用「在资源管理器中显示」时，会选中该文件，不再打开主目录或桌面。
+            - 一条通知刚好到期时又出现另一条通知，前者不再一直留在屏幕上。
+            - Windows：MCP 服务器的 `command` 中带参数（如 `npx -y foo`）现在会失败，与 macOS 和 Linux 一致；请把参数写进 `args`。
+            - 依赖安全更新（cross-spawn、minimatch）。
 
-            内置组件版本：pi 1.7.0、pi-web 0.15.0。
+            内置组件版本：pi 1.8.0、pi-web 0.15.0。
           releaseDraft: true
           prerelease: false
           uploadUpdaterJson: true
