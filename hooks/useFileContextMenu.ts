@@ -1,5 +1,6 @@
 "use client";
 
+import type { FileLinkTarget } from "@/lib/file-links";
 import { useCallback, type MouseEvent } from "react";
 import { useI18n } from "@/hooks/useI18n";
 import { copyText } from "@/lib/clipboard";
@@ -67,8 +68,8 @@ function reportFailure(action: string, error: unknown): void {
 
 export interface FileMenuTarget {
   filePath: string;
-  /** PDF page fragment of a markdown link, handed back to `onOpenFile`. */
-  page?: number;
+  /** Where a markdown link points (PDF page, source lines), handed back to `onOpenFile`. */
+  linkTarget?: FileLinkTarget;
   /**
    * The path is only a guess (inline code): ask the server whether the file
    * exists, and when it does not, leave the right-click to the plain
@@ -83,11 +84,11 @@ export interface FileMenuTarget {
  * browser it does nothing, so the browser's own menu stays.
  */
 export function useFileContextMenu(
-  onOpenFile?: (filePath: string, page?: number) => void,
+  onOpenFile?: (filePath: string, target?: FileLinkTarget) => void,
 ): (event: MouseEvent, target: FileMenuTarget) => void {
   const { t } = useI18n();
 
-  return useCallback((event, { filePath, page, verify }) => {
+  return useCallback((event, { filePath, linkTarget, verify }) => {
     if (!isTauriDesktop()) return;
     // Claim the right-click now: the checks below are async, and the document
     // fallback in useNativeContextMenu only respects a prevented event.
@@ -126,7 +127,7 @@ export function useFileContextMenu(
           defaultApp: (name) => t("fileMenu.defaultApp", { name }),
         },
         {
-          open: () => onOpenFile?.(filePath, page),
+          open: () => onOpenFile?.(filePath, linkTarget),
           openWith,
           chooseOtherApp: () => {
             selectApplicationNative()

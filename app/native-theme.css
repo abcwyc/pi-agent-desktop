@@ -1724,6 +1724,17 @@ html.dark .conversation-navigator-preview {
   font-size: var(--fs-small);
 }
 
+/* The lines a file link pointed at (`app.ts:42`, `:10-20`), ported from
+   upstream #1821. The gutter's own background is inline, so its mark is a bar,
+   not a tint. */
+.file-source-line.is-link-target {
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
+}
+
+.file-source-line.is-link-target > :first-child {
+  box-shadow: inset 3px 0 0 var(--accent);
+}
+
 
 
 
