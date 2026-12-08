@@ -28,6 +28,8 @@ After `agent_settled` and prompt-promise cleanup, the outbox checks `isRunning()
 one next message through the existing MCP/preflight path. Rejection restores that entry and
 pauses automatic delivery. Stop also pauses delivery, preserving entries for edit/delete or
 explicit Send now; it must not stop one run only to start the next queued task immediately.
+pi's own SDK queue (steers and follow-ups already handed to pi) is different: Stop clears it
+before the abort, as pi's TUI does, and the page prepends those texts to the composer (#1576).
 `composer_queue_update` and `get_state.queuedMessages.pending` keep views synchronized.
 The process-global outbox survives page reloads and idle wrapper eviction, but not application
 exit. Outbox data must not enter model context before delivery. Queue tests include real wrapper

@@ -2,12 +2,13 @@
 
 import { createContext, memo, useContext, useEffect, useMemo, useState, type ComponentProps, type MouseEvent, type ReactNode } from "react";
 import { type Components, type ExtraProps } from "react-markdown";
+import type { Element, Root } from "hast";
 import { useStreamingMarkdownText } from "@/hooks/useStreamingMarkdown";
 import { StreamingMarkdown } from "./StreamingMarkdown";
 import { useFileContextMenu } from "@/hooks/useFileContextMenu";
 import { useI18n } from "@/hooks/useI18n";
 import { fenceFilePaths, inlineCodeFilePath } from "@/lib/file-context-menu";
-import { parsePdfPageFragment, resolveLocalFileHref, shouldOpenLocalFileInApp } from "@/lib/file-links";
+import { resolveLocalFileHref, resolveLocalFileLink, shouldOpenLocalFileInApp, type FileLinkTarget } from "@/lib/file-links";
 import { encodeFilePathForApi } from "@/lib/file-paths";
 import { isExternalMarkdownHref, markdownAppUrlTransform, markdownDocumentRehypePlugins, markdownRehypePlugins, markdownRemarkPlugins, markdownTextLayoutRemarkPlugins, markdownUrlTransform, markdownUserRemarkPlugins, normalizeDisplayMath } from "@/lib/markdown";
 import { isAudioPath, isVideoPath } from "@/lib/file-types";
@@ -33,7 +34,7 @@ interface MarkdownBodyProps {
   className?: string;
   isStreaming?: boolean;
   cwd?: string;
-  onOpenFile?: (filePath: string, page?: number) => void;
+  onOpenFile?: (filePath: string, target?: FileLinkTarget) => void;
   /** Render every line ending as a line break, for text the user typed. */
   keepLineBreaks?: boolean;
   /** An extension's custom message: keepLineBreaks, plus each paragraph line's indent, as in pi's TUI. */
@@ -94,7 +95,7 @@ function MathDisplay({ source, children }: { source: string; children: ReactNode
     }).catch(() => {});
   };
   return (
-    <div className="markdown-math-display">
+    <div className="markdown-math-display" dir="ltr">
       {children}
       <button type="button" onClick={copy} className="markdown-code-action markdown-math-copy">
         {copied ? t("i18n.copied") : t("i18n.copy")}
@@ -103,6 +104,41 @@ function MathDisplay({ source, children }: { source: string; children: ReactNode
   );
 }
 
+// Each block keeps the browser's first-strong rule (`dir="auto"`, or the CSS
+// `unicode-bidi: plaintext` on prose): code, formulas and bare URLs stay LTR
+// and, as isolates, never decide the surrounding text's direction (#1895).
+function markdownDirectionPlugin() {
+  return (tree: Root): void => {
+    const visit = (parent: Root | Element): void => {
+      for (const child of parent.children) {
+        if (child.type !== "element") continue;
+        const { tagName, properties } = child;
+        if (tagName === "span" && Array.isArray(properties.className) && properties.className.includes("katex")) {
+          properties.dir = "ltr";
+          continue;
+        }
+        visit(child);
+        if (properties.dir != null) continue;
+        if (tagName === "ol" || tagName === "ul" || tagName === "blockquote" || tagName === "table") {
+          properties.dir = "auto";
+        } else if (isBareUrlLink(child)) {
+          properties.dir = "ltr";
+        }
+      }
+    };
+    visit(tree);
+  };
+}
+
+function isBareUrlLink({ tagName, children }: Element): boolean {
+  if (tagName !== "a" || children.length !== 1) return false;
+  const label = children[0];
+  return label.type === "text" && /^(?:[a-z][a-z0-9+.-]*:\/\/|www\.)\S+$/i.test(label.value);
+}
+
+const markdownBidiRehypePlugins = [...(markdownRehypePlugins ?? []), markdownDirectionPlugin];
+const markdownBidiDocumentRehypePlugins = [...(markdownDocumentRehypePlugins ?? []), markdownDirectionPlugin];
+
 function MarkdownInlineCode({
   cwd,
   onOpenFile,
@@ -110,13 +146,14 @@ function MarkdownInlineCode({
   ...props
 }: ComponentProps<"code"> & ExtraProps & {
   cwd: string | undefined;
-  onOpenFile: ((filePath: string, page?: number) => void) | undefined;
+  onOpenFile: ((filePath: string, target?: FileLinkTarget) => void) | undefined;
 }) {
   delete props.node;
   const showFileMenu = useFileContextMenu(onOpenFile);
   return (
     <code
       className="markdown-inline-code"
+      dir="ltr"
       {...props}
       onContextMenu={onOpenFile ? (event) => {
         const filePath = inlineCodeFilePath(String(children), cwd);
@@ -169,14 +206,14 @@ function CodeBlockOpenFile({ filePath, onOpenFile }: { filePath: string; onOpenF
 /** A markdown link to a local file; right-click offers the file menu. */
 function MarkdownLocalFileLink({
   filePath,
-  page,
+  linkTarget,
   onOpenFile,
   children,
   ...props
 }: ComponentProps<"a"> & ExtraProps & {
   filePath: string;
-  page: number | undefined;
-  onOpenFile: (filePath: string, page?: number) => void;
+  linkTarget: FileLinkTarget | undefined;
+  onOpenFile: (filePath: string, target?: FileLinkTarget) => void;
 }) {
   delete props.node;
   const showFileMenu = useFileContextMenu(onOpenFile);
@@ -185,14 +222,14 @@ function MarkdownLocalFileLink({
     const target = event.currentTarget.getAttribute("target");
     if (target && target !== "_self") return;
     event.preventDefault();
-    onOpenFile(filePath, page);
+    onOpenFile(filePath, linkTarget);
   };
   return (
     <MarkdownLinkContext.Provider value={true}>
       <a
         {...props}
         onClick={handleClick}
-        onContextMenu={(event) => showFileMenu(event, { filePath, page })}
+        onContextMenu={(event) => showFileMenu(event, { filePath, linkTarget })}
       >
         {children}
       </a>
@@ -203,7 +240,7 @@ function MarkdownLocalFileLink({
 function buildComponents(
   isStreaming: boolean | undefined,
   cwd: string | undefined,
-  onOpenFile: ((filePath: string, page?: number) => void) | undefined,
+  onOpenFile: ((filePath: string, target?: FileLinkTarget) => void) | undefined,
   fenceFiles: Map<number, string>,
   onNavigateLink?: (href: string) => void,
   assistantText?: boolean,
@@ -276,7 +313,8 @@ function buildComponents(
           </MarkdownLinkContext.Provider>
         );
       }
-      const filePath = onOpenFile ? resolveLocalFileHref(href, cwd) : null;
+      const fileLink = onOpenFile ? resolveLocalFileLink(href, cwd) : null;
+      const filePath = fileLink?.path ?? null;
       const openFile = onOpenFile;
       if (!filePath || !openFile) {
         return (
@@ -299,7 +337,7 @@ function buildComponents(
           href={href}
           {...props}
           filePath={filePath}
-          page={parsePdfPageFragment(href) ?? undefined}
+          linkTarget={fileLink?.target}
           onOpenFile={openFile}
         >
           {children}
@@ -314,9 +352,10 @@ function buildComponents(
       if (typeof source === "string") return <MathDisplay source={source}>{children}</MathDisplay>;
       return <div {...props}>{children}</div>;
     },
-    table({ children }) {
+    table({ children, dir }) {
+      // Put the direction on the wrapper so both the scroller and table follow it.
       return (
-        <div className="markdown-table-wrap">
+        <div className="markdown-table-wrap" dir={dir}>
           <table>{children}</table>
         </div>
       );
@@ -346,7 +385,7 @@ export const MarkdownBody = memo(function MarkdownBody({ children, className, is
     <StreamingMarkdown
       isStreaming={isStreaming}
       remarkPlugins={keepTextLayout ? markdownTextLayoutRemarkPlugins : keepLineBreaks ? markdownUserRemarkPlugins : markdownRemarkPlugins}
-      rehypePlugins={onNavigateLink ? markdownDocumentRehypePlugins : markdownRehypePlugins}
+      rehypePlugins={onNavigateLink ? markdownBidiDocumentRehypePlugins : markdownBidiRehypePlugins}
       urlTransform={onOpenFile ? markdownUrlTransform : onNavigateLink ? markdownAppUrlTransform : undefined}
       components={components}
     >
@@ -355,7 +394,7 @@ export const MarkdownBody = memo(function MarkdownBody({ children, className, is
   ), [normalizedMarkdown, components, onOpenFile, onNavigateLink, keepLineBreaks, keepTextLayout, isStreaming]);
 
   return (
-    <div className={["markdown-body", className].filter(Boolean).join(" ")}>
+    <div className={["markdown-body", "markdown-bidi", className].filter(Boolean).join(" ")}>
       {body}
     </div>
   );

@@ -5,6 +5,21 @@ import React from "react";
 import ts from "typescript";
 
 const source = await readFile(new URL("./FileViewer.tsx", import.meta.url), "utf8");
+const sourceFile = ts.createSourceFile("FileViewer.tsx", source, ts.ScriptTarget.Latest, true, ts.ScriptKind.TSX);
+
+/** The module's own top-level functions and constants of these names, as source text. */
+function declarations(...names) {
+  return names.map((name) => {
+    const node = sourceFile.statements.find((statement) =>
+      (ts.isFunctionDeclaration(statement) && statement.name?.text === name)
+      || (ts.isVariableStatement(statement) && statement.declarationList.declarations.some((declaration) =>
+        ts.isIdentifier(declaration.name) && declaration.name.text === name,
+      )),
+    );
+    assert.ok(node, `${name} is declared in the module`);
+    return node.getText(sourceFile);
+  }).join("\n");
+}
 
 test("large source previews bypass the per-line syntax highlighter", () => {
   assert.match(source, /const SOURCE_HIGHLIGHT_MAX_LINES = 1_000;/);
@@ -15,13 +30,13 @@ test("large source previews bypass the per-line syntax highlighter", () => {
   assert.match(source, /const highlightedSource = useMemo\(/);
 
   const lightweightStart = source.indexOf("const lightweightSourceLines = useMemo(");
-  const lightweightEnd = source.indexOf("[sourceLines, useLightweightSource, wrapLines]", lightweightStart);
+  const lightweightEnd = source.indexOf("[sourceLines, targetLines, useLightweightSource, wrapLines]", lightweightStart);
   assert.notEqual(lightweightStart, -1);
   assert.notEqual(lightweightEnd, -1);
 
   const lightweightSource = source.slice(lightweightStart, lightweightEnd);
   assert.match(lightweightSource, /useLightweightSource \? sourceLines\.map\(\(line, lineIndex\) =>/);
-  assert.match(lightweightSource, /className="file-source-line"/);
+  assert.match(lightweightSource, /className=\{sourceLineClassName\(lineIndex \+ 1, targetLines\)\}/);
   assert.match(lightweightSource, /className="file-source-line-content"/);
   assert.match(lightweightSource, /style=\{FILE_LINE_NUMBER_STYLE\}/);
 
@@ -42,7 +57,8 @@ test("lightweight source rows are skipped for highlighted, diff, and preview vie
     ),
   ).map((node) => node.getText(file)).join("\n");
   const { outputText } = ts.transpileModule(`
-    return (data, displayMode, hasGitDiff = false, isDeletedDiff = false, wrapLines = false) => {
+    ${declarations("sourceLineClassName")}
+    return (data, displayMode, hasGitDiff = false, isDeletedDiff = false, wrapLines = false, targetLines = undefined) => {
       const SOURCE_HIGHLIGHT_MAX_LINES = 1_000;
       const FILE_LINE_NUMBER_STYLE = {};
       const filePath = "notes.txt";
@@ -67,9 +83,15 @@ test("lightweight source rows are skipped for highlighted, diff, and preview vie
     assert.equal(rows[0].props.children[1].props.children, "line");
   }
   assert.equal(render(large, "source", false, false, true)[0].props.children[1].props.style.whiteSpace, "pre-wrap");
+
+  // A link's lines are marked, and only those.
+  const marked = render({ ...large, content: "line\n".repeat(1_200) }, "source", false, false, false, { start: 10, end: 12 })
+    .filter((row) => row.props.className.includes("is-link-target"))
+    .map((row) => row.props["data-line-number"]);
+  assert.deepEqual(marked, [10, 11, 12]);
 });
 
-test("markdown preview links carry PDF page fragments", () => {
-  assert.match(source, /parsePdfPageFragment/);
-  assert.match(source, /onOpenFile\(linkedFile, parsePdfPageFragment\(href\) \?\? undefined\)/);
+test("markdown preview links carry PDF pages and line ranges", () => {
+  assert.match(source, /resolveLocalFileLink\(href, markdownDirectory, cwd \?\? markdownDirectory\)/);
+  assert.match(source, /onOpenFile\(linkedFile\.path, linkedFile\.target\)/);
 });

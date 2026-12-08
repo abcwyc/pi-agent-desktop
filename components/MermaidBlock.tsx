@@ -241,7 +241,7 @@ export function MermaidBlock({ code, isStreaming, defaultPreview = false, fit = 
     );
 
   return (
-    <div className="markdown-code-block">
+    <div className="markdown-code-block" dir="ltr">
       <div className="markdown-code-header">
         <span className="markdown-code-lang">mermaid</span>
         <div className="markdown-code-actions">
@@ -452,7 +452,7 @@ export const CodeBlock = memo(function CodeBlock({ code, lang, headerAction, isS
   };
 
   return (
-    <div className="markdown-code-block">
+    <div className="markdown-code-block" dir="ltr">
       <div className="markdown-code-header">
         <span className="markdown-code-lang">{lang || "text"}</span>
         <div className="markdown-code-actions">

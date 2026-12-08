@@ -2322,11 +2322,19 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
       return;
     }
     try {
-      await sendAgentCommand(sid, { type: "abort" });
+      // Stop takes pi's queued messages back for the composer, as Esc does in pi's TUI, with
+      // the prompts parked behind a compaction. The fork's own outbox only pauses (it keeps its rows).
+      const recalled = await sendAgentCommand<{ steering?: string[]; followUp?: string[] } | null>(sid, { type: "abort" });
+      if (recalled) {
+        // The server's queue_update only reaches us while SSE is connected; clear locally too.
+        setQueuedMessages((previous) => ({ ...previous, steering: [], followUp: [] }));
+        const texts = [...(recalled.steering ?? []), ...(recalled.followUp ?? [])];
+        if (texts.length > 0) opts.chatInputRef?.current?.prependText(texts.join("\n\n"));
+      }
     } catch (e) {
       console.error("Failed to abort:", e);
     }
-  }, []);
+  }, [opts.chatInputRef]);
 
   const { handleAbortRetry, handleSetAutomation } = useSessionAutomationActions<AgentStateResponse>({
     sessionIdRef, setAutomation, addNotice, resync: syncLiveModel,

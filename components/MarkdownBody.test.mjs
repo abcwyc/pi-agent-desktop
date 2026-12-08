@@ -410,7 +410,7 @@ test("keeps typed line breaks in tight list items and headings", () => {
   assert.match(ordered, /<li>看门狗的原理是（ ）<br\/>A\. 监控温度<br\/>B\. 计数器<\/li>/);
   assert.match(ordered, /<li>下一题<\/li>/);
   // The newline before a nested list separates blocks, so it must not become a <br>.
-  assert.match(nested, /<li>outer<br\/>more\n<ul>\n<li>inner<\/li>/);
+  assert.match(nested, /<li>outer<br\/>more\n<ul\b[^>]*>\n<li>inner<\/li>/);
   assert.match(heading, /<h1>Heading one<br\/>heading two<\/h1>/);
   assert.doesNotMatch(renderMarkdown("- alpha\n\n- beta", { keepLineBreaks: true }), /<br/);
 });
@@ -469,7 +469,7 @@ test("a marker on its own line leaves no empty paragraph and unknown markers sta
 
   const plain = renderMarkdown("> [!INFO]\n> text");
   assert.doesNotMatch(plain, /markdown-alert/);
-  assert.match(plain, /<blockquote>/);
+  assert.match(plain, /<blockquote dir="auto">/);
 });
 
 test("alert markers inside lists stay ordinary quotes", () => {
@@ -489,7 +489,7 @@ test("an audio or video file a reply links as an image plays in place (C9)", () 
 
 test("a display formula carries a Copy button for its LaTeX (C8)", () => {
   const html = renderMarkdown("$$\nE = mc^2\n$$");
-  assert.match(html, /<div class="markdown-math-display">[\s\S]*class="katex-display"[\s\S]*<button type="button" class="markdown-code-action markdown-math-copy">Copy<\/button><\/div>/);
+  assert.match(html, /<div class="markdown-math-display" dir="ltr">[\s\S]*class="katex-display"[\s\S]*<button type="button" class="markdown-code-action markdown-math-copy">Copy<\/button><\/div>/);
   // Inline math has no button.
   assert.doesNotMatch(renderMarkdown("Energy is $E = mc^2$ here."), /markdown-math-copy/);
 });
@@ -498,4 +498,26 @@ test("an extension message keeps its line breaks and indents, as pi's TUI prints
   const html = renderMarkdown("Progress\n  ├─ step one\n  └─ step two", { keepTextLayout: true });
   assert.match(html, /Progress<br\/>/);
   assert.match(html, /├─ step one<br\/>/);
+});
+
+test("quotes, lists and tables take their own direction without flipping the message (#1895)", () => {
+  const html = renderMarkdown("> سلام!\n\nEnglish explanation.\n\n1. اول\n\n| ستون |\n| --- |\n| مقدار |");
+  assert.match(html, /^<div class="markdown-body markdown-bidi"><blockquote dir="auto">/);
+  assert.match(html, /<p>English explanation\.<\/p>/);
+  assert.match(html, /<ol [^>]*\bdir="auto"/);
+  assert.match(html, /<div class="markdown-table-wrap" dir="auto"><table>/);
+  // No word counting: the first strong character decides, so quoting a phrase never flips a sentence.
+  assert.match(renderMarkdown("What does «خوش آمدید» mean?"), /<p>What does/);
+  assert.match(renderMarkdown("- What does «خوش آمدید» mean?"), /<ul dir="auto">\n<li>What does/);
+});
+
+test("code and math use LTR inside mixed prose, including during streaming (#1895)", () => {
+  const text = "```js\nexample();\n```\n\n`--help` را اجرا کنید.\n\n$x + 1$\n\n$$\nx + 1\n$$";
+  for (const isStreaming of [false, true]) {
+    const html = renderMarkdown(text, { isStreaming });
+    assert.match(html, /<div class="markdown-code-block" dir="ltr">/);
+    assert.match(html, /<code class="markdown-inline-code" dir="ltr"[^>]*>--help<\/code>/);
+    assert.match(html, /<span class="katex" dir="ltr">/);
+    assert.match(html, /<div class="markdown-math-display" dir="ltr">/);
+  }
 });

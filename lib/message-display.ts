@@ -1,11 +1,16 @@
+import { stripAnsi } from "./ansi";
 import type { AgentMessage, AssistantContentBlock, AssistantMessage, ThinkingContent, ToolCallContent } from "./types";
 
 interface DisplayOptions {
   isStreaming?: boolean;
 }
 
+const THINKING_PREVIEW_SOURCE_CHARS = 4_000;
+
+/** The thinking's first line, without the terminal escapes a model may write (#1753). */
 export function getThinkingPreview(thinking: string): string {
-  return thinking.trimStart().match(/^[^\r\n]{0,240}/u)?.[0].trimEnd() ?? "";
+  const head = stripAnsi(thinking.trimStart().slice(0, THINKING_PREVIEW_SOURCE_CHARS)).trimStart();
+  return head.match(/^[^\r\n]{0,240}/u)?.[0].trimEnd() ?? "";
 }
 
 export const THINKING_PIECE_CHARS = 8_000;
@@ -182,6 +187,19 @@ export function getAssistantErrorMessage(
 ): string | null {
   if (options.isStreaming || message.stopReason !== "error") return null;
   return message.errorMessage?.trim() || "Unknown provider error";
+}
+
+/**
+ * A reply cut off by Stop, which pi's TUI marks "Operation aborted" as it ends.
+ * Its `errorMessage` is whatever the provider's client threw ("Request aborted",
+ * "This operation was aborted", …), so the chat says its own line instead. A
+ * tool call it streamed never ran: pi runs no tools after an abort.
+ */
+export function isAssistantAborted(
+  message: AssistantMessage,
+  options: DisplayOptions = {},
+): boolean {
+  return !options.isStreaming && message.stopReason === "aborted";
 }
 
 /**
