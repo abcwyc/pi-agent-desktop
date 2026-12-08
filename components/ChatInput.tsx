@@ -987,14 +987,18 @@ export const ChatInput = forwardRef<ChatInputHandle, Props>(function ChatInput({
   useImperativeHandle(ref, () => ({
     setText(text: string) {
       // An extension's setEditorText(): pi's editor setText() replaces the draft (empty clears it).
+      // The DOM moves at once, not at the next render: a paste right after reads it.
       const ta = textareaRef.current;
       valueRef.current = text;
+      if (ta) {
+        ta.value = text;
+        ta.setSelectionRange(text.length, text.length);
+      }
       setValue(text);
       setAtQuery(null);
       setHashQuery(null);
       requestAnimationFrame(() => {
         if (!ta) return;
-        ta.setSelectionRange(text.length, text.length);
         ta.focus();
         ta.style.height = "auto";
         ta.style.height = `${Math.min(ta.scrollHeight, 200)}px`;
@@ -1012,13 +1016,15 @@ export const ChatInput = forwardRef<ChatInputHandle, Props>(function ChatInput({
       const start = ta.selectionStart ?? ta.value.length;
       const end = ta.selectionEnd ?? ta.value.length;
       const next = ta.value.slice(0, start) + text + ta.value.slice(end);
+      const pos = start + text.length;
+      // Into the DOM at once: two pastes in a row arrive before React renders the first.
       valueRef.current = next;
+      ta.value = next;
+      ta.setSelectionRange(pos, pos);
       setValue(next);
       setAtQuery(null);
       setHashQuery(null);
       requestAnimationFrame(() => {
-        const pos = start + text.length;
-        ta.setSelectionRange(pos, pos);
         ta.focus();
         ta.style.height = "auto";
         ta.style.height = `${Math.min(ta.scrollHeight, 200)}px`;
