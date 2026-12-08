@@ -538,7 +538,8 @@ function expectedSubagentModel(
  * pin keeps the parent from doing. Read-only profiles (explore, plan) and chat-only ones run.
  */
 function refuseWriteCapableChild(parentContext: StartSubagentRequest["parentContext"], name: string, tools: () => readonly string[]): void {
-  const selection = readSessionToolSelection(parentContext.sessionManager.getEntries());
+  // The SDK entry type and pi-web's structural one differ only in message content shapes.
+  const selection = readSessionToolSelection(parentContext.sessionManager.getEntries() as unknown as Parameters<typeof readSessionToolSelection>[0]);
   if (!isReadOnlySelection(selection)) return;
   // Looked up only under a read-only pin, so other parents never ask a reopened child for its tools.
   const writing = tools().filter(isWriteCapableTool);
