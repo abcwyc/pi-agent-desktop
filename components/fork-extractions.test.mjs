@@ -444,7 +444,7 @@ const FORK_FEATURES = [
   {
     name: "artifacts: only assistant text opts into artifact rendering",
     file: "components/MessageView.tsx",
-    markers: ["onOpenFile={onOpenFile} artifacts>{block.text}"],
+    markers: ["onOpenFile={onOpenFile} artifacts>{stripAnsi(block.text)}"],
   },
   {
     name: "artifacts: ChatWindow publishes the session's artifacts",
