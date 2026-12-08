@@ -1168,3 +1168,10 @@ test("reference submission is single-flight and preserves newer drafts", async (
   await chatInputCallback("submitResolvedMessage", failed.state)("x", failed.images, text => failed.sent.push(text));
   assert.equal(failed.sent.length, 1);
 });
+
+test("the draft takes its text's direction (#1895)", () => {
+  // `dir="auto"`: a Persian or Arabic draft aligns and punctuates from the right,
+  // an English one as before.
+  const html = renderWithI18n(React.createElement(ChatInput, { onSend() {}, onAbort() {} }));
+  assert.match(html, /<textarea[^>]*\bdir="auto"/);
+});

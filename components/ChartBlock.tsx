@@ -219,7 +219,7 @@ export function ChartBlock({ code, isStreaming, fixable }: ChartBlockProps) {
   };
 
   return (
-    <div className="markdown-code-block chart-block">
+    <div className="markdown-code-block chart-block" dir="ltr">
       <div className="markdown-code-header">
         <span className="markdown-code-lang">chart</span>
         <div className="markdown-code-actions">

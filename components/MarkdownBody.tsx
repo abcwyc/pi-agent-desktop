@@ -2,6 +2,7 @@
 
 import { createContext, memo, useContext, useEffect, useMemo, useState, type ComponentProps, type MouseEvent, type ReactNode } from "react";
 import { type Components, type ExtraProps } from "react-markdown";
+import type { Element, Root } from "hast";
 import { useStreamingMarkdownText } from "@/hooks/useStreamingMarkdown";
 import { StreamingMarkdown } from "./StreamingMarkdown";
 import { useFileContextMenu } from "@/hooks/useFileContextMenu";
@@ -94,7 +95,7 @@ function MathDisplay({ source, children }: { source: string; children: ReactNode
     }).catch(() => {});
   };
   return (
-    <div className="markdown-math-display">
+    <div className="markdown-math-display" dir="ltr">
       {children}
       <button type="button" onClick={copy} className="markdown-code-action markdown-math-copy">
         {copied ? t("i18n.copied") : t("i18n.copy")}
@@ -102,6 +103,41 @@ function MathDisplay({ source, children }: { source: string; children: ReactNode
     </div>
   );
 }
+
+// Each block keeps the browser's first-strong rule (`dir="auto"`, or the CSS
+// `unicode-bidi: plaintext` on prose): code, formulas and bare URLs stay LTR
+// and, as isolates, never decide the surrounding text's direction (#1895).
+function markdownDirectionPlugin() {
+  return (tree: Root): void => {
+    const visit = (parent: Root | Element): void => {
+      for (const child of parent.children) {
+        if (child.type !== "element") continue;
+        const { tagName, properties } = child;
+        if (tagName === "span" && Array.isArray(properties.className) && properties.className.includes("katex")) {
+          properties.dir = "ltr";
+          continue;
+        }
+        visit(child);
+        if (properties.dir != null) continue;
+        if (tagName === "ol" || tagName === "ul" || tagName === "blockquote" || tagName === "table") {
+          properties.dir = "auto";
+        } else if (isBareUrlLink(child)) {
+          properties.dir = "ltr";
+        }
+      }
+    };
+    visit(tree);
+  };
+}
+
+function isBareUrlLink({ tagName, children }: Element): boolean {
+  if (tagName !== "a" || children.length !== 1) return false;
+  const label = children[0];
+  return label.type === "text" && /^(?:[a-z][a-z0-9+.-]*:\/\/|www\.)\S+$/i.test(label.value);
+}
+
+const markdownBidiRehypePlugins = [...(markdownRehypePlugins ?? []), markdownDirectionPlugin];
+const markdownBidiDocumentRehypePlugins = [...(markdownDocumentRehypePlugins ?? []), markdownDirectionPlugin];
 
 function MarkdownInlineCode({
   cwd,
@@ -117,6 +153,7 @@ function MarkdownInlineCode({
   return (
     <code
       className="markdown-inline-code"
+      dir="ltr"
       {...props}
       onContextMenu={onOpenFile ? (event) => {
         const filePath = inlineCodeFilePath(String(children), cwd);
@@ -315,9 +352,10 @@ function buildComponents(
       if (typeof source === "string") return <MathDisplay source={source}>{children}</MathDisplay>;
       return <div {...props}>{children}</div>;
     },
-    table({ children }) {
+    table({ children, dir }) {
+      // Put the direction on the wrapper so both the scroller and table follow it.
       return (
-        <div className="markdown-table-wrap">
+        <div className="markdown-table-wrap" dir={dir}>
           <table>{children}</table>
         </div>
       );
@@ -347,7 +385,7 @@ export const MarkdownBody = memo(function MarkdownBody({ children, className, is
     <StreamingMarkdown
       isStreaming={isStreaming}
       remarkPlugins={keepTextLayout ? markdownTextLayoutRemarkPlugins : keepLineBreaks ? markdownUserRemarkPlugins : markdownRemarkPlugins}
-      rehypePlugins={onNavigateLink ? markdownDocumentRehypePlugins : markdownRehypePlugins}
+      rehypePlugins={onNavigateLink ? markdownBidiDocumentRehypePlugins : markdownBidiRehypePlugins}
       urlTransform={onOpenFile ? markdownUrlTransform : onNavigateLink ? markdownAppUrlTransform : undefined}
       components={components}
     >
@@ -356,7 +394,7 @@ export const MarkdownBody = memo(function MarkdownBody({ children, className, is
   ), [normalizedMarkdown, components, onOpenFile, onNavigateLink, keepLineBreaks, keepTextLayout, isStreaming]);
 
   return (
-    <div className={["markdown-body", className].filter(Boolean).join(" ")}>
+    <div className={["markdown-body", "markdown-bidi", className].filter(Boolean).join(" ")}>
       {body}
     </div>
   );

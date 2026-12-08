@@ -5614,6 +5614,20 @@ html.dark {
   color: color-mix(in srgb, var(--text) 88%, var(--text-muted));
 }
 
+/* Mixed-direction text (#1895): each bidi paragraph takes its first strong
+   character, including after a hard break; MarkdownBody marks lists, quotes and
+   tables dir="auto" and keeps code, math and bare URLs LTR isolates. */
+.markdown-bidi :is(p, h1, h2, h3, h4, h5, h6, li, th, td):not([dir]) {
+  unicode-bidi: plaintext;
+  text-align: start;
+}
+/* Text order is local, but alignment follows the marker or column.
+   Chromium only accepts the prefixed value. */
+.markdown-bidi :is(li, li > p, th, td):not([dir]) {
+  text-align: -webkit-match-parent;
+  text-align: match-parent;
+}
+
 .markdown-body h6 {
   font-weight: var(--fw-semibold);
   margin: 18px 0 8px;
@@ -5623,11 +5637,13 @@ html.dark {
   color: color-mix(in srgb, var(--text) 88%, var(--text-muted));
 }
 .markdown-body ul, .markdown-body ol {
-  padding-left: 24px;
+  /* Logical sides (#1895): reset the physical one globals.css sets first. */
+  padding-left: 0;
+  padding-inline-start: 24px;
   margin: 6px 0 10px;
   list-style-position: outside;
 }
-.markdown-body li { margin: 4px 0; padding-left: 3px; }
+.markdown-body li { margin: 4px 0; padding-left: 0; padding-inline-start: 3px; }
 .markdown-body li > ul, .markdown-body li > ol {
   margin: 4px 0;
 }
@@ -5665,19 +5681,22 @@ html.dark {
 }
 .markdown-body .contains-task-list {
   padding-left: 0;
+  padding-inline-start: 0;
   list-style: none;
 }
 .markdown-body .task-list-item {
   display: block;
   position: relative;
-  padding-left: 25px;
+  padding-left: 0;
+  padding-inline-start: 25px;
 }
 .markdown-body .task-list-item::marker { content: ""; }
 .markdown-body .task-list-item > input[type="checkbox"],
 .markdown-body .task-list-item > p:first-child > input[type="checkbox"]:first-child {
   appearance: none;
   position: absolute;
-  left: 0;
+  left: auto;
+  inset-inline-start: 0;
   top: 0.35em;
   width: 14px;
   height: 14px;
@@ -5705,8 +5724,11 @@ html.dark {
 .markdown-body blockquote {
   margin: 8px 0;
   padding: 8px 12px;
-  border-left: 2px solid color-mix(in srgb, var(--accent) 34%, var(--border));
-  border-radius: 2px 8px 8px 2px;
+  border-left: 0;
+  border-inline-start: 2px solid color-mix(in srgb, var(--accent) 34%, var(--border));
+  border-radius: 8px;
+  border-start-start-radius: 2px;
+  border-end-start-radius: 2px;
   background: color-mix(in srgb, var(--surface) 48%, transparent);
   color: color-mix(in srgb, var(--text) 82%, var(--text-muted));
 }
@@ -5732,7 +5754,7 @@ html.dark {
   border: 0;
   border-bottom: var(--hairline) solid var(--separator);
   padding: 6px 10px;
-  text-align: left;
+  text-align: start;
   vertical-align: top;
   /* `anywhere` (not `break-word`) also shrinks min-content sizing: without it
      one column of long unbreakable tokens (paths, identifiers) claims its full

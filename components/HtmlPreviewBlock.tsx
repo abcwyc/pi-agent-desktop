@@ -124,7 +124,7 @@ export function HtmlPreviewBlock({ code, lang, kind, isStreaming, defaultPreview
     const title = kind === "svg" ? t("i18n.svgPreview") : t("i18n.htmlPreview");
     const themedNow = htmlPreviewFollowsTheme(kind, code);
     return (
-      <div className="markdown-code-block html-preview-block">
+      <div className="markdown-code-block html-preview-block" dir="ltr">
         <div className="markdown-code-header">
           <span className="markdown-code-lang">{lang || kind}</span>
           <div className="markdown-code-actions">
@@ -168,7 +168,7 @@ export function HtmlPreviewBlock({ code, lang, kind, isStreaming, defaultPreview
   const frameClass = `html-preview-frame${themed ? " is-themed" : ""}`;
 
   return (
-    <div className="markdown-code-block html-preview-block">
+    <div className="markdown-code-block html-preview-block" dir="ltr">
       <div className="markdown-code-header">
         <span className="markdown-code-lang">{lang || kind}</span>
         <div className="markdown-code-actions">
