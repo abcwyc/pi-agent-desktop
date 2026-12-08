@@ -20,7 +20,7 @@ test("/side forks before any new session is created and is offered mid-run (C1)"
 
 test("side chats open in right-panel tabs that leave the global Esc to the main chat", () => {
   assert.match(panel, /<ChatWindow[\s\S]*?panel\n\s*\/>/);
-  assert.match(chat, /if \(!panel\) registerAbortHandler\(sessionBusy \? handleAbort : null\);/);
+  assert.match(chat, /if \(!panel\) registerAbortHandler\(sessionBusy && !extensionUiWaiting \? handleAbort : null\);/);
   assert.match(shell, /\{activeSideTab \? \(\s*<div className="session-chat-panel" key=\{activeSideTab\.sessionId\}>\s*<SessionChatPanel/);
   // One session, one chat: the main chat showing a side chat closes its tab.
   assert.match(shell, /setSideTabs\(\(tabs\) => tabs\.filter\(\(tab\) => tab\.sessionId !== selectedSessionId\)\);/);
