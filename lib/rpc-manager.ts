@@ -60,9 +60,11 @@ import {
 import {
   listSubagentProfiles,
   hasSubagentResourceSnapshot,
+  readSubagentParentSessionId,
   readSubagentRun,
   readSubagentSessionResources,
   settleOrphanedSubagentStatus,
+  configuredPackageRoots,
   subagentExtensionLoaderOptions,
   subagentToolOptions,
   SUBAGENT_CONTROL_TOOL_NAMES,
@@ -87,6 +89,7 @@ import type { DebugMcpHost, DebugSessionLifecycle, DebugWrapperSnapshot } from "
 import { mcpPromptPreparation, type McpCommandCandidate } from "./mcp-command";
 import { createReadOnlyMcpPolicyExtension, createSubagentMcpPolicyExtension } from "./mcp-read-only-policy";
 import { createSubagentSkillsBinding } from "./subagent-skills";
+import { subagentPromptLoaderOptions } from "./subagent-prompt";
 import { isNestedToolExecutionEvent } from "./agent-event-wire";
 import { anyNoticeShown, collectLiveAssistantNotices, filterTranscriptNotices, readNoticeSettings, withSessionPrices } from "./transcript-notices-server";
 import {
@@ -355,6 +358,11 @@ export interface RpcSessionStartOptions {
   thinkingLevel?: ThinkingLevel;
   /** Header `parentSession` of a brand-new session (ignored when opening a file). */
   parentSession?: string;
+  /**
+   * A subagent child's parent's model runtime, which the child runs on as at spawn. Without it,
+   * a child whose parent is open takes the parent's from the registry.
+   */
+  parentModelRuntime?: ModelRuntime;
 }
 
 const CODING_TOOL_NAMES = ["read", "bash", "powershell", "edit", "write", "grep", "find", "ls"];
@@ -1310,7 +1318,9 @@ export class AgentSessionWrapper {
     this.idleDeadlineAt = this.idleLastResetAt + timeoutMs;
     this.idleTimer = setTimeout(() => {
       this.idleDeadlineAt = null;
-      if (!this.forceShutdownOnIdle && (this.isRunning() || hasActiveSessionLivenessProvider({
+      // A subagent run that waits for a slot (or its MCP servers) holds this SDK session and will
+      // prompt it: disposing it now would leave that run on a dead session that records nothing (#1590).
+      if (!this.forceShutdownOnIdle && (this.isRunning() || getLiveSubagentStatus(this.sessionId) !== undefined || hasActiveSessionLivenessProvider({
         sessionId: this.sessionId,
         sessionFile: this.sessionFile || undefined,
       }))) {
@@ -3028,8 +3038,10 @@ const SUBAGENT_CONTROLLER = createSubagentController({
     registerRpcWrapper(wrapper);
     return wrapper;
   },
-  reopenSession: async (sessionId, sessionFile) =>
-    (await startRpcSession(sessionId, sessionFile, undefined)).session,
+  reopenSession: async (sessionId, sessionFile, options) =>
+    (await startRpcSession(sessionId, sessionFile, undefined, {
+      ...(options?.parentModelRuntime ? { parentModelRuntime: options.parentModelRuntime } : {}),
+    })).session,
   resolveSessionPath,
   invalidateSessionList: invalidateSessionListCache,
   isBuiltInSubagentsEnabled,
@@ -3130,6 +3142,16 @@ function trackStartingSession(cwd: string): () => void {
 
 export function getRpcSession(sessionId: string): AgentSessionWrapper | undefined {
   return getRegistry().get(sessionId);
+}
+
+/**
+ * The session's wrapper while it is alive, for reads that should come from its in-memory
+ * `SessionManager` rather than the file. A closing wrapper is left out: its replacement may
+ * already be reading the file.
+ */
+export function getLiveRpcSession(sessionId: string): AgentSessionWrapper | undefined {
+  const rpc = getRpcSession(sessionId);
+  return rpc?.isAlive() ? rpc : undefined;
 }
 
 /**
@@ -3638,6 +3660,13 @@ export function getCompletionNotificationSuppressedRpcSessionIds(): string[] {
  * thinking pin, and SDK scopedModels share one settings snapshot.
  * Pass options.toolNames to pre-configure active tools (empty = all disabled).
  */
+/** The model runtime of a subagent child's parent, while the parent's session is open here. */
+function openParentModelRuntime(entries: readonly SessionEntry[]): ModelRuntime | undefined {
+  const parentId = readSubagentParentSessionId(entries);
+  const parent = parentId ? getRegistry().get(parentId) : undefined;
+  return parent?.isAlive() ? parent.inner.modelRuntime as ModelRuntime : undefined;
+}
+
 export async function startRpcSession(
   sessionId: string,
   sessionFile: string,
@@ -3697,6 +3726,12 @@ export async function startRpcSession(
   if (hasPersistedSubagentSnapshot && !subagentResources) {
     throw new Error("Invalid subagent resource snapshot");
   }
+  // A child runs on its parent's model runtime, as at spawn (lib/subagent-runtime.ts): the
+  // parent's model may come from a provider only the parent's extensions registered. A child
+  // whose parent is not open (after a restart) builds its own, as any session does.
+  const parentModelRuntime = subagentResources
+    ? options.parentModelRuntime ?? openParentModelRuntime(sessionEntries)
+    : undefined;
   const persistedToolNames = subagentResources
     ? undefined
     : readSessionToolSelection(sessionEntries);
@@ -3768,7 +3803,12 @@ export async function startRpcSession(
     const chatSessionRef: {
       current?: { resourceLoader: { getSkills(): { skills: { filePath: string; baseDir: string }[] } } };
     } = {};
-    const settingsManager = SettingsManager.create(sessionCwd, agentDir);
+    // Trusted only by the folder's decision, as `syncProjectTrust()` reads it: created trusted
+    // by default, a session that resolves no trust on load (a subagent that loads no
+    // resources, Chat only) read the project settings of a folder never trusted.
+    const settingsManager = SettingsManager.create(sessionCwd, agentDir, {
+      projectTrusted: getProjectTrustStatus(sessionCwd, agentDir).trusted,
+    });
     // Here the allow-list is the point: extensions stay loaded, their tools and what
     // the parent did not have stay out of the registry.
     if (sideChatTools) toolsOption = resolveShellTools(selectedToolNames ?? [], settingsManager.getDefaultTools());
@@ -3798,14 +3838,18 @@ export async function startRpcSession(
           codemode: subagentResources.codemode === true,
         })
       : undefined;
+    const subagentExactPrompt = subagentResources
+      ? subagentResources.exactSystemPrompt
+        ?? (chatOnly ? subagentResources.appendSystemPrompt[0] ?? "" : undefined)
+      : undefined;
     const skillsBinding = subagentResources ? createSubagentSkillsBinding({
       loadSkills: subagentResources.loadSkills,
       skills: subagentResources.skills,
-      exactSystemPrompt: subagentResources.exactSystemPrompt
-        ?? (chatOnly ? subagentResources.appendSystemPrompt[0] ?? "" : undefined),
+      exactSystemPrompt: subagentExactPrompt,
     }) : undefined;
     const subagentExtensionFactories = [
-      llamaCppExtension,
+      // A shared runtime has the provider already, from the parent's own load.
+      ...(parentModelRuntime ? [] : [llamaCppExtension]),
       ...(subagentCodemode ? [subagentCodemode] : []),
       ...(subagentMcp && subagentResources
         ? [...subagentMcp.extensions, createSubagentMcpPolicyExtension(() => subagentResources)]
@@ -3815,22 +3859,19 @@ export async function startRpcSession(
     const services = await createAgentSessionServices({
       cwd: sessionCwd,
       agentDir,
+      ...(parentModelRuntime ? { modelRuntime: parentModelRuntime } : {}),
       settingsManager,
       resourceLoaderOptions: subagentResources
         ? {
-            ...subagentExtensionLoaderOptions(subagentResources),
+            ...subagentExtensionLoaderOptions(subagentResources, configuredPackageRoots(sessionCwd, agentDir, settingsManager)),
             ...skillsBinding!.loaderOptions,
             extensionFactories: subagentExtensionFactories,
-            noPromptTemplates: true,
-            noThemes: true,
-            noContextFiles: true,
-            ...(chatOnly
-              ? {
-                  systemPrompt: " ",
-                  systemPromptOverride: () => undefined,
-                }
-              : {}),
-            appendSystemPrompt: subagentResources.appendSystemPrompt,
+            ...subagentPromptLoaderOptions({
+              appendSystemPrompt: subagentResources.appendSystemPrompt,
+              exactSystemPrompt: subagentExactPrompt,
+            }),
+            // A chat stays context-file-free for its children too (fork-chat-workspace.md).
+            ...(chatWorkspace ? { noContextFiles: true } : {}),
           }
         : chatWorkspace
           ? {

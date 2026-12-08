@@ -71,7 +71,8 @@ export function isHiddenCustomMessage(message: { role?: AgentMessage["role"]; di
 export function isMessageGroupAnchor(message: { role?: AgentMessage["role"]; customType?: string; display?: boolean }): boolean {
   // A background subagent completion starts a new displayed turn, same as a
   // user message or compaction summary: pi-web's own, and @tintinweb/pi-subagents'
-  // (a follow-up that triggers a turn). Other custom messages stay inside the turn.
+  // (a follow-up that triggers a turn; pi-web's is steered into a parent's running
+  // run, where it opens a turn as a user's steer does). Other custom messages stay inside the turn.
   return message.role === "user"
     || (message.role === "custom" && !isHiddenCustomMessage(message) && (
       message.customType === "compaction"
