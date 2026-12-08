@@ -46,7 +46,8 @@ import { isBuiltInSubagentsEnabled, readSubagentSettings } from "./subagent-sett
 import { SubagentQueue } from "./subagent-queue";
 import { addWorktree, removeWorktree } from "./worktree";
 import { randomUUID } from "node:crypto";
-import { existsSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, writeFileSync } from "node:fs";
+import { dirname } from "node:path";
 
 interface HostSession {
   readonly inner: AgentSessionLike;
@@ -383,6 +384,8 @@ function persistChildSession(sessionManager: SessionManager): void {
   const header = sessionManager.getHeader();
   if (!sessionFile || !header || existsSync(sessionFile)) return;
   const lines = [header, ...sessionManager.getEntries()].map((entry) => JSON.stringify(entry));
+  // pi 1.8 no longer creates the session folder until its own first write.
+  mkdirSync(dirname(sessionFile), { recursive: true });
   writeFileSync(sessionFile, `${lines.join("\n")}\n`, { flag: "wx" });
   sessionManager.setSessionFile(sessionFile);
 }

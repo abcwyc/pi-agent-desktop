@@ -11,7 +11,8 @@
 import type { ThinkingLevel } from "@earendil-works/pi-agent-core";
 import { SessionManager } from "@earendil-works/pi-coding-agent";
 import { randomUUID } from "crypto";
-import { existsSync, writeFileSync } from "fs";
+import { existsSync, mkdirSync, writeFileSync } from "fs";
+import { dirname } from "path";
 import { cacheSessionPath, invalidateSessionListCache } from "./session-reader";
 import { readSessionToolSelection } from "./session-tool-selection";
 import type { AgentSessionLike, NavigateTreeOptions } from "./pi-types";
@@ -81,6 +82,8 @@ export function writeForkedSession(
     const content = [header, ...forkedManager.getEntries()]
       .map((forkedEntry) => JSON.stringify(forkedEntry))
       .join("\n") + "\n";
+    // pi 1.8 no longer creates the session folder until its own first write.
+    mkdirSync(dirname(newSessionFile), { recursive: true });
     writeFileSync(newSessionFile, content, { encoding: "utf8", flag: "wx" });
   }
 
