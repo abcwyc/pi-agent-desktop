@@ -1,6 +1,6 @@
 {
   "pi-web": {
     "version": "0.15.0",
-    "reason": "Desktop 0.8.10 still ships pi-web 0.15.0; upstream 0.16.0–0.21.0 will be merged separately after their UI changes are reviewed item by item."
+    "reason": "Desktop 0.9.0 ships pi-web 0.15.0 plus upstream 0.16.0–0.21.0 fixes ported by hand (security, stability, extension compatibility, chat); upstream UI changes stay under item-by-item review."
   }
 }

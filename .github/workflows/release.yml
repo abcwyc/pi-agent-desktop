@@ -148,39 +148,55 @@ jobs:
           tagName: v__VERSION__
           releaseName: pi-agent-desktop v__VERSION__
           releaseBody: |
-            ## Pi Agent Desktop 0.8.10
+            ## Pi Agent Desktop 0.9.0
+
+            ### New
+
+            - **Line links.** A chat link such as `src/app.ts:42`, `:42:7` or `:10-20` opens the file at those lines, centred and highlighted, loading more of a large file if needed.
+            - **Right-to-left text.** Persian, Arabic and Hebrew replies and drafts read in their own direction, while code, formulas and URLs stay left-to-right.
+            - **Stop keeps queued messages.** Stopping a run puts messages still waiting in pi's queue back into the composer, and the cut-off reply is marked "Stopped".
 
             ### Improved
 
-            - **pi 1.8.0.** MCP servers that only speak the new stateless MCP revision now connect, Code mode can generate images with OpenRouter models served on `/images`, and more provider errors (Amazon Bedrock throttling, Google `MALFORMED_RESPONSE`, gateway stream failures) are retried automatically.
+            - Extensions behave as in pi's terminal UI: `setEditorText` replaces the draft and `pasteToEditor` inserts at the caret, `ctx.shutdown()` ends the session, a dialog asked at session start no longer blocks it, messages an extension sends between runs appear, and a failed extension load is reported.
+            - Subagents: a background child's report reaches a running parent, a child uses its parent's project trust and model runtime, a Read-only session refuses write-capable children, and append-mode profiles load `AGENTS.md` / `CLAUDE.md`.
+            - Large projects: Git status and file scans stop when replaced, avoid `.git/index.lock`, and clicking a changed file asks Git about that file only.
+            - `read`, `edit`, `write` and `ls` cards show your home folder as `~`.
 
             ### Fixed
 
-            - Long replies no longer finish rendering underneath the composer while the chat is following the latest output.
-            - Windows: "Show in Explorer" on a file referenced in chat now selects that file instead of opening Home or Desktop.
-            - A notice whose time ran out just as another notice appeared no longer stays on screen indefinitely.
-            - Windows: an MCP server `command` that includes its arguments (such as `npx -y foo`) now fails, as it already did on macOS and Linux; put the arguments in `args`.
-            - Dependency security updates (cross-spawn, minimatch).
+            - Security: child processes (git, npm, npx, PowerShell) no longer inherit the web password or server variables; uploads into `.git` folders are refused; project subagent profiles load only in trusted folders; web password attempts are throttled; pages refuse to be framed by other sites.
+            - Terminal escape codes a model writes into a reply no longer show as garbage.
+            - Scheduled tasks no longer run twice or get rejected around daylight-saving changes.
+            - An `mcp.json` saved with a UTF-8 BOM now loads, and secret values inside JSON arguments are masked.
 
-            Bundled components: pi 1.8.0, pi-web 0.15.0.
+            Bundled components: pi 1.8.0, pi-web 0.15.0 with upstream fixes through 0.21.0.
 
             ---
 
-            ## Pi Agent Desktop 0.8.10
+            ## Pi Agent Desktop 0.9.0
+
+            ### 新增
+
+            - **行号链接。** 聊天里的 `src/app.ts:42`、`:42:7`、`:10-20` 这类链接会打开文件并跳到对应行，居中高亮；大文件会自动加载到那一行。
+            - **从右到左文字。** 波斯语、阿拉伯语、希伯来语的回复和输入按各自方向显示，代码、公式和网址保持从左到右。
+            - **停止保留排队。** 停止运行时，pi 队列里还在等待的消息会放回输入框，被打断的回复标注「已中止」。
 
             ### 改进
 
-            - **pi 1.8.0。** 只支持新版无状态 MCP 协议的服务器现在可以连接；Code mode 可以用 OpenRouter 在 `/images` 上提供的模型生成图片；更多服务商错误（Amazon Bedrock 限流、Google `MALFORMED_RESPONSE`、网关流中断）会自动重试。
+            - 扩展行为与 pi 终端界面一致：`setEditorText` 替换草稿、`pasteToEditor` 在光标处插入，`ctx.shutdown()` 会结束会话，会话开始时弹出的对话框不再卡住启动，扩展在两次运行之间发的消息会显示，扩展加载失败会提示。
+            - 子代理：后台子代理的结果能送达正在运行的父会话；子代理沿用父会话的项目信任和模型；只读会话拒绝可写的子代理；追加模式的配置会加载 `AGENTS.md` / `CLAUDE.md`。
+            - 大项目：被替换的 Git 状态和文件扫描会停止，不再占用 `.git/index.lock`；点击改动文件时只查询该文件。
+            - `read`、`edit`、`write`、`ls` 工具卡片里的主目录显示为 `~`。
 
             ### 修复
 
-            - 对话跟随最新输出时，长回复不再在输入框下方渲染完。
-            - Windows：对聊天中引用的文件使用「在资源管理器中显示」时，会选中该文件，不再打开主目录或桌面。
-            - 一条通知刚好到期时又出现另一条通知，前者不再一直留在屏幕上。
-            - Windows：MCP 服务器的 `command` 中带参数（如 `npx -y foo`）现在会失败，与 macOS 和 Linux 一致；请把参数写进 `args`。
-            - 依赖安全更新（cross-spawn、minimatch）。
+            - 安全：git、npm、npx、PowerShell 子进程不再继承网页密码和服务器环境变量；拒绝上传到 `.git` 目录；项目里的子代理配置只在受信任文件夹中加载；网页密码尝试会限速；页面拒绝被其他网站嵌入。
+            - 模型写进回复的终端控制符不再显示成乱码。
+            - 定时任务在夏令时切换前后不再重复运行或被误判为无效。
+            - 带 UTF-8 BOM 的 `mcp.json` 可以正常读取，JSON 参数里的密钥会被遮盖。
 
-            内置组件版本：pi 1.8.0、pi-web 0.15.0。
+            内置组件版本：pi 1.8.0、pi-web 0.15.0（含上游至 0.21.0 的修复）。
           releaseDraft: true
           prerelease: false
           uploadUpdaterJson: true
