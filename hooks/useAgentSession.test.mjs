@@ -487,8 +487,11 @@ test("keeps one reducer-owned assistant partial and consumes Pi JSON deltas", ()
   assert.match(source, /streamReducer,[\s\S]*type ClientAssistantMessageEvent/);
   assert.doesNotMatch(source, /streamingMessageRef/);
   assert.match(connectedSource, /dispatch\(\{ type: "end" \}\)/);
-  // `running` (isRunning() on the server), falling back to isStreaming from an older server.
-  assert.match(connectedSource, /typeof event\.running === "boolean" \? event\.running : event\.isStreaming\) === true/);
+  // The server's runState through readConnectedRunActivity(): a run marks the page running, a
+  // compaction outside one only shows compacting.
+  assert.match(connectedSource, /const activity = readConnectedRunActivity\(/);
+  assert.match(connectedSource, /if \(activity\.promptActive\) \{/);
+  assert.match(connectedSource, /if \(activity\.known\) setIsCompacting\(activity\.compacting\)/);
   assert.match(connectedSource, /agentRunningRef\.current = true/);
   assert.match(streamSource, /msg\?\.role === "assistant"[\s\S]*dispatch\(\{ type: "snapshot", message: msg \}\)/);
   assert.match(streamSource, /event\.assistantMessageEvent as ClientAssistantMessageEvent/);

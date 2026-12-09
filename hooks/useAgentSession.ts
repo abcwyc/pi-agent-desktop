@@ -11,7 +11,7 @@ import type {
   ToolResultMessage,
   UserMessage,
 } from "@/lib/types";
-import { readAgentRunActivity } from "@/lib/agent-run-state";
+import { readAgentRunActivity, readConnectedRunActivity } from "@/lib/agent-run-state";
 import { isBlockingExtensionUiRequest } from "@/lib/browser-notifications";
 import { normalizeToolCalls } from "@/lib/normalize";
 import { attachmentAwareTitle, splitAttachedFiles } from "@/lib/chat-attachments";
@@ -1829,14 +1829,22 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
           setExtensionDialogs((queue) => retainExtensionUiRequests(queue, pending));
           setExtensionCustomUis((queue) => retainExtensionUiRequests(queue, pending));
         }
-        // `running` (isRunning()) also covers a compaction outside a run and a prompt still being
-        // admitted, where isStreaming is false; a server older than the field sends only isStreaming.
-        if ((typeof event.running === "boolean" ? event.running : event.isStreaming) === true) {
-          cancelEventStreamGrace();
-          sdkAgentActiveRef.current = true;
-          agentRunningRef.current = true;
-          setAgentRunning(true);
-          setAgentPhase({ kind: "waiting_model" });
+        {
+          // A run, or a prompt being admitted, is shown as running; a compaction outside a run
+          // (a manual /compact) only as compacting: nothing settles a "run" there, so marking it
+          // running left the spinner up after compaction_end and announced a finished run.
+          const activity = readConnectedRunActivity(event as Record<string, unknown>);
+          if (activity.promptActive) {
+            cancelEventStreamGrace();
+            // A prompt only being admitted gets its agent_start later; this page's own prompt
+            // keeps its pending flag (only raised here, never cleared).
+            sdkAgentActiveRef.current = activity.runActive;
+            if (activity.promptPending) rpcPromptPendingRef.current = true;
+            agentRunningRef.current = true;
+            setAgentRunning(true);
+            setAgentPhase({ kind: "waiting_model" });
+          }
+          if (activity.known) setIsCompacting(activity.compacting);
         }
         break;
       }
