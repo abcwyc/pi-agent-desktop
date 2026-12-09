@@ -348,7 +348,8 @@ export function createAgentEventStream(
               type: "connected",
               sessionId,
               isStreaming: session.isStreaming,
-              // isStreaming is false in a retry back-off, a compaction or the post-run pipeline.
+              // isStreaming (pi's run) is false in a compaction outside a run and while a prompt
+              // is still being admitted; isRunning() covers both.
               running: session.isRunning?.() ?? session.isStreaming,
               ...eventLog,
               // onEvent() has just replayed every request the session still holds,

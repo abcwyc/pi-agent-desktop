@@ -2322,8 +2322,8 @@ export class AgentSessionWrapper {
         if (this.chatWorkspace) {
           throw new Error("Shell commands are unavailable in chats. Open a project to run one.");
         }
-        // isRunning(), not the four flags: a retry back-off or a run's post-run pipeline has
-        // none of them set, and pi would append the output between the failed turn and its retry.
+        // isRunning(), the one definition of busy, rather than a second list of flags that can
+        // drift from it (it also covers a manual compaction's queued work).
         if (this.isRunning()) {
           throw new Error("Cannot run a shell command while the session is busy");
         }

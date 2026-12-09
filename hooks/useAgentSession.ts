@@ -1825,8 +1825,8 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
           setExtensionDialogs((queue) => retainExtensionUiRequests(queue, pending));
           setExtensionCustomUis((queue) => retainExtensionUiRequests(queue, pending));
         }
-        // `running` covers a retry back-off, a compaction and the post-run pipeline, where
-        // isStreaming is false; a server older than the field sends only isStreaming.
+        // `running` (isRunning()) also covers a compaction outside a run and a prompt still being
+        // admitted, where isStreaming is false; a server older than the field sends only isStreaming.
         if ((typeof event.running === "boolean" ? event.running : event.isStreaming) === true) {
           cancelEventStreamGrace();
           sdkAgentActiveRef.current = true;
