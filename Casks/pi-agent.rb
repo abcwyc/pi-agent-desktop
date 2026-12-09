@@ -1,9 +1,9 @@
 cask "pi-agent" do
   arch arm: "aarch64", intel: "x64"
 
-  version "0.9.0"
-  sha256 arm:   "f13a3ecc0b65fa42d97ae6f7b731fb07875873c53fae5612e053787e92fefcf4",
-         intel: "de2dbd16b4a2753ddab7a5295cc188b53ec0cebcf2ccd6e01930a5542b9862f8"
+  version "0.9.1"
+  sha256 arm:   "2c463d355a7675022d1b02cf9bd545c57961f4cb55d22f4cdb452e75260b25df",
+         intel: "a1eb0059ae7f613db5ac663f5bf43b695d2f63e7d95504fbbc7e07c4a46bc5c5"
 
   url "https://github.com/abcwyc/pi-agent-desktop/releases/download/v#{version}/Pi.Agent_#{version}_macOS_#{arch}.dmg"
   name "Pi Agent"
