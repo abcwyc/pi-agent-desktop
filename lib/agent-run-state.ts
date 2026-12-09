@@ -62,3 +62,22 @@ export function readAgentRunActivity(reply: AgentStatusReply | null | undefined)
     : promptActive || compacting || bash;
   return { busy, runActive, promptActive, streaming, promptPending, compacting, bash };
 }
+
+/**
+ * What a stream's `connected` frame says is under way. `runState` is the same object get_state
+ * reports; an older server sent only `running` (isRunning()) and, before that, `isStreaming`,
+ * which are read as a run in progress, as they were.
+ */
+export function readConnectedRunActivity(event: {
+  runState?: unknown;
+  running?: unknown;
+  isStreaming?: unknown;
+}): AgentRunActivity & { known: boolean } {
+  if (event.runState && typeof event.runState === "object") {
+    return { ...readAgentRunActivity({ running: true, state: event.runState as AgentRunStateFields }), known: true };
+  }
+  const running = (typeof event.running === "boolean" ? event.running : event.isStreaming) === true;
+  return running
+    ? { ...IDLE, busy: true, runActive: true, promptActive: true, known: false }
+    : { ...IDLE, known: false };
+}

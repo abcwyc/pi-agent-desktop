@@ -5,6 +5,7 @@ import {
   toClientAgentEvent,
   type AgentEventLike,
 } from "./agent-event-wire";
+import type { AgentRunStateFields } from "./agent-run-state";
 import type { DebugEventStream } from "./debug-types";
 
 export interface AgentEventStreamSession {
@@ -12,6 +13,8 @@ export interface AgentEventStreamSession {
   readonly streamingMessage: unknown;
   isAlive?(): boolean;
   isRunning?(): boolean;
+  /** What is under way (AgentSessionWrapper.runState()); `connected` carries it whole. */
+  runState?(): AgentRunStateFields;
   isExtensionShutdownRequested?(): boolean;
   onEvent(listener: (event: AgentEventLike, seq?: number) => void, options?: { replayHeld?: boolean }): () => void;
   /** The session's event log (lib/agent-event-log.ts); a session without one is never resumed. */
@@ -339,6 +342,7 @@ export function createAgentEventStream(
               resumed: true,
               isStreaming: session.isStreaming,
               running: session.isRunning?.() ?? session.isStreaming,
+              ...(session.runState ? { runState: session.runState() } : {}),
               ...eventLog,
             });
             info.connectedAt = Date.now();
@@ -351,6 +355,9 @@ export function createAgentEventStream(
               // isStreaming (pi's run) is false in a compaction outside a run and while a prompt
               // is still being admitted; isRunning() covers both.
               running: session.isRunning?.() ?? session.isStreaming,
+              // What is under way, read by readConnectedRunActivity(): `running` alone made a page
+              // reconnecting during a manual /compact show a run that never settled.
+              ...(session.runState ? { runState: session.runState() } : {}),
               ...eventLog,
               // onEvent() has just replayed every request the session still holds,
               // so a reconnecting client can drop the ones closed while it was away.
