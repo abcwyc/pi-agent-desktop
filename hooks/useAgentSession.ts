@@ -11,6 +11,7 @@ import type {
   ToolResultMessage,
   UserMessage,
 } from "@/lib/types";
+import { readAgentRunActivity } from "@/lib/agent-run-state";
 import { isBlockingExtensionUiRequest } from "@/lib/browser-notifications";
 import { normalizeToolCalls } from "@/lib/normalize";
 import { attachmentAwareTitle, splitAttachedFiles } from "@/lib/chat-attachments";
@@ -121,6 +122,9 @@ type AgentStateResponse = {
   thinkingLevel?: string;
   isStreaming?: boolean;
   isPromptRunning?: boolean;
+  /** Read through readAgentRunActivity() (lib/agent-run-state.ts), not on their own. */
+  isRunning?: boolean;
+  isAgentRunActive?: boolean;
   isBashRunning?: boolean;
   isCompacting?: boolean;
   /** In-memory partial assistant message, present while a run is streaming. */
@@ -1546,20 +1550,21 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
 
         const state = data.state;
         syncLiveModel(state);
-        const promptActive = Boolean(data.running && state && (state.isStreaming || state.isPromptRunning));
-        if (promptActive) {
+        const activity = readAgentRunActivity(data);
+        if (activity.promptActive) {
           eventStreamGraceActiveRef.current = false;
           eventStreamGraceTimerRef.current = null;
-          sdkAgentActiveRef.current = Boolean(state?.isStreaming);
-          rpcPromptPendingRef.current = Boolean(state?.isPromptRunning);
+          sdkAgentActiveRef.current = activity.runActive;
+          rpcPromptPendingRef.current = activity.promptPending;
           agentRunningRef.current = true;
           setAgentRunning(true);
-          setAgentPhase(state?.isStreaming ? { kind: "waiting_model" } : { kind: "running_command" });
+          setAgentPhase(activity.runActive ? { kind: "waiting_model" } : { kind: "running_command" });
           return;
         }
 
-        if (data.running && state?.isCompacting) {
-          setIsCompacting(true);
+        // A compaction or a `!` command: keep the stream and look again.
+        if (activity.busy) {
+          if (activity.compacting) setIsCompacting(true);
           eventStreamGraceTimerRef.current = setTimeout(() => void checkServerIdle(), PROMPT_SETTLE_POLL_MS);
           return;
         }
@@ -1616,7 +1621,7 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
           const data = await res.json() as { running?: boolean; state?: AgentStateResponse };
           const state = data.state;
           syncLiveModel(state);
-          if (!data.running || !state || (!state.isStreaming && !state.isPromptRunning)) {
+          if (!readAgentRunActivity(data).promptActive) {
             await finishPromptWithoutStream(sid, runId);
             return;
           }
@@ -1688,12 +1693,11 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
       // (wrapper destroyed) means nothing is compacting.
       setIsCompacting(state?.isCompacting ?? false);
       setQueuedMessages(previous => mergeQueuedMessages(previous, state?.queuedMessages));
-      const busy = data.running && state
-        && (state.isStreaming || state.isPromptRunning || state.isCompacting);
-      if (busy) {
-        sdkAgentActiveRef.current = Boolean(state.isStreaming);
-        rpcPromptPendingRef.current = Boolean(state.isPromptRunning);
-        if (state.isStreaming) seedStreamingSnapshot(state.streamingMessage);
+      const activity = readAgentRunActivity(data);
+      if (activity.busy && state) {
+        sdkAgentActiveRef.current = activity.runActive;
+        rpcPromptPendingRef.current = activity.promptPending;
+        if (activity.streaming) seedStreamingSnapshot(state.streamingMessage);
         return;
       }
       if (!agentRunningRef.current) return;
@@ -3093,14 +3097,17 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
     const agentState = loadedAgentState as { running: boolean; state?: AgentStateResponse } | null;
     if (agentState?.running) {
       loadTools(sid);
-      if (agentState.state?.isStreaming || agentState.state?.isPromptRunning) {
-        sdkAgentActiveRef.current = Boolean(agentState.state.isStreaming);
-        rpcPromptPendingRef.current = Boolean(agentState.state.isPromptRunning);
+      const activity = readAgentRunActivity(agentState);
+      if (agentState.state && activity.promptActive) {
+        sdkAgentActiveRef.current = activity.runActive;
+        rpcPromptPendingRef.current = activity.promptPending;
         agentRunningRef.current = true;
         setAgentRunning(true);
-        setAgentPhase(agentState.state.isStreaming ? { kind: "waiting_model" } : { kind: "running_command" });
+        setAgentPhase(activity.runActive ? { kind: "waiting_model" } : { kind: "running_command" });
         dispatch({ type: "resume" });
-        if (!agentState.state.isStreaming && agentState.state.isPromptRunning) {
+        // A prompt still being admitted, before pi's run starts: settle by polling as well as by
+        // the stream, as before.
+        if (!activity.streaming) {
           void waitForPromptSettlement(sid);
         }
       }

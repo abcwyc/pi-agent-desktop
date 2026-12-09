@@ -3,6 +3,9 @@ import { readFileSync } from "node:fs";
 import test from "node:test";
 import { Script } from "node:vm";
 import ts from "typescript";
+import { createJiti } from "jiti";
+
+const { readAgentRunActivity } = await createJiti(import.meta.url).import("../lib/agent-run-state.ts");
 
 const source = ts.createSourceFile(
   "useAgentSession.ts",
@@ -44,6 +47,7 @@ function harness({ response, stats, pending } = {}) {
     fetch: async () => ({ ok: true, json: async () => pending ? await pending : response }),
     sendAgentCommand: async () => pending ? await pending : stats,
     encodeURIComponent,
+    readAgentRunActivity,
     syncLiveModel() {},
     setContextUsage(value) { state.contextUsage = value; },
     setSessionStatsOverride(value) { state.stats = value; },
