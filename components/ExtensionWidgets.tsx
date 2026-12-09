@@ -4,6 +4,7 @@ import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { useI18n } from "@/hooks/useI18n";
 import { AnsiText } from "@/components/AnsiText";
 import type { ExtensionWidgetItem } from "@/lib/types";
+import { visibleExtensionWidgets } from "@/lib/extension-widgets";
 
 export const DEFAULT_EXPANDED_WIDGET_LINES = 3;
 export const WIDGET_UPDATE_IDLE_MS = 1100;
@@ -106,12 +107,10 @@ export function ExtensionWidgets({ widgets, children }: { widgets: ExtensionWidg
     updateClearTimersRef.current.clear();
   }, []);
 
-  if (widgets.length === 0) return null;
+  const shownWidgets = visibleExtensionWidgets(widgets);
+  if (shownWidgets.length === 0) return null;
 
-  const expandedWidget = widgets.find((widget) => (
-    widget.key === expandedWidgetKey
-    && widget.lines.length > 0
-  ));
+  const expandedWidget = shownWidgets.find((widget) => widget.key === expandedWidgetKey);
 
   const toggleWidget = (widget: ExtensionWidgetItem) => {
     setExpandedWidgetKey((current) => getNextExpandedWidgetKey(current, widget.key));
@@ -123,7 +122,7 @@ export function ExtensionWidgets({ widgets, children }: { widgets: ExtensionWidg
         <div className="extension-widget-panels">
           {(() => {
             const widget = expandedWidget;
-            const index = widgets.indexOf(widget);
+            const index = shownWidgets.indexOf(widget);
             const triggerId = `${idPrefix}-trigger-${index}`;
             const panelId = `${idPrefix}-panel-${index}`;
             return (
@@ -144,9 +143,8 @@ export function ExtensionWidgets({ widgets, children }: { widgets: ExtensionWidg
       )}
       <div className="extension-status-row">
         <div className="extension-widget-triggers" aria-label={t("chat.extensionWidgets")}>
-          {widgets.map((widget, index) => {
-            const expandable = widget.lines.length > 0;
-            const expanded = expandable && widget.key === expandedWidget?.key;
+          {shownWidgets.map((widget, index) => {
+            const expanded = widget.key === expandedWidget?.key;
             const updating = updatingWidgetKeys.has(widget.key);
             const lineCountLabel = t(
               widget.lines.length === 1 ? "chat.extensionWidgetLine" : "chat.extensionWidgetLines",
@@ -182,7 +180,7 @@ export function ExtensionWidgets({ widgets, children }: { widgets: ExtensionWidg
               </>
             );
 
-            return expandable ? (
+            return (
               <button
                 key={widget.key}
                 id={triggerId}
@@ -196,15 +194,6 @@ export function ExtensionWidgets({ widgets, children }: { widgets: ExtensionWidg
               >
                 {content}
               </button>
-            ) : (
-              <div
-                key={widget.key}
-                className={`extension-widget-trigger${updating ? " is-updating" : ""}`}
-                aria-label={`${placementLabel}: ${widget.key}, ${lineCountLabel}`}
-                title={`${widget.key} - ${placementLabel}`}
-              >
-                {content}
-              </div>
             );
           })}
         </div>

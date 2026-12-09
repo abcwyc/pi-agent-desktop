@@ -14,3 +14,12 @@ export function updateExtensionWidgets(
 
   return widgets.map((widget, index) => index === existingIndex ? updatedWidget : widget);
 }
+
+/**
+ * pi's TUI draws nothing for a widget that renders no lines (extensions use
+ * one as a render hook, e.g. to reach `requestRender`), so the web client
+ * shows no trigger for it either.
+ */
+export function visibleExtensionWidgets(widgets: ExtensionWidgetItem[]): ExtensionWidgetItem[] {
+  return widgets.filter((widget) => widget.lines.length > 0);
+}
