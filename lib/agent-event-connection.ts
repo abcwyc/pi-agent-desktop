@@ -39,12 +39,15 @@ type Connection = {
   lastSeenAt: number | null;
   lastHeartbeatAt: number | null;
   events: number;
+  /** The server's event log and the last numbered event this stream delivered. */
+  eventLog: { epoch: string; seq: number } | null;
 };
 
 type FailReason = NonNullable<DebugEventConnectionSnapshot["lastError"]>["reason"];
 
 export interface AgentEventConnectionOptions {
-  createSource(sessionId: string): AgentEventSourceLike;
+  /** `resume` is `<epoch>:<seq>`, the last event seen before an unexpected drop (lib/agent-event-log.ts). */
+  createSource(sessionId: string, resume?: string): AgentEventSourceLike;
   onEvent(event: AgentEventLike): void;
   shouldMaintain(sessionId: string): boolean;
   readinessTimeoutMs: number;
@@ -65,6 +68,9 @@ export class AgentEventConnection {
   private retry: { sessionId: string; timer: ReturnType<typeof setTimeout>; dueAt: number } | null = null;
   private retryGeneration = 0;
   private endedSessionId: string | null = null;
+  // Set when a stream drops unexpectedly; the next open of that session asks the server to replay
+  // what came after it instead of starting over. A deliberate close() forgets it.
+  private resumeFrom: { sessionId: string; epoch: string; seq: number } | null = null;
   // Bookkeeping for snapshot() only: nothing here decides what the connection does.
   private opens = 0;
   private retries = 0;
@@ -80,6 +86,7 @@ export class AgentEventConnection {
   close(reason?: DebugStreamCloseReason): void {
     const openError = this.lastError !== null && !(this.lastClose && this.lastClose.at >= this.lastError.at);
     if (this.current || this.retry || openError) this.lastClose = { reason: reason ?? null, at: Date.now() };
+    this.resumeFrom = null;
     this.stopRetrying();
     if (this.current) this.discard(this.current, new AgentEventConnectionError("closed"));
   }
@@ -153,9 +160,11 @@ export class AgentEventConnection {
       this.discard(this.current, new AgentEventConnectionError("closed"));
     }
 
+    const resumeFrom = this.resumeFrom?.sessionId === sessionId ? this.resumeFrom : null;
+    this.resumeFrom = null;
     let source: AgentEventSourceLike;
     try {
-      source = this.options.createSource(sessionId);
+      source = this.options.createSource(sessionId, resumeFrom ? `${resumeFrom.epoch}:${resumeFrom.seq}` : undefined);
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
       this.lastError = { reason: "error", message, at: Date.now() };
@@ -200,6 +209,8 @@ export class AgentEventConnection {
       lastSeenAt: null,
       lastHeartbeatAt: null,
       events: 0,
+      // Until `connected` names the server's log, a drop resumes from where the last stream was.
+      eventLog: resumeFrom ? { epoch: resumeFrom.epoch, seq: resumeFrom.seq } : null,
     };
     this.current = connection;
 
@@ -223,7 +234,13 @@ export class AgentEventConnection {
         connection.lastHeartbeatAt = connection.lastSeenAt;
         return;
       }
+      if (typeof event.seq === "number" && connection.eventLog) {
+        connection.eventLog.seq = Math.max(connection.eventLog.seq, event.seq);
+      }
       if (event.type === "connected") {
+        connection.eventLog = typeof event.epoch === "string" && typeof event.seq === "number"
+          ? { epoch: event.epoch, seq: event.seq }
+          : null;
         connection.connectedAt ??= connection.lastSeenAt;
         attempt.ready = true;
         attempt.succeed();
@@ -256,6 +273,11 @@ export class AgentEventConnection {
   private fail(connection: Connection, error: AgentEventConnectionError, reason: FailReason): void {
     if (this.current !== connection) return;
     this.lastError = { reason, message: reason === "startup_error" ? error.message : null, at: Date.now() };
+    // Also from an attempt that never became ready: its point is the dropped stream's, and a
+    // network blip usually fails a few reconnects before one gets through.
+    if (connection.eventLog && error.status !== "startup_error") {
+      this.resumeFrom = { sessionId: connection.sessionId, ...connection.eventLog };
+    }
     this.discard(connection, error);
     if (error.status === "startup_error") this.stopRetrying();
     else this.scheduleRetry(connection.sessionId);

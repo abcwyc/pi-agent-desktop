@@ -562,7 +562,9 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
 
   if (!eventConnectionRef.current) {
     eventConnectionRef.current = new AgentEventConnection({
-      createSource: (sid) => new EventSource(`/api/agent/${encodeURIComponent(sid)}/events`),
+      createSource: (sid, resume) => new EventSource(
+        `/api/agent/${encodeURIComponent(sid)}/events${resume ? `?resume=${encodeURIComponent(resume)}` : ""}`,
+      ),
       onEvent: (event) => handleAgentEventRef.current?.(event as AgentEvent),
       shouldMaintain: (sid) => (
         sessionHookMountedRef.current
@@ -1823,7 +1825,9 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
           setExtensionDialogs((queue) => retainExtensionUiRequests(queue, pending));
           setExtensionCustomUis((queue) => retainExtensionUiRequests(queue, pending));
         }
-        if (event.isStreaming === true) {
+        // `running` (isRunning()) also covers a compaction outside a run and a prompt still being
+        // admitted, where isStreaming is false; a server older than the field sends only isStreaming.
+        if ((typeof event.running === "boolean" ? event.running : event.isStreaming) === true) {
           cancelEventStreamGrace();
           sdkAgentActiveRef.current = true;
           agentRunningRef.current = true;
