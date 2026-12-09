@@ -16,6 +16,8 @@ import { checkSidebarBreakpoint } from "./sidebar-breakpoint.mjs";
 import { checkMcpManager } from "./mcp-manager.mjs";
 import { checkMissingWorkspace, MISSING_WORKSPACE, missingWorkspaceReply } from "./missing-workspace.mjs";
 import { checkCodeBackground } from "./code-background.mjs";
+import { checkSendReply } from "./send-reply.mjs";
+import { checkThemes } from "./themes.mjs";
 import { createE2EServerEnv } from "../scripts/e2e-server-env.mjs";
 
 const root = dirname(dirname(fileURLToPath(import.meta.url)));
@@ -550,6 +552,8 @@ try {
     page = undefined;
   }
   await checkMissingWorkspace(browser, base, missingProject);
+  await checkThemes({ browser, base });
+  await checkSendReply(browser, base, { agentDir, cwd: project });
 } catch (error) {
   console.error(error);
   process.exitCode = 1;

@@ -27,28 +27,6 @@ jobs:
       - run: npx tsc --noEmit
       - run: npm test
 
-  # demo/ keeps copies of components/, hooks/ and lib/ and is only built by the
-  # manual Demo workflow, so report when those copies fall behind. Never fails:
-  # the fix is a sync (demo/README.md), not a blocker for the change itself.
-  demo-drift:
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    steps:
-      - uses: actions/checkout@v7
-        with:
-          # The sync merges demo patches against the commit in demo/sync-base.json.
-          fetch-depth: 0
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 22.19.0
-      - name: Report demo drift
-        run: |
-          if ! node demo/scripts/sync-from-app.mjs --check > demo-drift.txt; then
-            echo "::warning title=Demo copies drifted::demo/ is behind the main tree. Run node demo/scripts/sync-from-app.mjs (see demo/README.md)."
-          fi
-          cat demo-drift.txt
-          { echo '### demo/ drift'; echo '```'; cat demo-drift.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
-
   # The desktop shell (src-tauri) is otherwise only compiled by the release
   # workflow, so a Rust error would surface at publish time.
   desktop-shell:
@@ -203,4 +181,28 @@ jobs:
         with:
           name: e2e-failure
           path: test-results/e2e/
+          retention-days: 7
+
+  # The encrypted relay end to end (pairing, tunnel, SSE, local-only routes, revoke). Its own
+  # job: it needs the desktop build (.next-desktop) and would push the e2e job past its timeout.
+  relay-e2e:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22.19.0
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - run: node node_modules/next/dist/bin/next build --webpack
+        env:
+          PI_WEB_DESKTOP_BUILD: "1"
+      - run: node e2e/relay.mjs chromium
+      - uses: actions/upload-artifact@v7
+        if: failure()
+        with:
+          name: relay-e2e-failure
+          path: test-results/relay/
           retention-days: 7

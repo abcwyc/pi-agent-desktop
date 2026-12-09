@@ -20,7 +20,7 @@ const {
   invalidateSessionPathCache,
   listAllSessions,
 } = await jiti.import("../../../lib/session-reader.ts");
-const { buildSessionTree } = await jiti.import("../../../lib/session-tree.ts");
+const { buildSessionTree } = await jiti.import("../../../lib/sidebar-session-nodes.ts");
 const { SessionManager } = await jiti.import("@earendil-works/pi-coding-agent");
 
 /** A scratch agent dir with one branched session: u1 → a1, then u1 → a2 (the file's leaf). */
@@ -111,20 +111,11 @@ test("forks an idle session on disk without starting it, and the copy is a row o
   assert.equal(listed.projectKey, body.session.projectKey);
   assert.equal(listed.name, body.session.name);
   assert.deepEqual(listed.relation, { kind: "fork", originSessionId: source.id });
-  const { rows } = buildSessionTree({
-    sessions: list.sessions,
-    uiState: { version: 1, revision: 0, sessions: {}, projects: {} },
-    runningIds: new Set(),
-    unreadIds: new Set(),
-    selectedSessionId: body.sessionId,
-    currentProject: { key: body.session.projectKey, root: body.session.projectRoot },
-    groupExpansion: {},
-    moreShown: {},
-    pinnedCollapsed: false,
-  });
+  // The sidebar (lib/sidebar-session-nodes.ts) shows a fork as a row of its own beside its source.
+  const roots = buildSessionTree(list.sessions.filter((session) => session.projectKey === body.session.projectKey));
   assert.deepEqual(
-    rows.filter((row) => row.kind === "session").map((row) => row.key).sort(),
-    [`session:group:${body.sessionId}`, `session:group:${source.id}`].sort(),
+    roots.map((node) => node.session.id).filter((id) => id === body.sessionId || id === source.id).sort(),
+    [body.sessionId, source.id].sort(),
   );
 });
 
