@@ -34,7 +34,7 @@ export function getUpdatedExtensionWidgetKeys(
 }
 
 function getDefaultExpandedWidgetKey(widgets: ExtensionWidgetItem[]): string | null {
-  return widgets.find((widget) => {
+  return visibleExtensionWidgets(widgets).find((widget) => {
     const lineCount = widget.lines.length;
     return lineCount > 1 && lineCount <= DEFAULT_EXPANDED_WIDGET_LINES;
   })?.key ?? null;

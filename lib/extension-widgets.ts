@@ -1,3 +1,4 @@
+import { stripAnsi } from "@/lib/ansi";
 import type { ExtensionWidgetItem } from "@/lib/types";
 
 export function updateExtensionWidgets(
@@ -16,10 +17,12 @@ export function updateExtensionWidgets(
 }
 
 /**
- * pi's TUI draws nothing for a widget that renders no lines (extensions use
- * one as a render hook, e.g. to reach `requestRender`), so the web client
- * shows no trigger for it either.
+ * pi's TUI draws nothing visible for a widget that renders no lines, or only
+ * blank ones (extensions use one as a render hook, e.g. to reach
+ * `requestRender`), so the web client shows no trigger for it either. A line
+ * holding only whitespace or ANSI codes counts as blank, as the status line
+ * already treats it.
  */
 export function visibleExtensionWidgets(widgets: ExtensionWidgetItem[]): ExtensionWidgetItem[] {
-  return widgets.filter((widget) => widget.lines.length > 0);
+  return widgets.filter((widget) => widget.lines.some((line) => stripAnsi(line).trim().length > 0));
 }
