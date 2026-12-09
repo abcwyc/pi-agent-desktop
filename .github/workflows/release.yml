@@ -148,53 +148,35 @@ jobs:
           tagName: v__VERSION__
           releaseName: pi-agent-desktop v__VERSION__
           releaseBody: |
-            ## Pi Agent Desktop 0.9.0
-
-            ### New
-
-            - **Line links.** A chat link such as `src/app.ts:42`, `:42:7` or `:10-20` opens the file at those lines, centred and highlighted, loading more of a large file if needed.
-            - **Right-to-left text.** Persian, Arabic and Hebrew replies and drafts read in their own direction, while code, formulas and URLs stay left-to-right.
-            - **Stop keeps queued messages.** Stopping a run puts messages still waiting in pi's queue back into the composer, and the cut-off reply is marked "Stopped".
+            ## Pi Agent Desktop 0.9.1
 
             ### Improved
 
-            - Extensions behave as in pi's terminal UI: `setEditorText` replaces the draft and `pasteToEditor` inserts at the caret, `ctx.shutdown()` ends the session, a dialog asked at session start no longer blocks it, messages an extension sends between runs appear, and a failed extension load is reported.
-            - Subagents: a background child's report reaches a running parent, a child uses its parent's project trust and model runtime, a Read-only session refuses write-capable children, and append-mode profiles load `AGENTS.md` / `CLAUDE.md`.
-            - Large projects: Git status and file scans stop when replaced, avoid `.git/index.lock`, and clicking a changed file asks Git about that file only.
-            - `read`, `edit`, `write` and `ls` cards show your home folder as `~`.
+            - **Resumed event stream.** When a session's event stream drops, the page reconnects and receives the events it missed in order instead of reloading the whole session.
+            - **Accurate run state.** A page that reconnects during a retry back-off or a manual `/compact` shows the session as running or compacting exactly when pi is, and a `!command` waits for a retry to finish instead of landing between a failed turn and its retry.
 
             ### Fixed
 
-            - Security: child processes (git, npm, npx, PowerShell) no longer inherit the web password or server variables; uploads into `.git` folders are refused; project subagent profiles load only in trusted folders; web password attempts are throttled; pages refuse to be framed by other sites.
-            - Terminal escape codes a model writes into a reply no longer show as garbage.
-            - Scheduled tasks no longer run twice or get rejected around daylight-saving changes.
-            - An `mcp.json` saved with a UTF-8 BOM now loads, and secret values inside JSON arguments are masked.
+            - Security: the bundled `ws` library is updated to 8.23.1 (memory exhaustion through automatic pong replies, GHSA-37g9-w4hg-h9qr), and pi's `minimatch` to 11.0.10 (GHSA-3924-r96c-gp9w).
+            - Tools that run in parallel show as running while they work, not as cancelled.
+            - Extension widgets that draw nothing, or only blank lines, no longer leave an empty trigger above the composer.
 
             Bundled components: pi 1.8.0, pi-web 0.15.0 with upstream fixes through 0.21.0.
 
             ---
 
-            ## Pi Agent Desktop 0.9.0
-
-            ### 新增
-
-            - **行号链接。** 聊天里的 `src/app.ts:42`、`:42:7`、`:10-20` 这类链接会打开文件并跳到对应行，居中高亮；大文件会自动加载到那一行。
-            - **从右到左文字。** 波斯语、阿拉伯语、希伯来语的回复和输入按各自方向显示，代码、公式和网址保持从左到右。
-            - **停止保留排队。** 停止运行时，pi 队列里还在等待的消息会放回输入框，被打断的回复标注「已中止」。
+            ## Pi Agent Desktop 0.9.1
 
             ### 改进
 
-            - 扩展行为与 pi 终端界面一致：`setEditorText` 替换草稿、`pasteToEditor` 在光标处插入，`ctx.shutdown()` 会结束会话，会话开始时弹出的对话框不再卡住启动，扩展在两次运行之间发的消息会显示，扩展加载失败会提示。
-            - 子代理：后台子代理的结果能送达正在运行的父会话；子代理沿用父会话的项目信任和模型；只读会话拒绝可写的子代理；追加模式的配置会加载 `AGENTS.md` / `CLAUDE.md`。
-            - 大项目：被替换的 Git 状态和文件扫描会停止，不再占用 `.git/index.lock`；点击改动文件时只查询该文件。
-            - `read`、`edit`、`write`、`ls` 工具卡片里的主目录显示为 `~`。
+            - **事件流续传。** 会话的事件流断开后，页面重连时会按顺序补收漏掉的事件，不再重新加载整个会话。
+            - **运行状态准确。** 在重试等待或手动 `/compact` 期间重连的页面，显示的运行中、压缩中状态与 pi 一致；`!` 命令会等重试结束再执行，不再插到失败的一轮和它的重试之间。
 
             ### 修复
 
-            - 安全：git、npm、npx、PowerShell 子进程不再继承网页密码和服务器环境变量；拒绝上传到 `.git` 目录；项目里的子代理配置只在受信任文件夹中加载；网页密码尝试会限速；页面拒绝被其他网站嵌入。
-            - 模型写进回复的终端控制符不再显示成乱码。
-            - 定时任务在夏令时切换前后不再重复运行或被误判为无效。
-            - 带 UTF-8 BOM 的 `mcp.json` 可以正常读取，JSON 参数里的密钥会被遮盖。
+            - 安全：内置的 `ws` 库升级到 8.23.1（自动 pong 回复可导致内存耗尽，GHSA-37g9-w4hg-h9qr），pi 使用的 `minimatch` 升级到 11.0.10（GHSA-3924-r96c-gp9w）。
+            - 并行执行的工具在运行期间显示为运行中，不再显示为已取消。
+            - 不绘制任何内容或只有空行的扩展小组件，不会再在输入框上方留下空白的展开按钮。
 
             内置组件版本：pi 1.8.0、pi-web 0.15.0（含上游至 0.21.0 的修复）。
           releaseDraft: true
