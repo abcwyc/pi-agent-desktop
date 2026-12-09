@@ -134,12 +134,15 @@
     "sucrase": "3.35.1",
     "tailwindcss": "^4.2.2",
     "typescript": "^5",
-    "ws": "8.22.0"
+    "ws": "8.23.1"
   },
   "overrides": {
     "katex": "$katex",
     "mammoth": {
       "argparse": "^2.0.1"
+    },
+    "@earendil-works/pi-coding-agent": {
+      "minimatch": "11.0.10"
     }
   }
 }
