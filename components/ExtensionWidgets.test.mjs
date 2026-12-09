@@ -164,3 +164,16 @@ test("hides widgets that render no lines, as pi's TUI does", () => {
   assert.doesNotMatch(html, /empty-widget/);
   assert.match(html, /title="shown - Above editor widget/);
 });
+
+test("skips blank widgets when choosing the one expanded by default", () => {
+  const html = renderWidgets({
+    widgets: [
+      { key: "spacer", lines: ["", " "], placement: "aboveEditor" },
+      { key: "compact", lines: ["first", "second"], placement: "aboveEditor" },
+    ],
+  });
+
+  assert.doesNotMatch(html, /spacer/);
+  assert.match(html, /first\nsecond/);
+  assert.match(html, /aria-expanded="true"/);
+});
