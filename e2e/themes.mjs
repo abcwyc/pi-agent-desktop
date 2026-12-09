@@ -1,16 +1,12 @@
-// Run against an existing dev server: node e2e/themes.mjs
+// Part of e2e/run.mjs (checkThemes). Alone, against an existing dev server: node e2e/themes.mjs
 import assert from "node:assert/strict";
 import { mkdir } from "node:fs/promises";
 import { fileURLToPath } from "node:url";
 import { chromium } from "playwright";
 import { openSettingsSection } from "./settings-navigation.mjs";
 
-const base = process.env.E2E_BASE_URL || "http://127.0.0.1:30141";
-const artifacts = fileURLToPath(new URL("../test-results/themes/", import.meta.url));
 const themes = ["light", "dark", "auto"];
 const labels = ["Light", "Dark", "System"];
-await mkdir(artifacts, { recursive: true });
-const browser = await chromium.launch();
 
 // The fork's surfaces are translucent (rgba / transparent over the window
 // vibrancy), so resolve every token to opaque RGB by compositing it over the
@@ -50,7 +46,9 @@ function contrast(a, b, baseToken) {
   return (values[0] + 0.05) / (values[1] + 0.05);
 }
 
-try {
+export async function checkThemes({ browser, base }) {
+  const artifacts = fileURLToPath(new URL("../test-results/themes/", import.meta.url));
+  await mkdir(artifacts, { recursive: true });
   for (const width of [1440, 390, 320]) {
     const context = await browser.newContext({ viewport: { width, height: 900 }, locale: "en-US", colorScheme: "light", reducedMotion: "reduce" });
     const page = await context.newPage();
@@ -159,6 +157,13 @@ try {
     console.log(`PASS ${width}px: palettes, contrast, persistence, system preference, keyboard navigation`);
     await context.close();
   }
-} finally {
-  await browser.close();
+}
+
+if (process.argv[1] === fileURLToPath(import.meta.url)) {
+  const browser = await chromium.launch();
+  try {
+    await checkThemes({ browser, base: process.env.E2E_BASE_URL || "http://127.0.0.1:30141" });
+  } finally {
+    await browser.close();
+  }
 }

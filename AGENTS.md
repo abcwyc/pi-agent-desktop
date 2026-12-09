@@ -8,6 +8,8 @@ npm run dev   # port 30141
 
 Typecheck: `node_modules/.bin/tsc --noEmit` · Lint: `npm run lint`
 
+The end-to-end gate for the session runtime and event stream is `e2e/send-reply.mjs` (inside `e2e/run.mjs`): a real prompt on pi-ai's faux model, streamed into the page, written to the session file and shown once after a reload. `lib/running-state.property.test.mjs` and `lib/composer-queue.property.test.mjs` hold the running-state and outbox invariants; their `todo` properties are known gaps, so turn one into a passing test when you fix it, never delete it.
+
 **Never run `next build` during dev**: it pollutes `.next/` and breaks `npm run dev`.
 
 ---

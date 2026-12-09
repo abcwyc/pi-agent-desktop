@@ -182,3 +182,27 @@ jobs:
           name: e2e-failure
           path: test-results/e2e/
           retention-days: 7
+
+  # The encrypted relay end to end (pairing, tunnel, SSE, local-only routes, revoke). Its own
+  # job: it needs the desktop build (.next-desktop) and would push the e2e job past its timeout.
+  relay-e2e:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22.19.0
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - run: node node_modules/next/dist/bin/next build --webpack
+        env:
+          PI_WEB_DESKTOP_BUILD: "1"
+      - run: node e2e/relay.mjs chromium
+      - uses: actions/upload-artifact@v7
+        if: failure()
+        with:
+          name: relay-e2e-failure
+          path: test-results/relay/
+          retention-days: 7
