@@ -91,6 +91,7 @@ import { createReadOnlyMcpPolicyExtension, createSubagentMcpPolicyExtension } fr
 import { createSubagentSkillsBinding } from "./subagent-skills";
 import { subagentPromptLoaderOptions } from "./subagent-prompt";
 import { isNestedToolExecutionEvent } from "./agent-event-wire";
+import { AgentEventLog, type LoggedAgentEvent } from "./agent-event-log";
 import { collectStartupIssues, extensionErrorMessage, limitStartupNotices, type StartupIssue } from "./startup-issues";
 import { anyNoticeShown, collectLiveAssistantNotices, filterTranscriptNotices, readNoticeSettings, withSessionPrices } from "./transcript-notices-server";
 import {
@@ -134,7 +135,8 @@ export interface AgentEvent {
   [key: string]: unknown;
 }
 
-type EventListener = (event: AgentEvent) => void;
+/** `seq` is the event's number in the session's event log; replayed held requests have none. */
+type EventListener = (event: AgentEvent, seq?: number) => void;
 type AgentRunCompleteListener = (sessionId: string, outcome: AgentRunOutcome) => void;
 /** A blocking extension dialog (select / confirm / input / editor / custom) is waiting for the user. */
 type AttentionNeededListener = (sessionId: string, prompt: string) => void;
@@ -465,6 +467,8 @@ export class AgentSessionWrapper {
   // closes on session_shutdown, and splicing an array mid-iteration made the
   // next stream miss that same event.
   private listeners = new Set<EventListener>();
+  // Numbers every emitted event and keeps what a page reconnecting mid-run missed (lib/agent-event-log.ts).
+  private readonly eventLog = new AgentEventLog();
   private activeToolEvents = new Map<string, AgentEvent>();
   private pendingUiResponses = new Map<string, PendingUiResponse>();
   private pendingUiRequests = new Map<string, AgentEvent>();
@@ -1460,9 +1464,10 @@ export class AgentSessionWrapper {
     ) {
       for (const release of this.blockingUiWaiters) release();
     }
+    const seq = this.eventLog.append(event);
     for (const listener of this.listeners) {
       try {
-        listener(event);
+        listener(event, seq);
       } catch (error) {
         console.error(
           `[pi-web] failed to deliver ${event.type} event:`,
@@ -1546,21 +1551,44 @@ export class AgentSessionWrapper {
     cacheSessionPath(this.inner.sessionId, sessionFile);
   }
 
-  onEvent(listener: EventListener): () => void {
+  /**
+   * `replayHeld: false` is for a stream that resumes from the event log (eventsSince()): the page
+   * already has the dialogs, running tools and startup notices, so they are not told again.
+   */
+  onEvent(listener: EventListener, options: { replayHeld?: boolean } = {}): () => void {
     if (this.extensionShutdownComplete) {
       listener({ type: "session_ended", sessionId: this.sessionId });
       return () => {};
     }
     this.listeners.add(listener);
     this.lastUsedAt = Date.now();
+    if (options.replayHeld === false) return this.listenerRemover(listener);
     for (const event of this.pendingUiRequests.values()) listener(event);
     for (const event of this.activeToolEvents.values()) listener(event);
     for (const event of this.startupNotices ?? []) listener(event);
+    return this.listenerRemover(listener);
+  }
+
+  private listenerRemover(listener: EventListener): () => void {
     return () => {
       if (!this.listeners.delete(listener)) return;
       this.lastUsedAt = Date.now();
       if (this.listeners.size === 0) this.onUnwatchedCallback?.();
     };
+  }
+
+  /** The event log's name and last number, for a stream's `connected` frame. */
+  get eventEpoch(): string {
+    return this.eventLog.epoch;
+  }
+
+  get lastEventSeq(): number {
+    return this.eventLog.lastSeq;
+  }
+
+  /** The logged events after a page's last seen one, or null when it must start over from a snapshot. */
+  eventsSince(epoch: string, seq: number): LoggedAgentEvent[] | null {
+    return this.eventLog.since(epoch, seq);
   }
 
   onUnwatched(cb: () => void): void {
@@ -2294,7 +2322,9 @@ export class AgentSessionWrapper {
         if (this.chatWorkspace) {
           throw new Error("Shell commands are unavailable in chats. Open a project to run one.");
         }
-        if (this.pendingPromptCount > 0 || this.inner.isStreaming || this.inner.isCompacting || this.inner.isBashRunning) {
+        // isRunning(), not the four flags: a retry back-off or a run's post-run pipeline has
+        // none of them set, and pi would append the output between the failed turn and its retry.
+        if (this.isRunning()) {
           throw new Error("Cannot run a shell command while the session is busy");
         }
         const execution = this.inner.executeBash(

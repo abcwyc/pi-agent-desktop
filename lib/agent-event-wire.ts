@@ -226,3 +226,20 @@ export function isEventIncludedInSnapshot(
     && (event.type === "message_start" || event.type === "message_update")
     && event.message === snapshot;
 }
+
+/**
+ * Whether a later event repairs this one if it is dropped. A `*_delta` only
+ * extends a block that its `*_end` replaces with the authoritative content, and
+ * `tool_execution_update` carries the whole partial result, which the next update
+ * or `tool_execution_end` supersedes. `*_start` / `*_end` are never dropped: the
+ * client's stream reducer creates and finalizes blocks from them.
+ */
+export function isDroppableEvent(event: AgentEventLike): boolean {
+  if (event.type === "tool_execution_update") return true;
+  if (event.type !== "message_update") return false;
+  const update = event.assistantMessageEvent;
+  return typeof update === "object"
+    && update !== null
+    && typeof (update as { type?: unknown }).type === "string"
+    && (update as { type: string }).type.endsWith("_delta");
+}

@@ -486,7 +486,8 @@ test("keeps one reducer-owned assistant partial and consumes Pi JSON deltas", ()
   assert.match(source, /streamReducer,[\s\S]*type ClientAssistantMessageEvent/);
   assert.doesNotMatch(source, /streamingMessageRef/);
   assert.match(connectedSource, /dispatch\(\{ type: "end" \}\)/);
-  assert.match(connectedSource, /event\.isStreaming === true/);
+  // `running` (isRunning() on the server), falling back to isStreaming from an older server.
+  assert.match(connectedSource, /typeof event\.running === "boolean" \? event\.running : event\.isStreaming\) === true/);
   assert.match(connectedSource, /agentRunningRef\.current = true/);
   assert.match(streamSource, /msg\?\.role === "assistant"[\s\S]*dispatch\(\{ type: "snapshot", message: msg \}\)/);
   assert.match(streamSource, /event\.assistantMessageEvent as ClientAssistantMessageEvent/);
