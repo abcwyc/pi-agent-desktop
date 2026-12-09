@@ -1952,6 +1952,9 @@ export class AgentSessionWrapper {
           isStreaming: this.inner.isStreaming,
           streamingMessage: this.inner.agent.state?.streamingMessage,
           isPromptRunning: this.pendingPromptCount > 0,
+          // The page reads these through lib/agent-run-state.ts, never by combining the flags.
+          isRunning: this.isRunning(),
+          isAgentRunActive: this.inner.isStreaming || (this.inner.isIdle === false && !this.inner.isCompacting),
           isBashRunning: this.inner.isBashRunning,
           isCompacting: this.inner.isCompacting,
           autoCompactionEnabled: this.inner.autoCompactionEnabled,
