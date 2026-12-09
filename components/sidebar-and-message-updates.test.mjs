@@ -4,6 +4,7 @@ import test from "node:test";
 
 const sidebarSource = readFileSync(new URL("./SessionSidebar.tsx", import.meta.url), "utf8");
 const messageSource = readFileSync(new URL("./MessageView.tsx", import.meta.url), "utf8");
+const chatSource = readFileSync(new URL("./ChatWindow.tsx", import.meta.url), "utf8");
 
 test("session rows keep the action menu reachable on touch devices", () => {
   assert.match(sidebarSource, /matchMedia\?\.\("\(hover: none\)"\)/);
@@ -34,9 +35,14 @@ test("rename and delete failures surface an error instead of being swallowed", (
 });
 
 test("interrupted tool calls render a cancelled marker instead of success styling", () => {
-  // Loaded (non-streaming) message + no paired result ⇒ aborted.
-  assert.match(messageSource, /aborted=\{!isStreaming && !result\}/);
+  // No paired result once the run is over ⇒ aborted; while the run goes on
+  // (streaming, or parallel tools outliving their assistant message) ⇒ pending.
+  assert.match(messageSource, /const pending = !result && \(isStreaming \|\| toolsPending\);/);
+  assert.match(messageSource, /aborted=\{!result && !pending\}/);
   assert.match(messageSource, /t\("chat\.toolCancelled"\)/);
+  assert.match(messageSource, /t\("chat\.toolRunning"\)/);
+  assert.match(messageSource, /prev\.toolsPending === next\.toolsPending/);
+  assert.match(chatSource, /toolsPending=\{agentRunning && idx > lastUserIdx\}/);
   // Aborted styling is neutral slate, distinct from the green success border.
   assert.match(messageSource, /rgba\(148,163,184,0\.4\)/);
 });
