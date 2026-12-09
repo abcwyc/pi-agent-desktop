@@ -1497,6 +1497,7 @@ export function ChatWindow({ session, workspaceKind, searchTarget, onSearchTarge
                   <MessageView
                     key={`${keyPrefix}-view-${messageKey}`}
                     message={msg}
+                    toolsPending={agentRunning && idx > lastUserIdx}
                     toolResults={toolResultsMap}
                     modelNames={modelNames}
                     cwd={messageCwd}
