@@ -71,7 +71,8 @@ test("the sidebar scrollbar hides again and a failed list load is reported", asy
 test("Linux desktop paste falls back to the native clipboard image (#40, WebKit bug 320303)", async () => {
   const source = await read("./ChatInput.tsx");
   assert.match(source, /import \{[^}]*readClipboardImageFileNative[^}]*\} from "@\/lib\/desktop-native"/);
-  assert.match(source, /items\.length === 0 && isTauriDesktop\(\)\) \{\n\s+e\.preventDefault\(\);\n\s+void readClipboardImageFileNative\(\)/);
+  assert.match(source, /desktop: isTauriDesktop\(\),/);
+  assert.match(source, /if \(route === "native-image"\) \{\n\s+e\.preventDefault\(\);\n\s+void readClipboardImageFileNative\(\)/);
 });
 
 test("the scripted HTML preview gets in-memory storage before the page's scripts (#1494)", async () => {

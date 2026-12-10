@@ -63,6 +63,7 @@ import { ComposerProjectChip, getProjectLabel } from "./ComposerProjectChip";
 import { ComposerOutbox, type ComposerQueueAction } from "./ComposerOutbox";
 import { useSessionMentionPalette } from "@/hooks/useSessionMentionPalette";
 import { isTauriDesktop, readClipboardImageFileNative } from "@/lib/desktop-native";
+import { choosePasteRoute } from "@/lib/paste-route";
 
 
 export interface AttachedImage {
@@ -2023,18 +2024,30 @@ export const ChatInput = forwardRef<ChatInputHandle, Props>(function ChatInput({
 
   const handlePaste = useCallback((e: React.ClipboardEvent<HTMLTextAreaElement>) => {
     const items = Array.from(e.clipboardData?.items ?? []);
-    const imageItems = items.filter((item) => item.type.startsWith("image/"));
-    if (!compact && imageItems.length) {
+    const html = e.clipboardData?.getData("text/html") ?? "";
+    const text = e.clipboardData?.getData("text/plain") ?? "";
+    const route = choosePasteRoute({
+      compact,
+      itemTypes: items.map((item) => item.type),
+      text,
+      html,
+      desktop: isTauriDesktop(),
+    });
+    if (route === "image-items") {
       e.preventDefault();
-      const files = imageItems.map((item) => item.getAsFile()).filter((f): f is File => f !== null);
+      const files = items
+        .filter((item) => item.type.startsWith("image/"))
+        .map((item) => item.getAsFile())
+        .filter((f): f is File => f !== null);
       processImageFiles(files);
       return;
     }
     // WebKitGTK (Linux) delivers an empty clipboardData.items list on paste
     // even when the clipboard holds an image (WebKit bug 320303). Fall back to
     // the Tauri clipboard-manager readImage() only in the desktop shell, and
-    // only when the browser gave us nothing, so plain-text paste is untouched.
-    if (!compact && items.length === 0 && isTauriDesktop()) {
+    // only when the browser gave us neither items nor text: WebKitGTK also
+    // reports empty items for text another process wrote (#294).
+    if (route === "native-image") {
       e.preventDefault();
       void readClipboardImageFileNative()
         .then((file) => {
@@ -2046,8 +2059,6 @@ export const ChatInput = forwardRef<ChatInputHandle, Props>(function ChatInput({
       return;
     }
 
-    const html = e.clipboardData.getData("text/html");
-    const text = e.clipboardData.getData("text/plain");
     if (!compact && text.length >= LONG_PASTE_MIN_CHARACTERS) {
       e.preventDefault();
       const result = createPastedTextAttachment(text, attachedFilesRef.current, t("chat.pastedTextName"));
