@@ -9,6 +9,12 @@ export const RIGHT_PANEL_FALLBACK_WIDTH = 560;
 export const RIGHT_PANEL_MIN_WIDTH = 300;
 export const RIGHT_PANEL_MAX_WIDTH = 1200;
 
+export const TERMINAL_DOCK_FALLBACK_HEIGHT = 280;
+export const TERMINAL_DOCK_MIN_HEIGHT = 140;
+export const TERMINAL_DOCK_MAX_HEIGHT = 1200;
+/** What the dock leaves for the chat; `.terminal-dock` in app/native-theme.css caps itself by the same number. */
+export const TERMINAL_DOCK_CHAT_MIN_HEIGHT = 240;
+
 const COMPACT_CHAT_MIN_WIDTH = 320;
 const DESKTOP_CHAT_MIN_WIDTH = 420;
 
@@ -49,4 +55,13 @@ export function getRightPanelMaxWidth(options: {
     RIGHT_PANEL_MAX_WIDTH,
     viewportWidth - DESKTOP_CHAT_MIN_WIDTH - visibleSidebarWidth,
   );
+}
+
+/** Tallest dock in a center column of this height. The caller's minimum wins in a column too short for both. */
+export function getTerminalDockMaxHeight(columnHeight: number): number {
+  return Math.min(TERMINAL_DOCK_MAX_HEIGHT, columnHeight - TERMINAL_DOCK_CHAT_MIN_HEIGHT);
+}
+
+export function getDefaultTerminalDockHeight(columnHeight: number): number {
+  return clampPanelWidth(columnHeight * 0.36, 200, 400);
 }

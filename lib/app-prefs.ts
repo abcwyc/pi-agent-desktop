@@ -13,6 +13,9 @@ export const APP_PREF_KEYS = {
   quoteSelectionEnabled: "pi-quote-selection-enabled",
   sidebarWidth: "pi-sidebar-width",
   rightPanelWidth: "pi-right-panel-width",
+  /** "bottom" docks the terminals below the chat; anything else is the right panel. Desktop layout only. */
+  terminalPosition: "pi-web:terminal-position",
+  terminalDockHeight: "pi-web:terminal-dock-height",
   unreadSessionIds: "pi-web:unread-session-ids",
   /** Project roots moved to the sidebar's Archive group (see lib/archived-projects.ts). */
   archivedProjects: "pi-web:archived-projects",

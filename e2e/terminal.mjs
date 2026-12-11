@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { spawn } from "node:child_process";
+import { execFileSync, spawn } from "node:child_process";
 import { once } from "node:events";
 import { createWriteStream, existsSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { createServer } from "node:net";
@@ -8,6 +8,7 @@ import { join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import { chromium } from "playwright";
+import { runTerminalDockChecks } from "./terminal-dock.mjs";
 
 const root = fileURLToPath(new URL("../", import.meta.url));
 assert.ok(!existsSync(join(root, ".next/dev/lock")), "Run in a checkout without an active dev server");
@@ -19,12 +20,23 @@ const otherWorkspace = join(artifacts, "workspace-b");
 mkdirSync(join(agentDir, "sessions", "test"), { recursive: true });
 mkdirSync(workspace);
 mkdirSync(otherWorkspace);
+// The dock checks show a diff beside the terminal, so this one is a Git repository with a change.
+const dockWorkspace = join(artifacts, "workspace-dock");
+mkdirSync(dockWorkspace);
+const source = (greeting) => `export function greet(name) {\n  return \`${greeting}, \${name}!\`;\n}\n`;
+writeFileSync(join(dockWorkspace, "greet.js"), source("Hello"));
+const git = (...args) => execFileSync("git", ["-c", "user.name=Fixture", "-c", "user.email=fixture@example.com", "-c", "commit.gpgsign=false", ...args], { cwd: dockWorkspace });
+git("init", "-q");
+git("add", ".");
+git("commit", "-q", "-m", "Add greet");
+writeFileSync(join(dockWorkspace, "greet.js"), source("Welcome"));
 writeFileSync(join(workspace, "note.txt"), "File viewer fixture\n");
 const timestamp = "2026-09-05T00:00:00.000Z";
 for (const [id, cwd, name] of [
   ["terminal-a1", workspace, "Terminal session one"],
   ["terminal-a2", workspace, "Terminal session two"],
   ["terminal-b1", otherWorkspace, "Other workspace session"],
+  ["terminal-dock1", dockWorkspace, "Dock session"],
 ]) {
   writeFileSync(join(agentDir, "sessions", "test", `${id}.jsonl`), [
     { type: "session", version: 3, id, timestamp, cwd },
@@ -84,13 +96,16 @@ try {
       const button = page.getByRole("button", { name: "Show sidebar", exact: true });
       if (await button.count()) await button.click();
     };
-    const showPanel = () => page.getByRole("button", { name: "Show file panel", exact: true }).click();
+    const showPanel = () => page.locator('button[aria-label="Show workspace"]:visible').first().click();
     // The fork opens terminals from the file panel's "+" (the sidebar's project menu
     // offers "Open terminal here"); upstream's dedicated topbar button is gone.
     const openWorkspaceTerminal = async () => {
       // On mobile the sidebar is a modal overlay whose backdrop covers the toggle.
-      const backdrop = page.locator(".sidebar-overlay-backdrop:visible");
-      if (await backdrop.count()) await backdrop.click({ position: { x: 380, y: 400 } });
+      // Picking a session has closed it already; the faded-out backdrop stays in the DOM.
+      const drawer = page.locator(".sidebar-container.sidebar-open");
+      if (viewport.width <= 640 && await drawer.count()) {
+        await page.locator(".sidebar-overlay-backdrop").click({ position: { x: 380, y: 400 } });
+      }
       // Desktop: topbar toggle. Mobile: the fixed floating toggle outside the topbar.
       const showPanel = page.locator('button[aria-label="Show workspace"]:visible').first();
       if (await showPanel.count()) await showPanel.click();
@@ -203,13 +218,11 @@ try {
       await run("export PR695_WORKSPACE=retained");
       await hidePanel();
       await showSidebar();
-      await page.getByRole("button").and(page.getByTitle(workspace, { exact: true })).first().click();
-      // A project row both selects its cwd and toggles the folder, so the target
-      // may land collapsed; expand it before looking for its session.
-      const otherRow = page.getByRole("button").and(page.getByTitle(otherWorkspace, { exact: true }));
-      await otherRow.click();
+      // A project row only folds its sessions; picking one of them switches project.
+      const otherRow = page.locator(`[role="treeitem"][aria-label*="${otherWorkspace}"]`);
       if (await otherRow.getAttribute("aria-expanded") === "false") await otherRow.click();
-      await page.getByText("Other workspace session", { exact: true }).waitFor();
+      await page.getByText("Other workspace session", { exact: true }).click();
+      await page.getByText("Other workspace session message", { exact: true }).waitFor();
       await openWorkspaceTerminal();
       await ready();
       const workspaceTabs = await page.evaluate(() => JSON.parse(sessionStorage.getItem("pi-web:terminal-tabs")).tabs);
@@ -235,6 +248,7 @@ try {
       await context.close();
     }
   }
+  await runTerminalDockChecks({ browser, base, artifacts, otherWorkspace });
 } finally {
   await browser?.close();
   server.kill("SIGTERM");

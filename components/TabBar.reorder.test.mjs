@@ -12,7 +12,9 @@ test("right-panel tabs drag into a new order that new tabs append to (A2)", asyn
   assert.match(bar, /className="file-tab-close"\s*draggable=\{false\}\s*onDragStart=\{\(event\) => event\.stopPropagation\(\)\}/);
   const shell = await read("./AppShell.tsx");
   assert.match(shell, /orderPanelTabs\(\[\.\.\.fileTabs, /);
-  assert.match(shell, /onReorderTab=\{\(source, target, after\) => setPanelTabOrder\(movePanelTab\(panelTabs\.map\(\(tab\) => tab\.id\), source, target, after\)\)\}/);
+  // The panel and the terminal dock share one order, so terminals keep theirs when they move.
+  assert.match(shell, /setPanelTabOrder\(movePanelTab\(allTabs\.map\(\(tab\) => tab\.id\), source, target, after\)\)/);
+  assert.equal(shell.match(/onReorderTab=\{handleReorderTab\}/g)?.length, 2);
   // A closed tab leaves the order.
   assert.match(shell, /order\.filter\(\(id\) => open\.has\(id\)\)/);
 });

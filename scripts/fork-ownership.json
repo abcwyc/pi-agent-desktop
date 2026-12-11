@@ -257,6 +257,8 @@
     "app/api/appearance/fonts/",
     "components/StreamingMarkdown.tsx",
     "components/LazyTerminalPanel.tsx",
+    "components/TerminalDock.tsx",
+    "components/TerminalHost.tsx",
     "lib/terminal-theme.ts",
     "lib/terminal-shells.ts",
     "lib/terminal-shells.test.mjs",

@@ -18,3 +18,9 @@ test("resized values continue to persist and reset through the shared panel cont
   assert.match(source, /event\.key === "Enter"/);
   assert.match(source, /window\.addEventListener\("resize", onResize\)/);
 });
+
+test("persistClamp: false never saves a height the window forced", () => {
+  // Covered in the browser by e2e/terminal-dock.mjs; this pins the two paths that would save it.
+  assert.match(source, /else commitWidth\(chosenWidthRef\.current \?\? widthRef\.current, \{ persist: false \}\);/);
+  assert.match(source, /if \(chosen !== null && nextWidth >= from && nextWidth < chosen\) return nextWidth;/);
+});
