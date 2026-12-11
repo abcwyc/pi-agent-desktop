@@ -2222,7 +2222,7 @@ export class AgentSessionWrapper {
         ));
         const active = new Set<string>(this.inner.getActiveToolNames());
         // The definition's description is not always what the model gets: `prepareLoadout`
-        // hooks rewrite the declared ones (codemode lists its nested tools and the MCP types).
+        // hooks rewrite the declared ones (codemode adds what a script's call resolves to).
         const declared = new Map((this.inner.agent.state?.tools ?? []).map((t) => [t.name, t.description]));
         // Active and callable, but requests leave the declaration out: codemode's "only" mode
         // does this to active `direct` tools. The set is private to pi 0.99's AgentSession.

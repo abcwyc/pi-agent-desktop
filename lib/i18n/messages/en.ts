@@ -1192,7 +1192,7 @@ export const enLocale: LocalePlugin = {
     "mcp.codemode.inlineBudget": "Tool list budget",
     "mcp.codemode.inlineBudget.unit": "tokens",
     "mcp.codemode.inlineBudget.save": "Save",
-    "mcp.codemode.inlineBudget.description": "Tokens the code mode description may spend listing tools; scripts find the rest with searchTools(). Leave empty for pi's default, {default}.",
+    "mcp.codemode.inlineBudget.description": "Tokens the prompt may spend describing the tools scripts can call; the rest are listed by name and scripts look them up with api(). Leave empty for pi's default, {default}.",
     "mcp.codemode.inlineBudget.invalidDraft": "Enter a whole number from 0 to {max}, or leave it empty.",
     "mcp.codemode.inlineBudget.invalid": "codemode.inlineBudget in {path} is {value}, which pi ignores, so sessions use {default}. Saving replaces it.",
     "mcp.codemode.inlineBudget.projectOverride": "This project decides for itself: codemode.inlineBudget in {path} gives its sessions {value}, whatever you save here.",

@@ -818,7 +818,7 @@ test("a saved mode replaces the stored value and keeps the file and the project'
   assert.equal(withMcpCodemodeMode(overview, { value: "only" }), overview);
 });
 
-const inlineBudget = { settingsPath: globalSettingsPath, default: 3000, max: 1_000_000 };
+const inlineBudget = { settingsPath: globalSettingsPath, default: 0, max: 1_000_000 };
 
 test("the budget field is empty for pi's default and saves a whole number within the limit, or empty", () => {
   assert.equal(mcpInlineBudgetDraftOf(inlineBudget), "");
@@ -834,7 +834,7 @@ test("the budget field is empty for pi's default and saves a whole number within
 
   const changes = (budget, draft) => mcpInlineBudgetDraftChanges(budget, parseMcpInlineBudgetDraft(draft, budget.max));
   assert.equal(changes(inlineBudget, ""), false);
-  assert.equal(changes(inlineBudget, "3000"), true, "writing the default's value is a change: it no longer follows pi");
+  assert.equal(changes(inlineBudget, "0"), true, "writing the default's value is a change: it no longer follows pi");
   assert.equal(changes({ ...inlineBudget, value: 1000 }, "1000"), false);
   assert.equal(changes({ ...inlineBudget, value: 1000 }, ""), true);
   assert.equal(changes({ ...inlineBudget, value: 1000 }, "x"), false);
@@ -850,13 +850,13 @@ test("the budget's warnings name a value pi ignores and a project that decides f
     invalid: '"lots"',
     projectOverride: { settingsPath: projectPath, value: 800 },
   }), [
-    { key: "mcp.codemode.inlineBudget.invalid", params: { path: inlineBudget.settingsPath, value: '"lots"', default: "3000" } },
+    { key: "mcp.codemode.inlineBudget.invalid", params: { path: inlineBudget.settingsPath, value: '"lots"', default: "0" } },
     { key: "mcp.codemode.inlineBudget.projectOverride", params: { path: projectPath, value: "800" } },
   ]);
   // A project value pi ignores, or a codemode that is not an object, leaves its sessions the default.
   for (const projectOverride of [{ settingsPath: projectPath }, { settingsPath: projectPath, invalid: "null" }]) {
     assert.deepEqual(mcpCodemodeInlineBudgetNotices({ ...inlineBudget, projectOverride }), [
-      { key: "mcp.codemode.inlineBudget.projectOverrideDefault", params: { path: projectPath, default: "3000" } },
+      { key: "mcp.codemode.inlineBudget.projectOverrideDefault", params: { path: projectPath, default: "0" } },
     ]);
   }
   for (const key of [

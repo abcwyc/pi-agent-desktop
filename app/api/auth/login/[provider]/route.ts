@@ -174,6 +174,9 @@ export async function GET(
                 intervalSeconds: event.intervalSeconds ?? null,
                 expiresInSeconds: event.expiresInSeconds ?? null,
               });
+            } else if (event.type === "info") {
+              // A notice for the whole sign-in (Google AI Ultra's data terms), not a step of it.
+              send(controller, { type: "info", message: event.message, links: event.links ?? [] });
             } else {
               send(controller, { type: "progress", message: event.message });
             }

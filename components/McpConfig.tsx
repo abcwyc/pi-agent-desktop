@@ -2126,7 +2126,7 @@ function McpCodemodeModeRow({
 
 /**
  * The budget row of the Code mode pane: the global `codemode.inlineBudget`,
- * the estimated tokens the codemode tool's description may spend declaring
+ * the estimated tokens the prompt's `codemode` section may spend declaring
  * tools. The field is empty for pi's default, which its placeholder shows;
  * Save (or Enter) writes the change, and saving it empty removes the key.
  * Sessions read it when they start, like the choice. While any Code mode or
