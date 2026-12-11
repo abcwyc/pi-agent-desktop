@@ -127,6 +127,7 @@ app/api/
   artifacts/file/route.ts         GET ?path= one written/edited file's calls | ?session=&toolCallId= a write's content
 
 lib/
+  app-model-runtime.ts createAppModelRuntime(): every ModelRuntime in the app, without the providers it must not offer (Google AI Ultra)
   agent-client.ts      typed fetch helper for /api/agent commands
   artifacts.ts         `:::artifact` scanner, markdown encoding, version collection
   artifact-store.ts    client store shared by ChatWindow, message cards and the artifact panel

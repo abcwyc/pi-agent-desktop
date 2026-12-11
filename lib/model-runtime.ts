@@ -1,11 +1,12 @@
 import {
   createAgentSessionServices,
   getAgentDir,
-  ModelRuntime,
   SettingsManager,
+  type ModelRuntime,
 } from "@earendil-works/pi-coding-agent";
 import { join } from "node:path";
 import { randomUUID } from "node:crypto";
+import { createAppModelRuntime } from "./app-model-runtime";
 import { rememberProviderModels } from "./deferred-provider-models";
 import { serializeByKey } from "./key-serializer";
 import { llamaCppExtension } from "./pi-sdk-internals";
@@ -13,7 +14,7 @@ import { llamaCppExtension } from "./pi-sdk-internals";
 /**
  * ModelRuntime that also includes providers registered by extensions (an
  * extension that calls `registerProvider` / `createProvider` during resource
- * loading). A bare `ModelRuntime.create()` only knows built-in providers plus
+ * loading). A bare `createAppModelRuntime()` only knows built-in providers plus
  * models.json, so extension-registered providers were invisible to the
  * provider-listing and auth routes.
  *
@@ -27,10 +28,9 @@ export async function createModelRuntimeWithExtensions(
   modelRuntime?: ModelRuntime,
 ): Promise<ModelRuntime> {
   const agentDir = getAgentDir();
-  const runtime = modelRuntime ?? await ModelRuntime.create({
+  const runtime = modelRuntime ?? await createAppModelRuntime({
     authPath: join(agentDir, "auth.json"),
     modelsPath: join(agentDir, "models.json"),
-    allowModelNetwork: false,
     refreshOnCreate: false,
   });
   const refreshes = trackRefreshes(runtime);

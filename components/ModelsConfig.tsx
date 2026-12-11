@@ -107,11 +107,6 @@ type OAuthLoginState =
   | { phase: "success" }
   | { phase: "error"; message: string };
 
-interface OAuthLoginNotice {
-  message: string;
-  links: { url: string; label?: string }[];
-}
-
 interface ModelEntry {
   id: string;
   name?: string;
@@ -1467,8 +1462,6 @@ function OAuthDetail({ provider, onRefresh, enabledModels, contextSettings }: {
   provider: OAuthProvider; onRefresh: () => void; enabledModels: EnabledModelsController; contextSettings: ModelContextSettings;
 }) {
   const [loginState, setLoginState] = useState<OAuthLoginState>({ phase: "idle" });
-  /** What the provider asks to be shown while signing in, such as its data terms. */
-  const [loginNotice, setLoginNotice] = useState<OAuthLoginNotice | null>(null);
   const { t } = useI18n();
   const [inputValue, setInputValue] = useState("");
   const eventSourceRef = useRef<EventSource | null>(null);
@@ -1495,7 +1488,6 @@ function OAuthDetail({ provider, onRefresh, enabledModels, contextSettings }: {
   const handleLogin = useCallback(() => {
     eventSourceRef.current?.close();
     setLoginState({ phase: "connecting" });
-    setLoginNotice(null);
     setInputValue("");
 
     const es = new EventSource(`/api/auth/login/${encodeURIComponent(provider.id)}`);
@@ -1507,7 +1499,6 @@ function OAuthDetail({ provider, onRefresh, enabledModels, contextSettings }: {
         token?: string; message?: string; placeholder?: string | null;
         userCode?: string; verificationUri?: string; intervalSeconds?: number | null; expiresInSeconds?: number | null;
         options?: { id: string; label: string }[];
-        links?: OAuthLoginNotice["links"];
       };
       if (data.type === "auth") {
         setLoginState({ phase: "auth", url: data.url!, instructions: data.instructions ?? null, token: data.token! });
@@ -1525,8 +1516,6 @@ function OAuthDetail({ provider, onRefresh, enabledModels, contextSettings }: {
         setLoginState({ phase: "prompt", message: data.message!, placeholder: data.placeholder ?? null, token: data.token! });
       } else if (data.type === "select_request") {
         setLoginState({ phase: "select", message: data.message!, options: data.options ?? [], token: data.token! });
-      } else if (data.type === "info") {
-        setLoginNotice({ message: data.message!, links: data.links ?? [] });
       } else if (data.type === "progress") {
         setLoginState({ phase: "progress", message: data.message! });
       } else if (data.type === "success") {
@@ -1705,17 +1694,6 @@ function OAuthDetail({ provider, onRefresh, enabledModels, contextSettings }: {
               {loginState.expiresInSeconds ? ` Expires in ${Math.ceil(loginState.expiresInSeconds / 60)} minutes.` : ""}
             </p>
           </div>
-        )}
-        {isWorking && loginNotice && (
-          <p style={{ margin: "10px 0 0", fontSize: "var(--fs-micro)", color: "var(--text-muted)", lineHeight: 1.5 }}>
-            {loginNotice.message}
-            {loginNotice.links.map((link) => (
-              <span key={link.url}>
-                {" "}
-                <a href={link.url} target="_blank" rel="noopener noreferrer" style={{ color: "var(--accent)" }}>{link.label ?? link.url}</a>
-              </span>
-            ))}
-          </p>
         )}
         {loginState.phase === "progress" && (
           <p style={{ margin: 0, fontSize: "var(--fs-caption)", color: "var(--text-muted)" }}>{loginState.message}</p>
