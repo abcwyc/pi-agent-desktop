@@ -1192,7 +1192,7 @@ export const zhTWLocale: LocalePlugin = {
     "mcp.codemode.inlineBudget": "工具清單預算",
     "mcp.codemode.inlineBudget.unit": "token",
     "mcp.codemode.inlineBudget.save": "儲存",
-    "mcp.codemode.inlineBudget.description": "程式碼模式說明裡列出工具最多用的 token 數，列不下的由指令碼用 searchTools() 尋找。留空使用預設值 {default}。",
+    "mcp.codemode.inlineBudget.description": "提示詞裡描述指令碼可用工具最多用的 token 數，其餘只列名稱，由指令碼用 api() 查詢。留空使用預設值 {default}。",
     "mcp.codemode.inlineBudget.invalidDraft": "請輸入 0 到 {max} 之間的整數，或留空。",
     "mcp.codemode.inlineBudget.invalid": "{path} 中的 codemode.inlineBudget 為 {value}，pi 會忽略它，因此工作階段使用 {default}。儲存會取代它。",
     "mcp.codemode.inlineBudget.projectOverride": "此專案自行決定：{path} 中的 codemode.inlineBudget 讓其工作階段使用 {value}，無論你在此處儲存什麼。",

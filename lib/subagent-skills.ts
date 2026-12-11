@@ -41,8 +41,16 @@ export function createSubagentSkillsBinding(options: {
       pi.on("before_agent_start", (event) => {
         const skillsText = suffix();
         if (!skillsText && options.exactSystemPrompt === undefined) return undefined;
+        // pi 1.9 lists the tools scripts can call in the prompt's `codemode` section instead of the
+        // codemode tool's description, so a replaced prompt has to carry it: under `codemode.mode`
+        // "only" nothing else in the request names them. `event.systemPrompt` already has it.
+        const codemode = options.exactSystemPrompt === undefined
+          ? undefined
+          : event.systemPromptOptions.sections.codemode;
         const base = options.exactSystemPrompt ?? event.systemPrompt;
-        const prompt = skillsText ? `${base}\n\n${skillsText}` : base;
+        const prompt = [base, codemode && `<codemode>\n${codemode}\n</codemode>`, skillsText]
+          .filter((part, index) => index === 0 || part)
+          .join("\n\n");
         if (options.exactSystemPrompt !== undefined) effectiveExactPrompt = prompt;
         return { systemPrompt: prompt };
       });

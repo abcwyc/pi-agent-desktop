@@ -468,7 +468,7 @@ test("the Code mode pane offers Automatic and Always on, and says once when its 
     builtinDisabled: false,
     preference: "automatic",
     mode: { settingsPath: "/Users/me/.pi/agent/settings.json", value: "on" },
-    inlineBudget: { settingsPath: "/Users/me/.pi/agent/settings.json", default: 3000, max: 1_000_000 },
+    inlineBudget: { settingsPath: "/Users/me/.pi/agent/settings.json", default: 0, max: 1_000_000 },
   })).match(/sessions started afterwards/g).length, 1);
   assert.doesNotMatch(automatic, /role="alert"/);
 
@@ -638,7 +638,7 @@ test("the container saves the Code mode choice, then reads back what is stored",
 });
 
 test("the Code mode pane's budget field saves a whole number, or empty for pi's default", () => {
-  const budget = { settingsPath: "/Users/me/.pi/agent/settings.json", default: 3000, max: 1_000_000 };
+  const budget = { settingsPath: "/Users/me/.pi/agent/settings.json", default: 0, max: 1_000_000 };
   const info = (inlineBudget, extra = {}) => ({ sandbox: { state: "available" }, builtinDisabled: false, preference: "automatic", inlineBudget, ...extra });
   const field = (html) => decode(html).match(/<form class="mcp-codemode-budget">([\s\S]*?)<\/form>/)?.[1];
   const input = (html) => field(html).match(/<input[^>]*>/)[0];
@@ -647,14 +647,14 @@ test("the Code mode pane's budget field saves a whole number, or empty for pi's 
   const unset = codemodeView(info(budget));
   assert.match(input(unset), /aria-label="Tool list budget"/);
   assert.match(input(unset), /value=""/);
-  assert.match(input(unset), /placeholder="3000"/);
+  assert.match(input(unset), /placeholder="0"/);
   assert.match(input(unset), /inputMode="numeric"/);
   // Nothing typed yet: nothing to save.
   assert.match(save(unset), /disabled=""/);
-  assert.match(text(unset), /Turns on when an MCP server that uses code mode connects\. Tool list budget tokens Save Tokens the code mode description may spend listing tools; scripts find the rest with searchTools\(\)\. Leave empty for pi's default, 3000\. Sandbox/);
+  assert.match(text(unset), /Turns on when an MCP server that uses code mode connects\. Tool list budget tokens Save Tokens the prompt may spend describing the tools scripts can call; the rest are listed by name and scripts look them up with api\(\)\. Leave empty for pi's default, 0\. Sandbox/);
   // The hint describes the field.
   const hintId = input(unset).match(/aria-describedby="([^"]+)"/)[1];
-  assert.match(decode(unset), new RegExp(`<span id="${hintId}" class="mcp-config-line">Tokens the code mode description`));
+  assert.match(decode(unset), new RegExp(`<span id="${hintId}" class="mcp-config-line">Tokens the prompt may spend`));
   assert.match(input(codemodeView(info({ ...budget, value: 1000 }))), /value="1000"/);
 
   // While a budget save is on its way, the field keeps focus (read-only, not disabled), Save waits, and the
@@ -684,7 +684,7 @@ test("the Code mode pane's budget field saves a whole number, or empty for pi's 
     invalid: '"lots"',
     projectOverride: { settingsPath: "/Users/me/repo/.pi/settings.json", value: 800 },
   })));
-  assert.match(notices, /codemode\.inlineBudget in ~\/\.pi\/agent\/settings\.json is "lots", which pi ignores, so sessions use 3000\. Saving replaces it\./);
+  assert.match(notices, /codemode\.inlineBudget in ~\/\.pi\/agent\/settings\.json is "lots", which pi ignores, so sessions use 0\. Saving replaces it\./);
   assert.match(notices, /This project decides for itself: codemode\.inlineBudget in ~\/repo\/\.pi\/settings\.json gives its sessions 800, whatever you save here\./);
 
   // An unreadable settings file offers no field to save into it; an overview without a budget shows no row.

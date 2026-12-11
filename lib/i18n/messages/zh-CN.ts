@@ -1192,7 +1192,7 @@ export const zhCNLocale: LocalePlugin = {
     "mcp.codemode.inlineBudget": "工具清单预算",
     "mcp.codemode.inlineBudget.unit": "token",
     "mcp.codemode.inlineBudget.save": "保存",
-    "mcp.codemode.inlineBudget.description": "代码模式说明里列出工具最多用的 token 数，列不下的由脚本用 searchTools() 查找。留空使用默认值 {default}。",
+    "mcp.codemode.inlineBudget.description": "提示词里描述脚本可用工具最多用的 token 数，其余只列名称，由脚本用 api() 查询。留空使用默认值 {default}。",
     "mcp.codemode.inlineBudget.invalidDraft": "请输入 0 到 {max} 之间的整数，或留空。",
     "mcp.codemode.inlineBudget.invalid": "{path} 中的 codemode.inlineBudget 为 {value}，pi 会忽略它，因此会话使用 {default}。保存会替换它。",
     "mcp.codemode.inlineBudget.projectOverride": "此项目自行决定：{path} 中的 codemode.inlineBudget 让其会话使用 {value}，无论你在此处保存什么。",
