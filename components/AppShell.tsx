@@ -118,6 +118,7 @@ import { addSideTab, pruneSideTabs, readSideTabs, SIDE_TABS_KEY, writeSideTabs, 
 import { getLastSettingsSection, type SettingsSection } from "@/lib/settings-navigation";
 import { archivedProjectRootFor, restoreProjectRoot } from "@/lib/archived-projects";
 import { getProjectDisplayName } from "@/lib/project-display";
+import { trackUsage } from "@/lib/telemetry/client";
 
 type SessionCopyField = "file" | "id" | "projectDir" | "gitBranch" | "gitWorktree";
 /** A page covering the chat area, named by `?view=`. */
@@ -311,6 +312,10 @@ export function AppShell() {
   const desktopSidebarOpenRef = useRef(!initialNavigation.sidebarCollapsed);
   const [rightPanelOpen, setRightPanelOpen] = useState(false);
   const [rightPanelExpanded, setRightPanelExpanded] = useState(false);
+  // Which pages and panels get opened, for "Send error reports and usage data" (lib/telemetry/).
+  useEffect(() => { if (workspaceView) trackUsage(`page.${workspaceView}`); }, [workspaceView]);
+  useEffect(() => { if (settingsSection) trackUsage(`settings.${settingsSection}`); }, [settingsSection]);
+  useEffect(() => { if (rightPanelOpen) trackUsage("panel.right"); }, [rightPanelOpen]);
   const rightPanelFullWidth = rightPanelOpen && rightPanelExpanded && !isMobile;
   useEffect(() => {
     const preload = () => {

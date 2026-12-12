@@ -1,0 +1,13 @@
+{
+  "name": "pi-telemetry-server",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Receiver for Pi Agent's error reports and usage data; stores no client addresses",
+  "type": "module",
+  "main": "server.mjs",
+  "scripts": {
+    "start": "node server.mjs",
+    "test": "node --test server.test.mjs"
+  },
+  "engines": { "node": ">=20" }
+}
