@@ -1,4 +1,4 @@
-import { getAgentDir } from "@earendil-works/pi-coding-agent";
+import { defaultAgentDir as getAgentDir } from "../agent-dir";
 import { subscribeScheduledTaskEvents } from "./events";
 import { listAllRuns } from "./store";
 import type { ScheduledTaskEvent } from "./types";

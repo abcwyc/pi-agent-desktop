@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
-import { getAgentDir } from "@earendil-works/pi-coding-agent";
+import { defaultAgentDir as getAgentDir } from "../agent-dir";
 import { writePrivateFileAtomicSync } from "../atomic-file";
 import { userHome } from "../user-home";
 import { getPiWebSettingsPath } from "../artifact-settings";
