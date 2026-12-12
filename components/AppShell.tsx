@@ -2555,7 +2555,9 @@ export function AppShell() {
                 <path d="M12 8v4" />
                 <path d="M12 16h.01" />
               </svg>
-              {!isMobile && <span>{translate("trust.resourcesNotLoaded")}</span>}
+              {/* One line: with the terminal switch beside the open panel's toggle, a narrow column
+                  wrapped it into two. */}
+              {!isMobile && <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{translate("trust.resourcesNotLoaded")}</span>}
             </button>
           )}
           {showChat && !pageOpen && (
