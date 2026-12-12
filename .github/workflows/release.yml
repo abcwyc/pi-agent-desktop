@@ -148,37 +148,43 @@ jobs:
           tagName: v__VERSION__
           releaseName: pi-agent-desktop v__VERSION__
           releaseBody: |
-            ## Pi Agent Desktop 0.9.1
+            ## Pi Agent Desktop 0.9.2
+
+            ### New
+
+            - **Terminals below the chat.** Choose **Terminal position › Bottom** in the terminals' "…" menu to dock them under the chat, next to an open file or diff. The dock resizes and collapses; the default stays on the right.
+            - **Error reports.** The app now sends scrubbed error reports and anonymous feature counts so problems can be fixed in later versions. No conversations, files, paths or keys are sent. Turn it off in **Settings › General › Privacy › Send error reports and usage data**; `DO_NOT_TRACK` and `PI_WEB_TELEMETRY=0` also turn it off.
 
             ### Improved
 
-            - **Resumed event stream.** When a session's event stream drops, the page reconnects and receives the events it missed in order instead of reloading the whole session.
-            - **Accurate run state.** A page that reconnects during a retry back-off or a manual `/compact` shows the session as running or compacting exactly when pi is, and a `!command` waits for a retry to finish instead of landing between a failed turn and its retry.
+            - **Every language highlighted.** Code blocks and the file viewer highlight every language Prism knows (Verilog, MATLAB, Julia, LaTeX, CMake, Haskell, Zig, Solidity, …), each loaded the first time it is needed.
+            - **pi 1.10.0.** Adds GPT-6.3 Astra, llama.cpp thinking levels from the chat template, and Code mode scripts that no longer wait for every MCP server to connect.
 
             ### Fixed
 
-            - Security: the bundled `ws` library is updated to 8.23.1 (memory exhaustion through automatic pong replies, GHSA-37g9-w4hg-h9qr), and pi's `minimatch` to 11.0.10 (GHSA-3924-r96c-gp9w).
-            - Tools that run in parallel show as running while they work, not as cancelled.
-            - Extension widgets that draw nothing, or only blank lines, no longer leave an empty trigger above the composer.
+            - Linux: pasting text copied from another app works again when the clipboard reports no items.
 
-            Bundled components: pi 1.8.0, pi-web 0.15.0 with upstream fixes through 0.21.0.
+            Bundled components: pi 1.10.0, pi-web 0.15.0 with upstream fixes through 0.21.0.
 
             ---
 
-            ## Pi Agent Desktop 0.9.1
+            ## Pi Agent Desktop 0.9.2
+
+            ### 新增
+
+            - **终端停靠底部。** 在终端的「…」菜单中选择 **终端位置 › 底部**，终端会停靠在对话下方，可与打开的文件或差异并排查看。停靠区可调整高度、可收起；默认仍在右侧。
+            - **错误报告。** 应用会发送脱敏后的错误信息和匿名的功能使用次数，帮助在后续版本中修复问题。不包含对话内容、文件、路径或密钥。可在 **设置 › 常规 › 隐私 › 发送错误报告与使用情况** 中关闭；设置 `DO_NOT_TRACK` 或 `PI_WEB_TELEMETRY=0` 也会关闭。
 
             ### 改进
 
-            - **事件流续传。** 会话的事件流断开后，页面重连时会按顺序补收漏掉的事件，不再重新加载整个会话。
-            - **运行状态准确。** 在重试等待或手动 `/compact` 期间重连的页面，显示的运行中、压缩中状态与 pi 一致；`!` 命令会等重试结束再执行，不再插到失败的一轮和它的重试之间。
+            - **全语言高亮。** 代码块和文件查看器支持 Prism 的所有语言（Verilog、MATLAB、Julia、LaTeX、CMake、Haskell、Zig、Solidity 等），各语言在首次用到时加载。
+            - **pi 1.10.0。** 新增 GPT-6.3 Astra、llama.cpp 按对话模板识别思考级别，Code mode 脚本不再等待所有 MCP 服务器连接完成。
 
             ### 修复
 
-            - 安全：内置的 `ws` 库升级到 8.23.1（自动 pong 回复可导致内存耗尽，GHSA-37g9-w4hg-h9qr），pi 使用的 `minimatch` 升级到 11.0.10（GHSA-3924-r96c-gp9w）。
-            - 并行执行的工具在运行期间显示为运行中，不再显示为已取消。
-            - 不绘制任何内容或只有空行的扩展小组件，不会再在输入框上方留下空白的展开按钮。
+            - Linux：剪贴板未报告任何条目时，粘贴从其他应用复制的文本恢复正常。
 
-            内置组件版本：pi 1.8.0、pi-web 0.15.0（含上游至 0.21.0 的修复）。
+            内置组件版本：pi 1.10.0、pi-web 0.15.0（含上游至 0.21.0 的修复）。
           releaseDraft: true
           prerelease: false
           uploadUpdaterJson: true
