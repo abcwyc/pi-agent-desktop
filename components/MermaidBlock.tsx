@@ -5,6 +5,8 @@ import { SyntaxHighlighter } from "@/lib/syntax-highlighting";
 import { calmCodeTheme } from "@/lib/code-theme";
 import { useTheme } from "@/hooks/useTheme";
 import { useI18n } from "@/hooks/useI18n";
+import { usePrismLanguage } from "@/hooks/usePrismLanguages";
+import { prismLanguageName } from "@/lib/prism-languages";
 import { copyText } from "@/lib/clipboard";
 import { isImeComposing } from "@/lib/ime";
 import { getActiveArtifactSession, requestArtifactFix, useActiveArtifactSession, useArtifactFixSessionId } from "@/lib/artifact-store";
@@ -431,9 +433,14 @@ interface CodeBlockProps {
  * headerAction) props are stable across parent re-renders. While the owning
  * message is still streaming, the block renders as plain monospace text —
  * highlighting a growing block re-tokenizes all of it on every chunk.
+ * Its Prism language loads as it mounts, streaming or not (lib/prism-languages.ts),
+ * so a streamed reply usually finds it ready when it ends; until then the block
+ * renders through the same highlighter as plain text.
  */
 export const CodeBlock = memo(function CodeBlock({ code, lang, headerAction, isStreaming }: CodeBlockProps) {
   const { t } = useI18n();
+  // Re-renders the memoized block once its language has registered.
+  usePrismLanguage(lang);
   const [copied, setCopied] = useState(false);
   // Long lines wrap by default, as pi's TUI shows them (C10, upstream #1369).
   const [wrap, setWrap] = useState(true);
@@ -488,7 +495,7 @@ export const CodeBlock = memo(function CodeBlock({ code, lang, headerAction, isS
         </pre>
       ) : (
         <SyntaxHighlighter
-          language={lang || "text"}
+          language={prismLanguageName(lang)}
           style={calmCodeTheme}
           showLineNumbers={showLineNumbers}
           lineNumberStyle={{ color: "var(--text-dim)", fontStyle: "normal" }}

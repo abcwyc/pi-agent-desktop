@@ -101,8 +101,8 @@ const SERVE_EXT_TO_MIME: Record<string, string> = {
 };
 
 // The source view highlights every language here but text, pdf and word with
-// the Prism grammar of that name (refractor/all); a name it lacks renders
-// plain. "html" and "markdown" also turn on FileViewer's Preview, so templates
+// the Prism grammar of that name, loaded on demand (lib/prism-languages.ts);
+// a name it lacks renders plain. "html" and "markdown" also turn on FileViewer's Preview, so templates
 // that are not pages take "markup". `.m` stays plain: Objective-C and MATLAB
 // both use it.
 const EXT_TO_LANGUAGE: Record<string, string> = {

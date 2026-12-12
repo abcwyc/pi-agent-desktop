@@ -10,6 +10,7 @@ const React = await jiti.import("react");
 const { renderToStaticMarkup } = await jiti.import("react-dom/server");
 const { MermaidBlock, CodeBlock, downloadMermaidSvg, mermaidNaturalWidth, mermaidErrorText } = await jiti.import("./MermaidBlock.tsx");
 const { I18nProvider } = await jiti.import("@/hooks/useI18n");
+const { loadPrismLanguage } = await jiti.import("@/lib/prism-languages");
 
 // Simple sequenceDiagram for testing
 const mermaidSrc = `sequenceDiagram
@@ -68,7 +69,14 @@ function renderCode(props) {
   );
 }
 
-test("CodeBlock highlights code when not streaming", () => {
+test("CodeBlock renders plain numbered text until its Prism language has loaded", () => {
+  const html = renderCode({ code: "local x = 1\nprint(x)\nreturn x", lang: "lua" });
+  assert.doesNotMatch(html, /class="token/);
+  assert.match(html, /linenumber/);
+});
+
+test("CodeBlock highlights code when not streaming", async () => {
+  await loadPrismLanguage("javascript");
   const html = renderCode({ code: "const x = 1;", lang: "javascript" });
 
   assert.match(html, /class="token/);
