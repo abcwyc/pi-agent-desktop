@@ -13,8 +13,6 @@ const DELETED = [
   ".github/workflows/demo-pages.yml",
   "lib/markdown-blocks.ts",
   "lib/highlight-queue.ts",
-  "lib/prism-languages.ts",
-  "hooks/usePrismLanguages.ts",
   "hooks/useStreamingSelector.ts",
   "lib/turn-duration.ts",
   "lib/turn-views.ts",
