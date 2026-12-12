@@ -31,6 +31,18 @@ pi-telemetry.example.com {
  "days":[{"day":"2026-12-12","usage":{"app.start":1,"ui.app.open":3,"cmd.prompt":12},"errors":[{"source":"server","kind":"TypeError","message":"…","stack":"at …","where":"route /api/…","count":2,"firstAt":"…","lastAt":"…"}]}]}
 ```
 
+## One-command report
+
+From a checkout of the app, on a computer that can `ssh` to the server:
+
+```bash
+npm run telemetry:report                 # copy the reports, write and open report.html
+npm run telemetry:report -- --no-sync    # reuse the copy from last time
+npm run telemetry:report -- --days 90    # a longer window (default 30)
+```
+
+It copies `*.jsonl` over `ssh` + `tar` (`TELEMETRY_SSH_HOST`, default `souer`; `TELEMETRY_REMOTE_DIR`, default the `pi-telemetry_telemetry-data` volume) into `TELEMETRY_DATA_DIR` (default `~/pi-telemetry-data`) and writes `report.html` there: daily actives, new installs, feature use, versions / OS / desktop vs web of the installs active in the last 7 days, and errors ranked by how many installs hit them. A day sent twice counts once. Code: `scripts/telemetry-report*.mjs`.
+
 ## Queries (DuckDB)
 
 ```sql

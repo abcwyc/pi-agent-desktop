@@ -53,6 +53,7 @@
     "desktop:verify": "node scripts/verify-packaged-codemode.mjs && node scripts/verify-packaged-terminal.mjs",
     "test:release-tools": "node --test scripts/*.test.mjs",
     "check:deps": "node scripts/check-installed-deps.mjs",
+    "telemetry:report": "node scripts/telemetry-report.mjs",
     "sync": "node scripts/sync-main.mjs",
     "relay:shell": "node scripts/build-relay-shell.mjs",
     "pretest": "npm run check:deps",
