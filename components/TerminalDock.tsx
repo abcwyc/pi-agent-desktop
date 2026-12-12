@@ -12,6 +12,7 @@ import {
   TERMINAL_DOCK_MIN_HEIGHT,
 } from "@/lib/panel-layout";
 import { TabBar, type Tab } from "./TabBar";
+import { TerminalMenu } from "./TerminalMenu";
 
 interface Props {
   visible: boolean;
@@ -26,14 +27,19 @@ interface Props {
   onNewTerminal?: () => void;
   onReorderTab: (source: string, target: string, after: boolean) => void;
   onCollapse: () => void;
+  /** The active terminal's restart; absent while it is closing. */
+  onRestart?: () => void;
+  onMoveRight: () => void;
 }
 
 /**
- * The terminals below the chat. It stays rendered while collapsed or unused, so
+ * The terminals below the chat, in one row: their tabs (the path is each tab's
+ * tooltip), "+", the "…" menu (restart, position) and the collapse arrow. It stays rendered while collapsed or unused, so
  * its slot always exists; `hidden` (display: none) keeps it out of the Tab order.
  */
 export function TerminalDock({
   visible, columnRef, slotRef, tabs, activeTabId, onSelectTab, onCloseTab, onNewTerminal, onReorderTab, onCollapse,
+  onRestart, onMoveRight,
 }: Props) {
   const { t } = useI18n();
   const heightRef = useRef(TERMINAL_DOCK_FALLBACK_HEIGHT);
@@ -93,6 +99,13 @@ export function TerminalDock({
               onReorderTab={onReorderTab}
             />
           </div>
+          <TerminalMenu
+            position="bottom"
+            onPositionChange={onMoveRight}
+            onRestart={() => onRestart?.()}
+            restartDisabled={!onRestart}
+            triggerClassName="file-workbench-icon-button"
+          />
           <button
             type="button"
             className="file-workbench-icon-button"

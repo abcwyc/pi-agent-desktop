@@ -11971,6 +11971,9 @@ html.dark .artifacts-thumb[data-tone="data"] { --tone: #4fc1d6; }
   padding: 0 10px;
 }
 .terminal-dock-bar > .file-workbench-icon-button { flex-shrink: 0; }
+/* In the dock the tab row carries the menu, so the shell needs no header row. */
+.terminal-panel.is-headerless { grid-template-rows: auto minmax(0, 1fr); }
+.terminal-menu-trigger[aria-expanded="true"] { background: var(--bg-hover); color: var(--text); }
 /* The shared side handle, laid on its side over the dock's top border. */
 .terminal-dock-resize-handle {
   z-index: 3;
@@ -11989,4 +11992,4 @@ html.dark .artifacts-thumb[data-tone="data"] { --tone: #4fc1d6; }
   height: 1px;
 }
 /* The file panel toggle follows: the first of the two does the pushing. */
-.terminal-dock-toggle ~ .main-file-toggle { margin-left: 0; }
+.terminal-toggle ~ .main-file-toggle { margin-left: 0; }

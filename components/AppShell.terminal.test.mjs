@@ -43,7 +43,7 @@ test("a move between the right panel and the dock relocates a DOM node, never th
   assert.match(read("./TerminalHost.tsx"), /createPortal\(children, host\)/);
   // The mobile layout never docks and offers no button that would change the saved choice.
   assert.match(shell, /const terminalsAtBottom = terminalPosition === "bottom" && !isMobile;/);
-  assert.match(shell, /onMove=\{isMobile \? undefined : handleMoveTerminals\}/);
+  assert.match(shell, /onPositionChange=\{isMobile \? undefined : handleMoveTerminals\}/);
 });
 
 test("the dock is inside the center column, below the chat and the pages over it", () => {

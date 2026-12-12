@@ -187,6 +187,7 @@ components/
   TabBar.tsx          tab bar (Chat + open file tabs)
   TerminalDock.tsx    terminals below the chat (bottom position): tabs, resize, collapse
   TerminalHost.tsx    moves a terminal's DOM node between the right panel and the dock without remounting
+  TerminalMenu.tsx    the terminals' "…" menu: restart, position (right / bottom)
 
 hooks/
   useAgentSession.ts       messages, streaming, SSE, fork/navigate, reconciliation; built-in slash commands (/session, bare /mcp)

@@ -182,7 +182,8 @@ try {
       assert.ok(dimensions.screenWidth > 100 && dimensions.screenHeight > 100 && dimensions.fits, JSON.stringify(dimensions));
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth), false);
 
-      await page.getByRole("button", { name: "Restart terminal", exact: true }).click();
+      await page.locator(".terminal-panel:visible").getByRole("button", { name: "Terminal options", exact: true }).click();
+      await page.getByRole("menuitem", { name: "Restart terminal", exact: true }).click();
       await page.waitForFunction((oldId) => {
         const saved = JSON.parse(sessionStorage.getItem("pi-web:terminal-tabs"));
         return saved.tabs.length === 1 && saved.tabs[0].id !== oldId;

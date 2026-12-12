@@ -259,6 +259,7 @@
     "components/LazyTerminalPanel.tsx",
     "components/TerminalDock.tsx",
     "components/TerminalHost.tsx",
+    "components/TerminalMenu.tsx",
     "lib/terminal-theme.ts",
     "lib/terminal-shells.ts",
     "lib/terminal-shells.test.mjs",

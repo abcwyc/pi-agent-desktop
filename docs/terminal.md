@@ -8,11 +8,20 @@ hidden panels, a collapsed dock, and session or project switches.
 
 ## Position
 
-The terminal header's "Move to bottom" / "Move to right" button moves all
-terminals together. The choice is per browser (`APP_PREF_KEYS.terminalPosition`,
-default right) and is read by `terminalsAtBottom` in `AppShell`, which is always
-false in the mobile layout: phones use the right panel, show no move button, and
-leave the saved choice alone.
+"Terminal position" in the terminals' "…" menu (`TerminalMenu`, in the right
+panel's terminal header and in the dock's tab row) moves all terminals together;
+it is a layout choice, so it sits in a menu rather than as a button beside one
+shell. The same menu holds "Restart terminal". The choice is per browser
+(`APP_PREF_KEYS.terminalPosition`, default right) and is read by
+`terminalsAtBottom` in `AppShell`, which is always false in the mobile layout:
+phones use the right panel, their menu offers no position, and the saved choice
+is left alone.
+
+The topbar's terminal switch (`>_`, `.terminal-toggle`, desktop only) is there
+in both positions, so the topbar does not change with the setting: at the bottom
+it shows or hides the dock, on the right it opens the panel on the terminal last
+shown there or closes the panel while a terminal is in front. With no terminal
+it opens one for the current project.
 
 - `TerminalHost` renders each terminal through a portal into a DOM node of its
   own and moves that node between the two `.terminal-slot` elements. React keeps
@@ -33,10 +42,13 @@ leave the saved choice alone.
 - The dock is 140px or taller and leaves the chat 240px (`lib/panel-layout.ts`,
   repeated as CSS caps). A window too short for the chosen height shows less
   without saving it (`persistClamp: false`).
+- The dock has one header row: tabs (each tab's tooltip is its cwd), "+", the
+  "…" menu and the collapse arrow. Its `TerminalPanel`s render no header of
+  their own (`is-headerless`) unless the connection failed, to offer Reconnect;
+  `data-status` on the panel carries the state the header's dot would show.
 - Collapsing only hides the dock (`display: none`, so nothing in it takes focus)
-  and keeps its shells. The topbar button that brings it back renders only in the
-  bottom position outside chats; with no terminal left it opens one.
-- Chats show neither dock nor button. Returning to a project shows the dock as it
+  and keeps its shells. The topbar switch brings it back.
+- Chats show neither dock nor switch. Returning to a project shows the dock as it
   was left.
 
 ## Lifecycle

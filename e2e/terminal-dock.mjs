@@ -25,11 +25,16 @@ export async function runTerminalDockChecks({ browser, base, artifacts, otherWor
   const dock = page.locator("#terminal-dock");
   const panel = page.locator("#file-panel");
   const terminal = page.locator(".terminal-panel:visible");
-  const toggle = page.locator(".terminal-dock-toggle");
+  const toggle = page.locator(".terminal-toggle");
   const button = (scope, name) => scope.getByRole("button", { name, exact: true });
+  // The position is a choice in the terminals' "…" menu, in the panel's header or the dock's tab row.
+  const moveTo = async (scope, where) => {
+    await button(scope, "Terminal options").click();
+    await page.getByRole("menuitemradio", { name: where === "bottom" ? "Bottom" : "Right", exact: true }).click();
+  };
   const stored = (key) => page.evaluate((name) => localStorage.getItem(name), key);
   const savedTabs = () => page.evaluate((key) => JSON.parse(sessionStorage.getItem(key)), TABS_KEY);
-  const ready = () => page.locator(".terminal-panel:visible .is-ready").waitFor();
+  const ready = () => page.locator('.terminal-panel:visible[data-status="ready"]').waitFor();
   const type = async (command) => {
     await page.keyboard.type(command);
     await page.keyboard.press("Enter");
@@ -70,12 +75,24 @@ export async function runTerminalDockChecks({ browser, base, artifacts, otherWor
     await page.goto(`${base}/?session=terminal-dock1`);
     await page.getByText("Dock session message", { exact: true }).waitFor();
 
-    // --- Default: the right panel, and no dock button ---
-    assert.equal(await toggle.count(), 0);
-    await button(page, "Show workspace").first().click();
-    await button(panel, "New terminal").click();
+    // --- Default: the right panel; the topbar switch opens a terminal there ---
+    assert.equal(await toggle.getAttribute("aria-label"), "New terminal");
+    await toggle.click();
+    await ready();
+    assert.equal(await toggle.getAttribute("aria-expanded"), "true");
+    // It hides the panel and brings the same terminal back.
+    await toggle.click();
+    assert.equal(await panel.evaluate((element) => element.inert), true);
+    assert.equal(await toggle.getAttribute("aria-label"), "Show terminal");
+    await toggle.click();
     await ready();
     assert.equal(await panel.locator(".terminal-panel").count(), 1);
+    // With the file list open the right panel has something to show after the move.
+    const showList = panel.locator('.file-tree-toggle[aria-label="Show file list"]');
+    if (await showList.isVisible()) {
+      await showList.click();
+      await terminal.locator(".xterm-helper-textarea").focus();
+    }
     // No host or user name in the screenshots.
     await waitFocus();
     await type("PS1='$ '; export DOCK_TOKEN=kept; clear");
@@ -96,8 +113,10 @@ export async function runTerminalDockChecks({ browser, base, artifacts, otherWor
 
     // --- Move down: same shell, same stream, focus kept ---
     const streamsBefore = streams.length;
-    await button(panel, "Move to bottom").click();
+    await moveTo(panel, "bottom");
     await dock.waitFor();
+    // One header row: the dock's tabs and menu, no path row of the panel's own.
+    assert.equal(await dock.locator(".terminal-panel-header").count(), 0);
     assert.equal(await panel.locator(".terminal-panel").count(), 0);
     assert.equal(await dock.locator(".terminal-panel").count(), 1);
     assert.equal(await stored(POSITION_KEY), "bottom");
@@ -252,7 +271,7 @@ export async function runTerminalDockChecks({ browser, base, artifacts, otherWor
     await dock.getByRole("tab", { name: "Terminal: workspace-dock", exact: true }).click();
     await samePty("SWITCH");
 
-    // --- Crossing into the mobile layout: right panel, no move button, choice kept ---
+    // --- Crossing into the mobile layout: right panel, no position choice, choice kept ---
     await page.setViewportSize({ width: 390, height: 844 });
     await page.waitForFunction(() => document.querySelectorAll("#file-panel .terminal-panel").length === 2);
     assert.equal(await dock.isVisible(), false);
@@ -260,7 +279,9 @@ export async function runTerminalDockChecks({ browser, base, artifacts, otherWor
     await page.locator(".right-panel-toggle-button").click();
     await panel.getByRole("tab", { name: "Terminal: workspace-dock", exact: true }).click();
     await page.waitForTimeout(400);
-    assert.equal(await page.getByRole("button", { name: /^Move to/ }).count(), 0);
+    await button(terminal, "Terminal options").click();
+    assert.equal(await page.getByRole("menuitemradio").count(), 0);
+    await page.keyboard.press("Escape");
     await terminal.locator(".xterm-helper-textarea").focus();
     await samePty("MOBILE");
     assert.equal(await stored(POSITION_KEY), "bottom");
@@ -276,11 +297,11 @@ export async function runTerminalDockChecks({ browser, base, artifacts, otherWor
 
     // --- Move up: both terminals, same shell, focus kept ---
     const upStreams = streams.length;
-    await button(dock.locator(".terminal-panel:visible"), "Move to right").click();
+    await moveTo(dock, "right");
     await panel.locator(".terminal-panel:visible").waitFor();
     assert.equal(await panel.locator(".terminal-panel").count(), 2);
     assert.equal(await dock.isVisible(), false);
-    assert.equal(await toggle.count(), 0);
+    assert.equal(await toggle.getAttribute("aria-controls"), "file-panel");
     assert.equal(await stored(POSITION_KEY), "right");
     await samePty("UP");
     await assertFits();
@@ -290,7 +311,7 @@ export async function runTerminalDockChecks({ browser, base, artifacts, otherWor
     // In steps: one burst this long fills the stream's queue, and the server's reset cuts it by itself.
     await type("clear; printf 'FIRST-%s\\n' LINE; for n in 0 1 2 3 4 5 6 7 8 9; do seq -f 'filler %06.0f --------------' $((n*500+1)) $((n*500+500)); sleep 0.3; done; echo LAST-$((1+1))");
     await waitOutput("LAST-2");
-    await button(panel.locator(".terminal-panel:visible"), "Move to bottom").click();
+    await moveTo(panel.locator(".terminal-panel:visible"), "bottom");
     await dock.locator(".terminal-panel:visible").waitFor();
     await waitFocus();
     await dock.locator(".terminal-panel:visible .xterm-screen").hover();
@@ -306,7 +327,7 @@ export async function runTerminalDockChecks({ browser, base, artifacts, otherWor
     }
     assert.match(await terminal.locator(".xterm-rows").innerText(), /FIRST-LINE/, "scrollback older than the server's replay is still there");
     // A scrolled-back terminal stays where it was read through a move.
-    await button(dock.locator(".terminal-panel:visible"), "Move to right").click();
+    await moveTo(dock, "right");
     await panel.locator(".terminal-panel:visible").waitFor();
     await page.waitForTimeout(400);
     assert.match(await terminal.locator(".xterm-rows").innerText(), /filler 00000\d/, "the reading position moves along");
@@ -317,8 +338,8 @@ export async function runTerminalDockChecks({ browser, base, artifacts, otherWor
     await page.getByText("Process exited with code 7", { exact: true }).waitFor();
     assert.equal((await fetch(`${base}/api/terminal/${id}`, { method: "DELETE" })).ok, true);
     const createdBefore = created.length;
-    for (const [from, name, to] of [[panel, "Move to bottom", dock], [dock, "Move to right", panel]]) {
-      await button(from.locator(".terminal-panel:visible"), name).click();
+    for (const [from, where, to] of [[panel.locator(".terminal-panel:visible"), "bottom", dock], [dock, "right", panel]]) {
+      await moveTo(from, where);
       await to.locator(".terminal-panel:visible").waitFor();
       await page.waitForTimeout(300);
       await to.getByText("Process exited with code 7", { exact: true }).waitFor();
@@ -328,7 +349,7 @@ export async function runTerminalDockChecks({ browser, base, artifacts, otherWor
     assert.equal((await fetch(`${base}/api/terminal/${id}`)).status, 404);
 
     // --- Closing the last docked terminal collapses the dock; the button opens a new one ---
-    await button(panel.locator(".terminal-panel:visible"), "Move to bottom").click();
+    await moveTo(panel.locator(".terminal-panel:visible"), "bottom");
     for (const name of ["workspace-dock", "workspace-b"]) await button(dock, `Terminate terminal ${name}`).click();
     await page.locator(".terminal-panel").first().waitFor({ state: "detached" });
     await dock.waitFor({ state: "hidden" });

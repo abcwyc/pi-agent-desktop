@@ -787,6 +787,7 @@ export function AppShell() {
   );
   const dockTabs = useMemo(() => allTabs.filter((tab) => tab.kind === "terminal"), [allTabs]);
   const activeDockTerminalId = (dockTabs.find((tab) => tab.id === dockTerminalId) ?? dockTabs.at(-1))?.id ?? null;
+  const activeDockTab = terminalTabs.find((tab) => tab.id === activeDockTerminalId) ?? null;
   const handleReorderTab = (source: string, target: string, after: boolean) => (
     setPanelTabOrder(movePanelTab(allTabs.map((tab) => tab.id), source, target, after))
   );
@@ -867,8 +868,8 @@ export function AppShell() {
     setRightPanelExpanded(false);
     if (window.innerWidth < SPLIT_PANEL_MIN_WIDTH) setRightPanelOpen(false);
   }, []);
-  const handleMoveTerminals = () => {
-    const next = terminalsAtBottom ? "right" : "bottom";
+  const handleMoveTerminals = (next: TerminalPosition) => {
+    if (next === terminalPosition) return;
     setTerminalPosition(next);
     setPref(APP_PREF_KEYS.terminalPosition, next);
     if (next === "bottom") {
@@ -1825,6 +1826,7 @@ export function AppShell() {
 
   // A chat shows no terminals; the dock comes back with the next project.
   const terminalDockVisible = terminalsAtBottom && terminalDockOpen && terminalTabs.length > 0 && !isChatWorkspaceActive;
+  const restartTerminal = (id: string) => setTerminalTabs((tabs) => tabs.map((item) => item.id === id ? { ...item, closing: "restart" } : item));
   const handleTerminalDockToggle = () => {
     if (terminalDockVisible) {
       setTerminalDockOpen(false);
@@ -2131,6 +2133,11 @@ export function AppShell() {
     setFileTreeNarrowOverride(false);
   }
   const panelTerminalActive = panelTerminalTabs.some((tab) => tab.id === activeFileTabId);
+  // The topbar's terminal switch brings back the terminal last shown in the panel.
+  const lastPanelTerminalRef = useRef<string | null>(null);
+  useEffect(() => {
+    if (panelTerminalActive) lastPanelTerminalRef.current = activeFileTabId;
+  }, [panelTerminalActive, activeFileTabId]);
   const panelHasViewer = Boolean(activeFileTabId && panelTabs.some((tab) => tab.id === activeFileTabId));
   const fileTreeAutoCollapsed = fileTreeNarrow && panelHasViewer && !fileTreeNarrowOverride;
   const fileTreeShown = fileTreeOpen && !fileTreeAutoCollapsed;
@@ -2284,12 +2291,32 @@ export function AppShell() {
   // and the overlay always needs its own visible way back to the page.
   const showFilePanelToggle = (!isChatWorkspaceActive || Boolean(chatFolderCwd)) && (isMobile || !pageOpen || rightPanelOpen);
 
-  // Only where it does something: terminals below the chat, and one to show or a project to open one in.
-  const showTerminalDockToggle = terminalsAtBottom && !isChatWorkspaceActive
+  // One switch for the terminals wherever they sit: the dock below the chat, or
+  // the right panel's terminal tab. Shown with a terminal to show or a project
+  // to open one in; the mobile topbar has no room and keeps the panel's "+".
+  const terminalsShown = terminalsAtBottom ? terminalDockVisible : rightPanelOpen && panelTerminalActive;
+  const showTerminalToggle = !isMobile && !isChatWorkspaceActive
     && (terminalTabs.length > 0 || (!pageOpen && Boolean(visibleProjectCwd)));
-  const terminalDockToggleLabel = translate(
-    terminalDockVisible ? "terminal.hideDock" : terminalTabs.length ? "terminal.showDock" : "terminal.newTerminal",
+  const terminalToggleLabel = translate(
+    terminalsShown ? "terminal.hideDock" : terminalTabs.length ? "terminal.showDock" : "terminal.newTerminal",
   );
+  const handleTerminalToggle = () => {
+    if (terminalsAtBottom) return handleTerminalDockToggle();
+    if (terminalsShown) {
+      setRightPanelOpen(false);
+      setRightPanelExpanded(false);
+      chatInputRef.current?.focus();
+      return;
+    }
+    const target = panelTerminalTabs.find((tab) => tab.id === lastPanelTerminalRef.current) ?? panelTerminalTabs.at(-1);
+    if (!target) {
+      if (visibleProjectCwd) handleOpenTerminal(visibleProjectCwd);
+      return;
+    }
+    setActiveFileTabId(target.id);
+    setRightPanelOpen(true);
+    setTerminalFocusRequest((request) => request + 1);
+  };
 
   const renderMainFileToggle = () => {
     return (
@@ -2867,18 +2894,18 @@ export function AppShell() {
             </div>
           )}
           {!isMobile && renderProjectTrustWarning(false)}
-          {showTerminalDockToggle && (
+          {showTerminalToggle && (
             <button
               type="button"
-              className="main-file-toggle terminal-dock-toggle"
-              onClick={handleTerminalDockToggle}
-              aria-controls="terminal-dock"
-              aria-expanded={terminalDockVisible}
-              title={terminalDockToggleLabel}
-              aria-label={terminalDockToggleLabel}
+              className="main-file-toggle terminal-toggle"
+              onClick={handleTerminalToggle}
+              aria-controls={terminalsAtBottom ? "terminal-dock" : "file-panel"}
+              aria-expanded={terminalsShown}
+              title={terminalToggleLabel}
+              aria-label={terminalToggleLabel}
             >
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                <rect x="3" y="3" width="18" height="18" rx="2" /><line x1="3" y1="15" x2="21" y2="15" />
+                <polyline points="4 17 10 11 4 5" /><line x1="12" y1="19" x2="20" y2="19" />
               </svg>
             </button>
           )}
@@ -3284,6 +3311,8 @@ export function AppShell() {
           onNewTerminal={visibleProjectCwd ? () => handleOpenTerminal(visibleProjectCwd) : undefined}
           onReorderTab={handleReorderTab}
           onCollapse={handleTerminalDockToggle}
+          onRestart={activeDockTab && !activeDockTab.closing ? () => restartTerminal(activeDockTab.id) : undefined}
+          onMoveRight={() => handleMoveTerminals("right")}
         />
       </div>
         </div>
@@ -3709,8 +3738,8 @@ export function AppShell() {
             active={selected && (terminalsAtBottom ? terminalDockVisible : rightPanelOpen)}
             focusRequest={terminalFocusRequest}
             position={terminalsAtBottom ? "bottom" : "right"}
-            onMove={isMobile ? undefined : handleMoveTerminals}
-            onRestart={() => setTerminalTabs((tabs) => tabs.map((item) => item.id === tab.id ? { ...item, closing: "restart" } : item))}
+            onPositionChange={isMobile ? undefined : handleMoveTerminals}
+            onRestart={() => restartTerminal(tab.id)}
             onClosed={() => handleTerminalClosed(tab)}
             onCloseError={() => setTerminalTabs((tabs) => tabs.map((item) => item.id === tab.id ? { ...item, closing: undefined } : item))}
           />
