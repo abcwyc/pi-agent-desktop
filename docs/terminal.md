@@ -1,17 +1,64 @@
 # Workspace Terminals
 
-The Explorer terminal action opens or focuses a terminal for its selected cwd
-in the right panel's existing tab bar. Each terminal tab keeps the cwd it was
-created with. Files still mount only their active viewer; terminal panels stay
-mounted behind inactive tabs, hidden panels, and session or project switches.
+The right panel's "+" and the project menu's "Open terminal here" open or focus
+a terminal for that cwd, in the right panel's tab bar or in the dock below the
+chat. Each terminal tab keeps the cwd it was created with. Files still mount
+only their active viewer; terminal panels stay mounted behind inactive tabs,
+hidden panels, a collapsed dock, and session or project switches.
+
+## Position
+
+"Terminal position" in the terminals' "…" menu (`TerminalMenu`, in the right
+panel's terminal header and in the dock's tab row) moves all terminals together;
+it is a layout choice, so it sits in a menu rather than as a button beside one
+shell. The same menu holds "Restart terminal". The choice is per browser
+(`APP_PREF_KEYS.terminalPosition`, default right) and is read by
+`terminalsAtBottom` in `AppShell`, which is always false in the mobile layout:
+phones use the right panel, their menu offers no position, and the saved choice
+is left alone.
+
+The topbar's terminal switch (`>_`, `.terminal-toggle`, desktop only) is there
+in both positions, so the topbar does not change with the setting: at the bottom
+it shows or hides the dock, on the right it opens the panel on the terminal last
+shown there or closes the panel while a terminal is in front. With no terminal
+it opens one for the current project.
+
+- `TerminalHost` renders each terminal through a portal into a DOM node of its
+  own and moves that node between the two `.terminal-slot` elements. React keeps
+  the same tree, so a move never remounts `TerminalPanel`: same xterm, scrollback,
+  SSE stream and exit state, and no request that could start a shell. Render
+  terminals from one place only; a second `<TerminalPanel>` per position would
+  reconnect with the bounded replay and could create a replacement shell.
+- `TerminalDock` has its own tabs, selected terminal (`dockTerminalId`) and open
+  state. `activeFileTabId` is the right panel's selection only; code that falls
+  back to a terminal tab or closes an empty right panel uses `panelTerminalTabs`,
+  which is empty while the terminals are docked.
+- The dock is the last child of the center column. `.center-content` above it
+  holds the chat and the pages covering it (Tasks, Scheduled, Artifacts), so a
+  page never covers the dock. The right panel keeps its full height.
+- Opening or moving a terminal into the dock leaves a closed right panel closed,
+  ends its full width, and closes it in a compact window (641-959px), where it is
+  a drawer over the dock.
+- The dock is 140px or taller and leaves the chat 240px (`lib/panel-layout.ts`,
+  repeated as CSS caps). A window too short for the chosen height shows less
+  without saving it (`persistClamp: false`).
+- The dock has one header row: tabs (each tab's tooltip is its cwd), "+", the
+  "…" menu and the collapse arrow. Its `TerminalPanel`s render no header of
+  their own (`is-headerless`) unless the connection failed, to offer Reconnect;
+  `data-status` on the panel carries the state the header's dot would show.
+- Collapsing only hides the dock (`display: none`, so nothing in it takes focus)
+  and keeps its shells. The topbar switch brings it back.
+- Chats show neither dock nor switch. Returning to a project shows the dock as it
+  was left.
 
 ## Lifecycle
 
 - Each new tab generates a random terminal ID before creation. Creation with
   the same ID and cwd is idempotent, including React Strict Mode's repeated
   effects. An existing ID cannot be reused for another cwd.
-- `sessionStorage` retains terminal IDs, cwds, and the active terminal layout
-  across refresh. Restored tabs first check the existing server instance and
+- `sessionStorage` retains terminal IDs, cwds, and the active terminal of the
+  right panel and of the dock with their open states across refresh. Data saved
+  before the dock existed loads with the dock closed. Restored tabs first check the existing server instance and
   never silently start replacement processes after expiry or server restart.
 - A new PTY gets a 120-second connection lease. Subscribing cancels expiry;
   the last subscriber leaving starts a new 120-second grace period. This also
@@ -59,6 +106,7 @@ Restart Pi Web after repair.
 
 Run `npm test` for native PTY, lease, output cursor, input queue, and storage
 checks. `npm run test:terminal` starts an isolated development server and runs
-desktop/mobile browser checks using generated session fixtures. Install the
+desktop/mobile browser checks using generated session fixtures, then the bottom
+dock's checks (`e2e/terminal-dock.mjs`). Install the
 Playwright Chromium browser first with `npx playwright install chromium`.
 The browser check prints the temporary location of its screenshots and log.
