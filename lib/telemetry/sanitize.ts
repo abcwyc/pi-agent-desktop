@@ -1,0 +1,161 @@
+/**
+ * Scrubbing for error reports (Settings › General › "Send error reports and
+ * usage data"). Everything an error report carries passes through here on this
+ * computer before it is stored or sent: conversations, file contents, project
+ * paths, user names, query strings and anything that looks like a credential
+ * must never leave it. When in doubt a token is replaced, not kept.
+ */
+
+export const MAX_ERROR_MESSAGE_LENGTH = 500;
+export const MAX_STACK_LINES = 20;
+export const MAX_STACK_LENGTH = 4000;
+export const MAX_ERROR_KIND_LENGTH = 80;
+
+export interface SanitizeContext {
+  /** The user's home directories (POSIX and Windows spelling both work). */
+  homes: string[];
+  /** The app's own install or checkout root, kept as `<app>`. */
+  appRoot?: string;
+}
+
+const SECRET_PATTERNS: RegExp[] = [
+  /\bBearer\s+[A-Za-z0-9._~+/=-]+/gi,
+  /\b(?:sk|pk|rk|ak)[-_][A-Za-z0-9_-]{8,}/g,
+  /\bgh[pousr]_[A-Za-z0-9]{16,}/g,
+  /\bgithub_pat_[A-Za-z0-9_]{16,}/g,
+  /\bxox[abprs]-[A-Za-z0-9-]{8,}/g,
+  /\bAIza[A-Za-z0-9_-]{20,}/g,
+  /\beyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]*/g,
+  /-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?(?:-----END [A-Z ]*PRIVATE KEY-----|$)/g,
+  /\b(?:api[_-]?key|token|secret|password|passwd|authorization)\b\s*[:=]\s*["']?[^\s"',;]+/gi,
+  // Long opaque runs: hashes, keys, session ids.
+  /\b[A-Fa-f0-9]{32,}\b/g,
+  /\b[A-Za-z0-9+_-]{40,}={0,2}/g,
+];
+
+const EMAIL_PATTERN = /\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b/g;
+const URL_PATTERN = /\b(?:https?|wss?|file):\/\/[^\s"'`<>()\]]+/gi;
+// An absolute POSIX path (at least two segments) or a Windows drive path.
+const PATH_PATTERN = /(?:\b[A-Za-z]:[\\/]|(?<![\w.~-])\/)(?:[^\s"'`<>()\[\]{}:,;*?|]+[\\/])+[^\s"'`<>()\[\]{}:,;*?|]*/g;
+// A bare file name of the user's (a document, data, an image, a key): code files
+// stay, since they name where in the app something failed.
+const USER_FILE_NAME_PATTERN = /[^\s"'`<>()\[\]{}:,;\\/\u0000]*\.(?:pdf|docx?|xlsx?|pptx?|csv|tsv|txt|md|markdown|json|jsonl|ya?ml|toml|xml|html?|png|jpe?g|gif|webp|heic|svg|mp[34]|mov|wav|zip|tar|gz|7z|rar|key|pem|p12|env|sqlite3?|db|log|ipynb)\b/gi;
+const HOME_FALLBACK_PATTERN = /(?:\/Users\/|\/home\/|[A-Za-z]:[\\/]Users[\\/])[^\\/\s"'`]+/gi;
+
+function escapeRegExp(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
+function slash(value: string): string {
+  return value.replace(/\\/g, "/");
+}
+
+/**
+ * Keeps only the part of a path that says where in the app the error was:
+ * a package inside `node_modules`, a file of the built app, or a file of the
+ * app's own checkout. Every other path (a project, a document, a session
+ * file) becomes `<path>`, since its name is the user's.
+ */
+export function scrubPath(path: string, context: SanitizeContext): string {
+  const normalized = slash(path);
+  const nodeModules = normalized.lastIndexOf("/node_modules/");
+  if (nodeModules >= 0) return normalized.slice(nodeModules + 1);
+  for (const marker of ["/.next/", "/.next-desktop/", "/_next/"]) {
+    const at = normalized.indexOf(marker);
+    if (at >= 0) return normalized.slice(at + 1);
+  }
+  if (context.appRoot) {
+    const root = slash(context.appRoot).replace(/\/+$/, "");
+    if (root && (normalized === root || normalized.startsWith(`${root}/`))) {
+      return `<app>${normalized.slice(root.length)}`;
+    }
+  }
+  return "<path>";
+}
+
+/** A URL without its query, fragment, credentials or (for local files) its path. */
+function scrubUrl(url: string, context: SanitizeContext, keepOrigin: boolean): string {
+  if (/^file:/i.test(url)) {
+    let path = url.replace(/^file:\/\//i, "");
+    try { path = decodeURIComponent(path); } catch { /* keep as is */ }
+    return scrubPath(path, context);
+  }
+  let parsed: URL;
+  try {
+    parsed = new URL(url);
+  } catch {
+    return "<url>";
+  }
+  const path = parsed.pathname.length > 1 ? scrubPath(parsed.pathname, context) : "";
+  // Same-origin page code: the host is this computer, a tailnet name or a relay;
+  // only where in the bundle it failed matters.
+  if (!keepOrigin) return path || "/";
+  const pathPart = path === "<path>" ? "/<path>" : path ? `/${path.replace(/^\/+/, "")}` : "";
+  return `${parsed.protocol}//${parsed.host}${pathPart}`;
+}
+
+export function sanitizeText(value: string, context: SanitizeContext, options: { keepUrlOrigin?: boolean } = {}): string {
+  let text = value;
+  const placeholders: string[] = [];
+  const hold = (replacement: string) => {
+    placeholders.push(replacement);
+    return `\u0000${placeholders.length - 1}\u0000`;
+  };
+
+  for (const pattern of SECRET_PATTERNS) text = text.replace(pattern, () => hold("<redacted>"));
+  text = text.replace(URL_PATTERN, (url) => hold(scrubUrl(url, context, options.keepUrlOrigin !== false)));
+  text = text.replace(EMAIL_PATTERN, () => hold("<email>"));
+  // Known roots first, matched literally since they may contain spaces
+  // ("/Applications/Pi Agent.app", "C:\\Users\\Jane Doe"), each with the rest of
+  // its path; then any other absolute path.
+  const roots = [context.appRoot, ...context.homes].filter((root): root is string => Boolean(root && root.length > 1));
+  for (const root of roots.sort((a, b) => b.length - a.length)) {
+    const literal = escapeRegExp(root.replace(/[\\/]+$/, "")).replace(/\\\\|\//g, "[\\\\/]");
+    const pattern = new RegExp(`${literal}(?:[\\\\/][^\\s"'\`<>()\\[\\]{}:,;*?|]*)?`, "gi");
+    text = text.replace(pattern, (path) => hold(scrubPath(path, context)));
+  }
+  text = text.replace(PATH_PATTERN, (path) => hold(scrubPath(path, context)));
+  text = text.replace(/~[\\/][^\s"'`<>()\[\]{}:,;]*/g, () => hold("<path>"));
+  text = text.replace(HOME_FALLBACK_PATTERN, () => hold("<path>"));
+  text = text.replace(USER_FILE_NAME_PATTERN, () => hold("<file>"));
+
+  return text.replace(/\u0000(\d+)\u0000/g, (_match, index: string) => placeholders[Number(index)] ?? "");
+}
+
+function clip(value: string, max: number): string {
+  return value.length > max ? `${value.slice(0, max - 1)}…` : value;
+}
+
+export function sanitizeErrorKind(value: unknown): string {
+  const text = typeof value === "string" ? value : "";
+  const cleaned = text.replace(/[^A-Za-z0-9_.:$-]/g, "");
+  return clip(cleaned || "Error", MAX_ERROR_KIND_LENGTH);
+}
+
+export function sanitizeErrorMessage(value: unknown, context: SanitizeContext): string {
+  const text = typeof value === "string" ? value : value == null ? "" : String(value);
+  // Only the first line: later lines of a message are often a dump of input.
+  const firstLine = text.split(/\r?\n/, 1)[0] ?? "";
+  return clip(sanitizeText(firstLine, context).trim(), MAX_ERROR_MESSAGE_LENGTH);
+}
+
+/** Stack frames only (no message lines), each scrubbed, capped in count and size. */
+export function sanitizeStack(value: unknown, context: SanitizeContext): string | undefined {
+  if (typeof value !== "string" || !value) return undefined;
+  const frames = value
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter((line) => /^at\s/.test(line) || /^[^\s@]*@\S+:\d+(?::\d+)?$/.test(line))
+    .slice(0, MAX_STACK_LINES)
+    .map((line) => sanitizeText(line, context, { keepUrlOrigin: false }));
+  if (frames.length === 0) return undefined;
+  return clip(frames.join("\n"), MAX_STACK_LENGTH);
+}
+
+const USAGE_NAME_PATTERN = /^[a-z0-9]+(?:[._-][a-z0-9]+)*$/;
+export const MAX_USAGE_NAME_LENGTH = 64;
+
+/** A feature counter name the app itself chose: lowercase words joined by `.`, `_` or `-`. */
+export function isValidUsageName(value: unknown): value is string {
+  return typeof value === "string" && value.length <= MAX_USAGE_NAME_LENGTH && USAGE_NAME_PATTERN.test(value);
+}

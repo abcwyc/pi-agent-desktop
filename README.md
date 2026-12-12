@@ -109,6 +109,20 @@ NO_PROXY=localhost,127.0.0.1 \
 npm run dev
 ```
 
+## Error Reports And Usage Data
+
+To fix problems in upcoming releases, the app sends sanitized error reports, together with anonymous counts of which features were used. It is on by default and can be turned off in **Settings › General › Privacy › Send error reports and usage data**.
+
+What is sent, at most once per day per finished day, to `https://pi-telemetry.348580.xyz`:
+
+- **Errors** the app did not catch, on the server and in the page: error type, the first line of the message, and stack frames. Paths are cut to the app's own files (`node_modules/…`, `.next/…`, `<app>/…`); every other path, the home directory, URL queries, email addresses and anything that looks like a key or token is replaced before the report is stored.
+- **Feature counts** per day, such as `cmd.prompt: 12`, `session.new.project: 2`, `page.tasks: 1` or `settings.mcp: 1`.
+- A random install ID (generated on this computer, not tied to any account or device serial), the app version, the OS and CPU architecture, and whether it is the desktop app or a web server.
+
+Never sent: conversations, prompts, replies, file names or contents, project names, model names, API keys, or your IP address (the receiver does not store it).
+
+Waiting reports are kept in `~/.pi/agent/pi-web/telemetry.json` (14 days at most). Turning the switch off deletes them. Setting `DO_NOT_TRACK=1` or `PI_WEB_TELEMETRY=0` in the environment turns it off for that machine; it is also off under `CI`.
+
 ## Local Development
 
 ### Requirements

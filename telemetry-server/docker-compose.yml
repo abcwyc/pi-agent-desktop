@@ -1,0 +1,12 @@
+# The receiver behind an existing reverse proxy (Caddy) on a shared Docker network.
+# The proxy must not add the client address anywhere the receiver keeps; it does not read it.
+services:
+  pi-telemetry:
+    build: .
+    restart: unless-stopped
+    volumes:
+      - telemetry-data:/data
+    expose:
+      - "8788"
+volumes:
+  telemetry-data:
