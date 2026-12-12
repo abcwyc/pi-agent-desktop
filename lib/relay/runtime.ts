@@ -1,4 +1,4 @@
-import { getAgentDir } from "../session-reader";
+import { defaultAgentDir as getAgentDir } from "../agent-dir";
 import { RelayConnector } from "./connector";
 import { loadOrCreateIdentity, readDevices, readRelayConfig, relayDir } from "./store";
 
