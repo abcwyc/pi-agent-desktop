@@ -10,7 +10,7 @@ import {
   type McpServerEntry,
   type McpTransportFactory,
 } from "@earendil-works/pi-coding-agent";
-import { readFileSync, realpathSync } from "node:fs";
+import { readdirSync, readFileSync, realpathSync } from "node:fs";
 import { findPackageJSON } from "node:module";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
@@ -333,7 +333,57 @@ export const llamaCppExtension: InlineExtension = {
   },
 };
 
+// pi's own single-file build (`dist/bundle/`, built with PI_BUNDLED_NODE so
+// extensions get its embedded packages). Its chunks keep the internals' names
+// in their `export{…}` lists, and importing a chunk gives the same module
+// instance the bundle's index uses.
+const SDK_BUNDLE_ENTRY = "dist/bundle/index.js";
+const SDK_BUNDLE_CHUNKS = "dist/bundle/chunks";
+
+function usesSdkBundle(packageDir: string): boolean {
+  try {
+    const entry = packageImportEntry(JSON.parse(readFileSync(join(packageDir, "package.json"), "utf8")));
+    return entry?.replace(/^\.\//, "") === SDK_BUNDLE_ENTRY;
+  } catch {
+    return false;
+  }
+}
+
+/** Names a bundle chunk exports: `export{a as B,C}` gives B and C. */
+function chunkExportNames(source: string): string[] {
+  const names: string[] = [];
+  for (const [, list] of source.matchAll(/export\s*\{([^}]*)\}/g)) {
+    for (const item of list.split(",")) {
+      const name = item.trim().split(/\s+as\s+/).pop()?.trim();
+      if (name) names.push(name);
+    }
+  }
+  return names;
+}
+
+async function importSdkBundleModules(packageDir: string): Promise<LoadedModules | string> {
+  const chunksDir = join(packageDir, SDK_BUNDLE_CHUNKS);
+  const wanted = new Set<string>([...Object.keys(MEMBERS), "createMcpExtension"]);
+  const found: Record<string, unknown> = {};
+  try {
+    for (const file of readdirSync(chunksDir).filter((name) => name.endsWith(".js")).sort()) {
+      const path = join(chunksDir, file);
+      const hits = chunkExportNames(readFileSync(path, "utf8")).filter((name) => wanted.has(name) && !(name in found));
+      if (hits.length === 0) continue;
+      const loaded = await importFile(path);
+      for (const name of hits) found[name] = loaded[name];
+    }
+  } catch (error) {
+    return `cannot load ${chunksDir}: ${errorMessage(error)}`;
+  }
+  // Every module name reads the same record: the bundle has no per-file modules.
+  const modules = {} as LoadedModules;
+  for (const name of [...Object.keys(SDK_MODULES), "mcpClient"] as SdkModuleName[]) modules[name] = found;
+  return modules;
+}
+
 async function importSdkModules(packageDir: string): Promise<LoadedModules | string> {
+  if (usesSdkBundle(packageDir)) return importSdkBundleModules(packageDir);
   const paths = Object.fromEntries(
     Object.entries(SDK_MODULES).map(([name, path]) => [name, join(packageDir, path)]),
   ) as Record<SdkModuleName, string>;

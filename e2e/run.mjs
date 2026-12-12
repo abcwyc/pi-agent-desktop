@@ -159,7 +159,16 @@ try {
   const port = probe.address().port;
   await new Promise((resolve, reject) => probe.close((error) => error ? reject(error) : resolve()));
   const base = `http://127.0.0.1:${port}`;
-  server = spawn(process.execPath, [join(root, "node_modules/next/dist/bin/next"), mode, "-H", "127.0.0.1", "-p", String(port)], {
+  // E2E_SERVER_DIR runs a staged desktop server (src-tauri/resources/server, as
+  // `npm run desktop:prepare` leaves it) instead of `next`: the payload that ships.
+  const stagedServer = process.env.E2E_SERVER_DIR;
+  server = stagedServer
+    ? spawn(process.execPath, ["desktop-server.cjs"], {
+      cwd: stagedServer,
+      env: { ...serverEnv, HOSTNAME: "127.0.0.1", PORT: String(port), NODE_ENV: "production", PI_WEB_PARENT_PID: String(process.pid) },
+      stdio: ["ignore", "pipe", "pipe"],
+    })
+    : spawn(process.execPath, [join(root, "node_modules/next/dist/bin/next"), mode, "-H", "127.0.0.1", "-p", String(port)], {
     cwd: root,
     env: serverEnv,
     stdio: ["ignore", "pipe", "pipe"],
@@ -467,6 +476,23 @@ try {
       const process = page.getByRole("button", { name: /process details/i });
       await process.click();
       const answerHeading = page.getByRole("heading", { name: "E2E reading position", exact: true });
+      // Expanding the process details grows the transcript over a few frames; a
+      // reading position taken before it settles is a transient one, which the
+      // tail-follow may or may not have overridden yet.
+      for (let attempt = 0; attempt < 100 && await process.getAttribute("aria-expanded") !== "true"; attempt++) await page.waitForTimeout(20);
+      assert.equal(await process.getAttribute("aria-expanded"), "true");
+      await page.evaluate(() => new Promise((resolve) => {
+        const scroll = document.querySelector(".chat-scroll-container");
+        let last = -1;
+        let stable = 0;
+        const check = () => {
+          const height = scroll?.scrollHeight ?? 0;
+          stable = height === last ? stable + 1 : 0;
+          last = height;
+          if (stable >= 2) resolve(undefined); else requestAnimationFrame(check);
+        };
+        requestAnimationFrame(check);
+      }));
       const answerOffset = await positionForReading(answerHeading);
       await selectSession(text(0), "e4920");
       await page.waitForFunction(({ entryId, expected }) => {

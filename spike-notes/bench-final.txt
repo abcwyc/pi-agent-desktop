@@ -1,0 +1,12 @@
+base {"run":0,"identityMs":869,"pageMs":989,"pageStatus":200,"sessionsMs":1027,"sessStatus":200,"blocked":"","modules":0}
+exp {"run":0,"identityMs":682,"pageMs":696,"pageStatus":200,"sessionsMs":769,"sessStatus":200,"blocked":"","modules":0}
+base {"run":0,"identityMs":591,"pageMs":672,"pageStatus":200,"sessionsMs":709,"sessStatus":200,"blocked":"","modules":0}
+exp {"run":0,"identityMs":662,"pageMs":673,"pageStatus":200,"sessionsMs":733,"sessStatus":200,"blocked":"","modules":0}
+base {"run":0,"identityMs":599,"pageMs":682,"pageStatus":200,"sessionsMs":713,"sessStatus":200,"blocked":"","modules":0}
+exp {"run":0,"identityMs":484,"pageMs":562,"pageStatus":200,"sessionsMs":622,"sessStatus":200,"blocked":"","modules":0}
+base {"run":0,"identityMs":658,"pageMs":751,"pageStatus":200,"sessionsMs":789,"sessStatus":200,"blocked":"","modules":0}
+exp {"run":0,"identityMs":655,"pageMs":663,"pageStatus":200,"sessionsMs":723,"sessStatus":200,"blocked":"","modules":0}
+base {"run":0,"identityMs":597,"pageMs":679,"pageStatus":200,"sessionsMs":711,"sessStatus":200,"blocked":"","modules":0}
+exp {"run":0,"identityMs":655,"pageMs":664,"pageStatus":200,"sessionsMs":723,"sessStatus":200,"blocked":"","modules":0}
+base {"run":0,"identityMs":612,"pageMs":708,"pageStatus":200,"sessionsMs":746,"sessStatus":200,"blocked":"","modules":0}
+exp {"run":0,"identityMs":484,"pageMs":563,"pageStatus":200,"sessionsMs":641,"sessStatus":200,"blocked":"","modules":0}
