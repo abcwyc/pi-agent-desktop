@@ -4024,7 +4024,6 @@ export async function startRpcSession(
   cwd: string | undefined,
   options: RpcSessionStartOptions = {},
 ): Promise<{ session: AgentSessionWrapper; realSessionId: string }> {
-  const { initialModel, allowInitialModelFallback, thinkingLevel } = options;
   const requestedToolNames = options.toolNames === undefined
     ? undefined
     : validateSessionToolSelection(options.toolNames);
@@ -4047,6 +4046,28 @@ export async function startRpcSession(
     locks.set(sessionId, waiting);
     return waiting;
   }
+
+  // Hold the lock from here on: the start awaits (a chat's folder) before it can
+  // publish its own promise, and a second request for the same id in that gap
+  // (the page's event stream and a send) would otherwise build a second wrapper.
+  const reserved = startUnlockedRpcSession(sessionId, sessionFile, cwd, options, requestedToolNames);
+  locks.set(sessionId, reserved);
+  reserved.catch(() => {
+    if (locks.get(sessionId) === reserved) locks.delete(sessionId);
+  });
+  return reserved;
+}
+
+/** The start itself, run only under the lock `startRpcSession` holds for it. */
+async function startUnlockedRpcSession(
+  sessionId: string,
+  sessionFile: string,
+  cwd: string | undefined,
+  options: RpcSessionStartOptions,
+  requestedToolNames: ReturnType<typeof validateSessionToolSelection> | undefined,
+): Promise<{ session: AgentSessionWrapper; realSessionId: string }> {
+  const { initialModel, allowInitialModelFallback, thinkingLevel } = options;
+  const locks = getLocks();
 
   let sessionManager: SessionManager;
   if (sessionFile) {

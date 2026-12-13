@@ -617,8 +617,9 @@ export async function GET(
     // target, outside the roots. URL parsing already drops real `..` segments;
     // only an encoded slash inside a segment still carries one here. The
     // existing-path check refuses them too, but a file referenced by the
-    // session skips that check.
-    if (hasParentDirectorySegment(filePath)) {
+    // session skips that check. An NTFS stream suffix (`auth.json::$DATA`)
+    // opens the file while the credential check compares a different string.
+    if (hasParentDirectorySegment(filePath) || hasWindowsStreamSegment(filePath)) {
       return NextResponse.json({ error: "Access denied" }, { status: 403 });
     }
     const requestedType = request.nextUrl.searchParams.get("type");

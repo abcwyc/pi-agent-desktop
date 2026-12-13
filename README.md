@@ -76,7 +76,7 @@ Model keys and session data stay on your machine. The file-browsing API only all
 
 ## Update Checks And Upgrades
 
-Pi Agent checks the latest stable release of `abcwyc/pi-agent-desktop` at most once every seven days:
+Pi Agent checks the latest stable release of `abcwyc/pi-agent-desktop` at most once a day (a dismissed reminder then stays quiet for seven days):
 
 - `abcwyc/pi-agent-desktop`
 - `earendil-works/pi`
@@ -115,7 +115,7 @@ To fix problems in upcoming releases, the app sends sanitized error reports, tog
 
 What is sent, at most once per day per finished day, to `https://pi-telemetry.348580.xyz`:
 
-- **Errors** the app did not catch, on the server and in the page: error type, the first line of the message, and stack frames. Paths are cut to the app's own files (`node_modules/…`, `.next/…`, `<app>/…`); every other path, the home directory, URL queries, email addresses and anything that looks like a key or token is replaced before the report is stored.
+- **Errors** the app did not catch, on the server and in the page: error type, the first line of the message, stack frames, where it happened (a route pattern or page name), and how often and when (first and last time) it occurred that day. Paths are cut to the app's own files (`node_modules/…`, `.next/…`, `<app>/…`); every other path, the home directory, URL queries, email addresses and anything that looks like a key or token is replaced before the report is stored.
 - **Feature counts** per day, such as `cmd.prompt: 12`, `session.new.project: 2`, `page.tasks: 1` or `settings.mcp: 1`.
 - A random install ID (generated on this computer, not tied to any account or device serial), the app version, the OS and CPU architecture, and whether it is the desktop app or a web server.
 
@@ -210,10 +210,10 @@ Local builds do not register the production updater and cannot accept official u
 
 The repository contains two chained automation workflows:
 
-- [`component-updates.yml`](./.github/workflows/component-updates.yml): checks the stable releases of `pi` and `pi-web` daily. When a new version appears, it **first** intersects the incoming upstream changeset with the "upstream files this fork has modified" recorded in [`scripts/fork-ownership.json`](./scripts/fork-ownership.json), then merges the tag, updates dependencies and the component manifest, and runs the full gate (`npm test`, `tsc`, `lint`, a real standalone build).
-  - Empty intersection → commits to `main` and triggers a release.
+- [`component-updates.yml`](./.github/workflows/component-updates.yml): checks the stable releases of `pi` and `pi-web` when it is run (it is dispatched manually; there is no schedule). When a new version appears, it **first** intersects the incoming upstream changeset with the "upstream files this fork has modified" recorded in [`scripts/fork-ownership.json`](./scripts/fork-ownership.json), An upstream change to a fork-modified file that the manifest does not list counts as an overlap too, so a stale manifest asks for review instead of letting it through. It then merges the tag, updates dependencies and the component manifest, and runs the full gate (`npm test`, `tsc`, `lint`, a real standalone build).
+  - Empty intersection → pushes the sync to `main`. Publishing still takes a manual run of `release.yml`.
   - High or medium risk files hit → pushes a `sync/pi-web-<tag>` branch and opens a PR with the boundary report, and does **not** trigger a release. Merging that PR is what ships a version.
-- [`release.yml`](./.github/workflows/release.yml): after an explicit trigger from the component sync workflow, serially builds the Apple Silicon (`aarch64`) DMG, the Intel Mac (`x64`) DMG (cross-compiled on the Apple Silicon runner with an x64 Node), the Linux x64 `.deb`, and the Windows x64 NSIS `-setup.exe`. The release stays a draft until the updater signature files, `latest.json`, and the component manifest for all platforms are uploaded — the `manifest` job depends on the **entire** build matrix, so a failure on any platform keeps it from being published. Build failures create or update a `release-failure` issue.
+- [`release.yml`](./.github/workflows/release.yml): dispatched manually, serially builds the Apple Silicon (`aarch64`) DMG, the Intel Mac (`x64`) DMG (cross-compiled on the Apple Silicon runner with an x64 Node), the Linux x64 `.deb`, and the Windows x64 NSIS `-setup.exe`. The release stays a draft until the updater signature files, `latest.json`, and the component manifest for all platforms are uploaded — the `manifest` job depends on the **entire** build matrix, so a failure on any platform keeps it from being published. Build failures create or update a `release-failure` issue.
 
 Upstream sync uses a Git merge, so this fork's Pi Agent branding, settings entry points, and upgrade logic survive as local modifications. Merge conflicts stop the workflow, which is the safe failure mode. The genuinely dangerous case is a **conflict-free but semantically wrong** merge: upstream changed a region this fork also changed, Git merged it cleanly, and the tests still pass. The boundary intersection above exists for exactly that case; the rules are in [Ownership boundaries](./docs/ownership-boundaries.md).
 
@@ -238,7 +238,7 @@ src-tauri/
   capabilities/         Tauri permission configuration
   resources/            Desktop resources and the component version manifest
   src/                  Desktop window, local server, and updater registration
-.github/workflows/      Daily component sync and desktop release automation
+.github/workflows/      Component sync and desktop release automation
 instrumentation.ts     Next.js server-side HTTP proxy initialization
 ```
 

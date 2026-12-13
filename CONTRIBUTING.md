@@ -2,6 +2,8 @@
 
 [中文](./docs/CONTRIBUTING.zh-CN.md)
 
+> **This fork (Pi Agent desktop) differs from upstream Pi Web in two places below.** It ships its own scheduled tasks ([docs/agents/scheduled-tasks.md](./docs/agents/scheduled-tasks.md)), so the "no schedulers" scope rule is upstream's, not this repository's. Its styling rules are in [AGENTS.md](./AGENTS.md): `app/globals.css` stays byte-identical to upstream and every fork rule goes in `app/native-theme.css`.
+
 Pi Web is a light web front end for the [pi coding agent](https://github.com/earendil-works/pi). It reads and writes the same agent directory as the pi CLI and runs sessions through pi's SDK. Most declined pull requests are well built but fall outside that scope, so please read this page before starting on a feature.
 
 ## What Pi Web is for

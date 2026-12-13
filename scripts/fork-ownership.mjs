@@ -7,9 +7,17 @@
  * must stop for a human instead of pushing to main and cutting a signed
  * release unattended.
  *
+ * The manifest's `driftedUpstreamFiles` is curated by hand and lags the tree,
+ * so the gate is fail-closed: every upstream file the fork has touched since the
+ * merge base (`git diff --name-only BASE HEAD`) counts as an overlap, even when
+ * nobody registered it. Unregistered ones get risk `medium`, which blocks the
+ * unattended push. Without that list every changed file is assumed to be
+ * fork-touched.
+ *
  * CLI:
- *   node scripts/fork-ownership.mjs classify <paths-file>
- *   git diff --name-only BASE TAG | node scripts/fork-ownership.mjs classify -
+ *   node scripts/fork-ownership.mjs classify <paths-file> --fork-touched <paths-file>
+ *   git diff --name-only BASE TAG \
+ *     | node scripts/fork-ownership.mjs classify - --fork-touched fork-touched.txt
  */
 
 import { readFile } from "node:fs/promises";
@@ -21,27 +29,49 @@ const manifestPath = join(rootDir, "scripts", "fork-ownership.json");
 
 export const RISK_ORDER = ["low", "medium", "high"];
 
+/** Risk given to a fork-modified upstream file missing from the manifest. */
+export const UNREGISTERED_RISK = "medium";
+export const UNREGISTERED_REASON =
+  "fork-modified upstream file not registered in fork-ownership.json; review it and register it with `npm run drift`.";
+
 export async function readForkOwnership() {
   return JSON.parse(await readFile(manifestPath, "utf8"));
 }
 
 /**
- * Intersect an incoming upstream changeset with the fork's drifted files.
+ * Intersect an incoming upstream changeset with the files the fork modified.
  *
  * @param {string[]} changedFiles paths upstream changed since our last sync
  * @param {object} manifest result of readForkOwnership()
+ * @param {string[]} [forkTouchedFiles] paths the fork changed relative to the
+ *   upstream merge base (`git diff --name-only BASE HEAD`). Omitted means
+ *   unknown, and every changed file is then treated as fork-touched.
  */
-export function classifyIncomingChanges(changedFiles, manifest) {
+export function classifyIncomingChanges(changedFiles, manifest, forkTouchedFiles) {
   const ignored = new Set(manifest.ignored ?? []);
   const drifted = manifest.driftedUpstreamFiles ?? {};
   const blockOn = new Set(manifest.autoPushPolicy?.blockOnRisk ?? ["high", "medium"]);
+  const forkTouched =
+    forkTouchedFiles === undefined
+      ? null
+      : new Set(forkTouchedFiles.map((file) => file.trim()).filter(Boolean));
 
   const overlaps = [];
   for (const file of changedFiles) {
     const path = file.trim();
     if (!path || ignored.has(path)) continue;
-    const entry = drifted[path];
-    if (entry) overlaps.push({ path, ...entry });
+    const entry = Object.hasOwn(drifted, path) ? drifted[path] : undefined;
+    if (entry) {
+      overlaps.push({ path, ...entry });
+    } else if (forkTouched === null || forkTouched.has(path)) {
+      overlaps.push({
+        path,
+        risk: UNREGISTERED_RISK,
+        drift: undefined,
+        reason: UNREGISTERED_REASON,
+        registered: false,
+      });
+    }
   }
 
   // Rank by structural drift, not total drift: swapping an inline style object
@@ -79,7 +109,9 @@ export function formatReport(result) {
   ];
   for (const entry of result.overlaps) {
     const drift =
-      entry.structuralDrift === undefined
+      entry.drift === undefined
+        ? "unmeasured"
+        : entry.structuralDrift === undefined
         ? `${entry.drift} lines`
         : `${entry.structuralDrift} structural of ${entry.drift} lines`;
     lines.push(`- **${entry.path}** (risk: ${entry.risk}, fork drift: ${drift})`);
@@ -98,17 +130,45 @@ async function readPaths(source) {
   return readFile(source, "utf8");
 }
 
+const USAGE =
+  "usage: node scripts/fork-ownership.mjs classify <paths-file|-> [--fork-touched <paths-file>]";
+
 async function main() {
-  const [command, source] = process.argv.slice(2);
+  const args = process.argv.slice(2);
+  const command = args.shift();
+  let source;
+  let forkTouchedSource;
+  while (args.length > 0) {
+    const arg = args.shift();
+    if (arg === "--fork-touched") {
+      forkTouchedSource = args.shift();
+      if (!forkTouchedSource || forkTouchedSource === "-") {
+        console.error(USAGE);
+        process.exitCode = 2;
+        return;
+      }
+    } else if (source === undefined) {
+      source = arg;
+    } else {
+      console.error(USAGE);
+      process.exitCode = 2;
+      return;
+    }
+  }
   if (command !== "classify") {
-    console.error("usage: node scripts/fork-ownership.mjs classify <paths-file|->");
+    console.error(USAGE);
     process.exitCode = 2;
     return;
   }
 
   const manifest = await readForkOwnership();
   const changedFiles = (await readPaths(source)).split("\n").filter(Boolean);
-  const result = classifyIncomingChanges(changedFiles, manifest);
+  // No list means "unknown", which classifyIncomingChanges treats fail-closed.
+  const forkTouchedFiles =
+    forkTouchedSource === undefined
+      ? undefined
+      : (await readFile(forkTouchedSource, "utf8")).split("\n").filter(Boolean);
+  const result = classifyIncomingChanges(changedFiles, manifest, forkTouchedFiles);
   const report = formatReport(result);
 
   console.log(report);

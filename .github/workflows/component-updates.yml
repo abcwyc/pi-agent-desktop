@@ -17,13 +17,13 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Check out pi-agent-desktop
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           fetch-depth: 0
           ref: main
 
       - name: Set up Node.js
-        uses: actions/setup-node@v7
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: 22
           cache: npm
@@ -69,8 +69,13 @@ jobs:
           git remote add pi-web-upstream https://github.com/agegr/pi-web.git
           git fetch --no-tags pi-web-upstream "refs/tags/$PI_WEB_TAG:refs/tags/pi-web-release"
           base="$(git merge-base HEAD refs/tags/pi-web-release)"
+          # Every upstream file the fork changed since the merge base, so an
+          # upstream edit to one missing from fork-ownership.json still needs
+          # review (the manifest is curated by hand and lags the tree).
+          fork_touched="$RUNNER_TEMP/fork-touched-files.txt"
+          git diff --name-only "$base" HEAD > "$fork_touched"
           git diff --name-only "$base" refs/tags/pi-web-release \
-            | node scripts/fork-ownership.mjs classify -
+            | node scripts/fork-ownership.mjs classify - --fork-touched "$fork_touched"
 
       - name: Synchronize released components
         if: steps.releases.outputs.needs_update == 'true' && steps.pending.outputs.awaiting_review != 'true'
