@@ -6,3 +6,9 @@ updates:
     directory: /
     schedule:
       interval: weekly
+    # One PR per week for every action instead of one PR per action: several
+    # actions often sit on adjacent lines of the same workflow, so separate PRs
+    # conflict with each other as soon as the first one merges.
+    groups:
+      github-actions:
+        patterns: ["*"]
