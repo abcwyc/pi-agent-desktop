@@ -196,12 +196,47 @@ function parseRelease(project: AppUpdateProject, raw: GitHubRelease): AppCompone
   };
 }
 
+interface AppReleaseRequestOptions {
+  fetcher?: Fetcher;
+  timeoutMs?: number;
+  /** GITHUB_TOKEN / GH_TOKEN: raises the API quota from 60/h per IP to 5000/h per token (#319). */
+  githubToken?: string;
+}
+
+/** The token the server process was started with, if any. */
+export function githubTokenFromEnv(env: NodeJS.ProcessEnv = process.env): string | undefined {
+  const token = (env.GITHUB_TOKEN || env.GH_TOKEN)?.trim();
+  return token || undefined;
+}
+
+/**
+ * The error for a failed release request. A 403/429 with an exhausted quota
+ * says so, so the user can tell a rate limit from a network failure.
+ */
+function releaseRequestError(response: Response): Error {
+  const base = `GitHub request failed with HTTP ${response.status}`;
+  const remaining = response.headers.get("x-ratelimit-remaining");
+  if ((response.status === 403 || response.status === 429) && remaining === "0") {
+    const limit = response.headers.get("x-ratelimit-limit");
+    const reset = Number(response.headers.get("x-ratelimit-reset"));
+    const parts = [
+      limit ? `rate limit ${limit}/h` : "rate limit reached",
+      "remaining 0",
+      ...(Number.isFinite(reset) && reset > 0
+        ? [`resets at ${new Date(reset * 1000).toISOString().replace(/\.\d{3}Z$/, "Z")}`]
+        : []),
+    ];
+    return new Error(`${base} (${parts.join(", ")}).`);
+  }
+  return new Error(`${base}.`);
+}
+
 export async function getLatestAppRelease(
   project: AppUpdateProject,
-  options: { fetcher?: Fetcher; timeoutMs?: number } = {},
+  options: AppReleaseRequestOptions = {},
 ): Promise<AppComponentReleaseInfo> {
   const fetcher = options.fetcher ?? fetch;
-  const response = await fetcher(
+  const request = (token: string | undefined) => fetcher(
     `https://api.github.com/repos/${project.repository}/releases/latest`,
     {
       cache: "no-store",
@@ -209,18 +244,22 @@ export async function getLatestAppRelease(
         Accept: "application/vnd.github+json",
         "X-GitHub-Api-Version": "2022-11-28",
         "User-Agent": `pi-agent-desktop/${APP_VERSION}`,
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
       },
       signal: AbortSignal.timeout(options.timeoutMs ?? 15_000),
     },
   );
+  let response = await request(options.githubToken);
+  // A stale or mistyped token must not break the check: the release is public.
+  if (response.status === 401 && options.githubToken) response = await request(undefined);
   if (response.status === 404) return unpublishedRelease(project);
-  if (!response.ok) throw new Error(`GitHub request failed with HTTP ${response.status}.`);
+  if (!response.ok) throw releaseRequestError(response);
   return parseRelease(project, await response.json() as GitHubRelease);
 }
 
 export async function checkAppUpdate(
   project: AppUpdateProject,
-  options: { fetcher?: Fetcher; timeoutMs?: number } = {},
+  options: AppReleaseRequestOptions = {},
 ): Promise<AppUpdateInfo | null> {
   const release = await getLatestAppRelease(project, options);
   if (!release.updateAvailable || !release.latestVersion || !release.releaseUrl) return null;

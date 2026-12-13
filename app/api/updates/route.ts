@@ -9,6 +9,7 @@ import {
   getNextAppUpdateCheckAt,
   getLatestAppRelease,
   getUnknownAppReleaseInfo,
+  githubTokenFromEnv,
   isAppUpdateDue,
 } from "@/lib/app-updates";
 import type {
@@ -160,9 +161,10 @@ async function performUpdateCheck(forceRefresh = false): Promise<AppUpdatesRespo
     || isCachedReleaseBehindInstalled(state.releases[project.id])
   ));
 
+  const githubToken = githubTokenFromEnv();
   const settled = await Promise.allSettled(dueProjects.map(async (project) => ({
     project,
-    release: await getLatestAppRelease(project),
+    release: await getLatestAppRelease(project, { githubToken }),
   })));
   const updates: AppUpdateInfo[] = [];
   const errors: NonNullable<AppUpdatesResponse["errors"]> = [];
