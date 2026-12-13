@@ -883,3 +883,17 @@ test("the model list is requested after the session's opening read, with a bound
   assert.match(modelsSource, /Promise\.race\(\[openLoad\.catch\(\(\) => \{\}\), delay\(MODELS_AFTER_SESSION_MAX_WAIT_MS\)\]\)/);
   assert.ok(modelsSource.indexOf("Promise.race") < modelsSource.indexOf("await loadModels(controller.signal)"));
 });
+
+test("the session load has a deadline and re-seeds a run already streaming", () => {
+  // A hung first attempt left "loading session" on screen forever; fetchWithRetry
+  // abandons it and retries once, but only while the session is still the current one.
+  const loadSource = source.slice(
+    source.indexOf("  const loadSession = useCallback"),
+    source.indexOf("  const loadContext = useCallback"),
+  );
+  assert.match(loadSource, /await fetchWithRetry\(`\/api\/sessions\/\$\{encodeURIComponent\(sid\)\}\?\$\{params\}`, \{\s*shouldRetry: isCurrent,/);
+  assert.doesNotMatch(loadSource, /await fetch\(`\/api\/sessions\/\$\{encodeURIComponent\(sid\)\}\?/);
+  // Opening a session mid-run (or refreshing the page) must show the partial
+  // output the wrapper holds in memory, not an empty bubble until the next delta.
+  assert.match(loadSource, /if \(agentState\.running && liveState\?\.isStreaming\) \{\s*seedStreamingSnapshot\(liveState\.streamingMessage\);/);
+});
