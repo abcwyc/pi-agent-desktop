@@ -24,6 +24,7 @@ const jiti = createJiti(import.meta.url, {
 });
 const save = await jiti.import("./save/route.ts");
 const readImages = await jiti.import("./read-images/route.ts");
+const { MAX_ATTACHED_IMAGES } = await jiti.import("../../../lib/image-attachments.ts");
 
 // 1x1 transparent PNG.
 const PNG = Buffer.from(
@@ -60,6 +61,8 @@ const UNAUTHORIZED = [
   ["a wrong token", { token: "x".repeat(48) }],
   ["a non-loopback host", { host: "192.168.1.20:30141" }],
   ["a cross-site request", { headers: { "sec-fetch-site": "cross-site" } }],
+  // The WebView's User-Agent is no credential: any local page or script can send it.
+  ["a desktop User-Agent without the token", { token: null, headers: { "user-agent": "Mozilla/5.0 (Macintosh) AppleWebKit/605.1.15 Tauri/2.0 Pi Agent Desktop" } }],
 ];
 
 test("both routes refuse every request that is not the desktop WebView", async (t) => {
@@ -163,4 +166,22 @@ test("read-images returns image payloads and rejects non-images and relative pat
   assert.equal((await readImages.POST(jsonRequest("/api/desktop/read-images", { paths: ["a.png"] }))).status, 400);
   assert.equal((await readImages.POST(jsonRequest("/api/desktop/read-images", { paths: [] }))).status, 400);
   assert.equal((await readImages.POST(jsonRequest("/api/desktop/read-images", { paths: "a.png" }))).status, 400);
+});
+
+test("read-images accepts as many images as the composer attaches, and no more", async (t) => {
+  // The native picker must not hand the composer more than it can send: the cap
+  // is the composer's own MAX_ATTACHED_IMAGES, not a number of the route's.
+  const dir = await tempDir(t);
+  const paths = [];
+  for (let i = 0; i <= MAX_ATTACHED_IMAGES; i += 1) {
+    const image = path.join(dir, `${i}.png`);
+    await writeFile(image, PNG);
+    paths.push(image);
+  }
+  allowOnly(dir);
+  const full = await readImages.POST(jsonRequest("/api/desktop/read-images", { paths: paths.slice(0, MAX_ATTACHED_IMAGES) }));
+  assert.equal(full.status, 200);
+  assert.equal((await full.json()).files.length, MAX_ATTACHED_IMAGES);
+  const over = await readImages.POST(jsonRequest("/api/desktop/read-images", { paths }));
+  assert.equal(over.status, 400);
 });
