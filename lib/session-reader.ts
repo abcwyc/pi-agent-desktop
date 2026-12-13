@@ -30,6 +30,9 @@ const SESSION_RELATION_MAX_LINES = 2;
 const SESSION_RESULT_MAX_BYTES = 256 * 1024;
 // Bounded probe for the newest entry id; never reads a whole session file.
 const SESSION_TAIL_PROBE_MAX_BYTES = 64 * 1024;
+// A single entry can be far larger than the first probe (a tool result, an
+// inline image). The window grows until it holds a whole entry, up to this.
+const SESSION_TAIL_PROBE_CEILING_BYTES = 64 * 1024 * 1024;
 
 function readBoundedLines(filePath: string, maxBytes: number, maxLines: number): string[] {
   const fd = openSync(filePath, "r");
@@ -130,18 +133,23 @@ function readEntryId(line: string): string | undefined {
  */
 export function readLatestSessionEntryId(filePath: string | undefined): string | undefined {
   if (!filePath) return undefined;
-  let lines: string[];
-  try {
-    lines = readBoundedTailLines(filePath, SESSION_TAIL_PROBE_MAX_BYTES);
-  } catch {
-    return undefined;
+  for (let maxBytes = SESSION_TAIL_PROBE_MAX_BYTES; ; maxBytes *= 4) {
+    let lines: string[];
+    let fileSize: number;
+    try {
+      fileSize = statSync(filePath).size;
+      lines = readBoundedTailLines(filePath, maxBytes);
+    } catch {
+      return undefined;
+    }
+    // Walk backwards so a torn trailing line falls back to the previous entry.
+    for (let index = lines.length - 1; index >= 0; index -= 1) {
+      const entryId = readEntryId(lines[index]);
+      if (entryId) return entryId;
+    }
+    // The window held no whole entry: the last one is larger than it.
+    if (maxBytes >= fileSize || maxBytes >= SESSION_TAIL_PROBE_CEILING_BYTES) return undefined;
   }
-  // Walk backwards so a torn trailing line falls back to the previous entry.
-  for (let index = lines.length - 1; index >= 0; index -= 1) {
-    const entryId = readEntryId(lines[index]);
-    if (entryId) return entryId;
-  }
-  return undefined;
 }
 
 function readSessionRelationEntries(filePath: string): SessionEntry[] {

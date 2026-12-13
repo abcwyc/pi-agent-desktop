@@ -14,16 +14,25 @@ Design record: [ADR 0007](../adr/0007-scheduled-tasks.md). Full spec and impleme
   session back into the project tree for every new run. `status: "running"`
   records carry the owner `pid`; a record whose process is gone is closed as `aborted` when a
   scheduler takes over.
-- Lease: `~/.pi/agent/scheduled-tasks/scheduler.lock`.
+- Lease: `~/.pi/agent/scheduled-tasks/scheduler.lock`. `acquireLease()` reads, decides and writes
+  it while holding `scheduler.lock.takeover` (an exclusive-`mkdir` lock from proper-lockfile, see
+  `file-lock.ts`), so two processes taking over a stale lease cannot both win; a busy lock means
+  "not the owner this tick". A lock left by a dead process is removed once 5 s old.
 - Deleting a task removes its run file as well. That file is what marks the task's sessions as scheduled
   runs, so afterwards they are ordinary sessions in the project list (see the ADR).
 - Every store function is synchronous (read-modify-write with no `await`), which makes it atomic
-  within one process. Task ids become file names, so they are validated as UUIDs.
+  within one process. `mutateTasks()` also holds `scheduled-tasks.json.lock` across processes
+  (blocking for at most 2 s, then `ScheduledTasksLockedError`), and `claimSlot()` is a
+  compare-and-set inside it, so a slot is claimed once even by two processes that both think they
+  hold the lease. Run files are not locked. Task ids become file names, so they are validated as UUIDs.
 
 ## Server (`lib/scheduled-tasks/`)
 - `scheduler.ts`: a 30 s tick (so a task can start up to 30 s late), `decideSlot()` from
   `catch-up.ts`, `claimSlot()`, overlap and concurrency rules, auto-pause after 5 failures in a
-  row, `runNow()`. `runner.ts` runs one task: starts a session, tags it, names it, sends the
+  row, `runNow()`. `takeover()` waits for a pass in progress and then makes its own attempt;
+  `stop()` lets the pass in progress finish without starting another task, then releases the
+  lease. Neither waits for runs: a run outlives its tick, and one cut off by the process exiting is
+  closed as `interrupted` by the next owner. `runner.ts` runs one task: starts a session, tags it, names it, sends the
   prompt and waits for `prompt_done`; a model error in the last reply fails the run, a manual Stop
   does not count against the task, and a run past its time limit is aborted.
 - `cron.ts` wraps croner. croner works in whole seconds and leaves out a slot equal to the

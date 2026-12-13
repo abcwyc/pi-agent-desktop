@@ -34,6 +34,29 @@ export const UNREGISTERED_RISK = "medium";
 export const UNREGISTERED_REASON =
   "fork-modified upstream file not registered in fork-ownership.json; review it and register it with `npm run drift`.";
 
+/**
+ * Fork-modified files outside the shipped code: tests, e2e scripts, docs and
+ * images. Upstream touches its tests in nearly every release, and a test or a
+ * doc that merges cleanly but wrong cannot change what the app does (the gate's
+ * own test run catches a test that broke), so an unregistered one is reported
+ * at `low` and does not hold the sync for review.
+ */
+export const NON_CODE_RISK = "low";
+export const NON_CODE_REASON =
+  "fork-modified test, doc or image not registered in fork-ownership.json; it cannot change shipped behaviour.";
+const NON_CODE_PATTERNS = [
+  /\.test\.(?:[cm]?js|tsx?)$/,
+  /(?:^|\/)__fixtures__\//,
+  /^e2e\//,
+  /^docs\//,
+  /\.md$/,
+  /\.(?:png|ico|svg|jpe?g|gif|webp|icns)$/i,
+];
+
+export function isNonCodePath(path) {
+  return NON_CODE_PATTERNS.some((pattern) => pattern.test(path));
+}
+
 export async function readForkOwnership() {
   return JSON.parse(await readFile(manifestPath, "utf8"));
 }
@@ -64,11 +87,12 @@ export function classifyIncomingChanges(changedFiles, manifest, forkTouchedFiles
     if (entry) {
       overlaps.push({ path, ...entry });
     } else if (forkTouched === null || forkTouched.has(path)) {
+      const nonCode = isNonCodePath(path);
       overlaps.push({
         path,
-        risk: UNREGISTERED_RISK,
+        risk: nonCode ? NON_CODE_RISK : UNREGISTERED_RISK,
         drift: undefined,
-        reason: UNREGISTERED_REASON,
+        reason: nonCode ? NON_CODE_REASON : UNREGISTERED_REASON,
         registered: false,
       });
     }

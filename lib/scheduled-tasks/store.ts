@@ -2,6 +2,7 @@ import { appendFileSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSyn
 import { join } from "path";
 import { defaultAgentDir as getAgentDir } from "../agent-dir";
 import { writePrivateFileAtomicSync } from "../atomic-file";
+import { withFileLockSync } from "./file-lock";
 import {
   MAX_RUNS_PER_TASK,
   type ScheduledRun,
@@ -13,8 +14,9 @@ import {
  *
  * Everything here is synchronous on purpose: a read-modify-write with no await
  * in the middle cannot interleave with another one in the same process. Two
- * processes (a dev server and the desktop app) can still race, which the
- * scheduler's lease and its claim-before-run step cover.
+ * processes (a dev server and the desktop app) can still race, so a change to
+ * the tasks file also holds a cross-process lock (`mutateTasks`); the
+ * scheduler's slot claim is a compare-and-set inside it.
  */
 
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -104,19 +106,29 @@ export function getTask(id: string, agentDir = getAgentDir()): ScheduledTask | u
   return listTasks(agentDir).find((task) => task.id === id);
 }
 
+export function scheduledTasksLockPath(agentDir = getAgentDir()): string {
+  return `${scheduledTasksFile(agentDir)}.lock`;
+}
+
 /**
- * Read, change and write the tasks in one step. `change` receives the current
- * tasks and returns the list to store (it may also edit them in place).
+ * Read, change and write the tasks in one step, holding the tasks file's
+ * cross-process lock throughout, so a change made by another process between
+ * the read and the write is never lost and a check made in `change` still
+ * holds when its result is written. `change` receives the current tasks and
+ * returns the list to store (it may also edit them in place). Throws
+ * ScheduledTasksLockedError when another process holds the lock too long.
  */
 export function mutateTasks<T>(
   change: (tasks: ScheduledTask[]) => { tasks: ScheduledTask[]; result: T },
   agentDir = getAgentDir(),
 ): T {
   const path = scheduledTasksFile(agentDir);
-  const stored = readStored(path);
-  const { tasks, result } = change(stored.tasks);
-  writeStored(path, { ...stored, tasks });
-  return result;
+  return withFileLockSync(scheduledTasksLockPath(agentDir), () => {
+    const stored = readStored(path);
+    const { tasks, result } = change(stored.tasks);
+    writeStored(path, { ...stored, tasks });
+    return result;
+  });
 }
 
 export function updateTask(
