@@ -2,7 +2,7 @@
 
 **English** | [简体中文](./README.zh-CN.md)
 
-`pi-agent-desktop` is a local AI agent desktop app for macOS and Windows. It packages the agent capabilities of [pi](https://github.com/earendil-works/pi) into a standalone, installable application.
+`pi-agent-desktop` is a local AI agent desktop app for macOS, Windows and Linux. It packages the agent capabilities of [pi](https://github.com/earendil-works/pi) into a standalone, installable application.
 
 ## Features
 
@@ -21,7 +21,7 @@
 
 ![Pi Agent dark mode](./docs/screenshots/pi-agent-dark.webp)
 
-**[⬇️ Download Pi Agent (macOS / Windows)](https://github.com/abcwyc/pi-agent-desktop/releases)**
+**[⬇️ Download Pi Agent (macOS / Windows / Linux)](https://github.com/abcwyc/pi-agent-desktop/releases)**
 
 Repository: [abcwyc/pi-agent-desktop](https://github.com/abcwyc/pi-agent-desktop)
 

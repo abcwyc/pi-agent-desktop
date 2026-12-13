@@ -2,6 +2,7 @@
 // project commands and MCP servers it starts (docs/adr/0001).
 
 import { DESKTOP_API_TOKEN_ENV, DESKTOP_INSTANCE_ID_ENV } from "./desktop-api.ts";
+import { isDesktopServer } from "./desktop-server-token.ts";
 
 function comparable(name: string, platform: NodeJS.Platform): string {
   return platform === "win32" ? name.toUpperCase() : name;
@@ -22,13 +23,17 @@ export function isHostSecretVariable(name: string, platform: NodeJS.Platform = p
     || key.startsWith("__NEXT_PRIVATE_");
 }
 
-/** Whether `environment` is the packaged desktop server's (the shell sets the token). */
+/**
+ * Whether `environment` is the packaged desktop server's: it carries the token,
+ * or this server already moved the token out of process.env into memory.
+ */
 export function isDesktopServerEnvironment(
   environment: NodeJS.ProcessEnv,
   platform: NodeJS.Platform = process.platform,
 ): boolean {
-  return Object.entries(environment).some(([name, value]) =>
-    comparable(name, platform) === DESKTOP_API_TOKEN_ENV && Boolean(value?.trim()));
+  return isDesktopServer()
+    || Object.entries(environment).some(([name, value]) =>
+      comparable(name, platform) === DESKTOP_API_TOKEN_ENV && Boolean(value?.trim()));
 }
 
 /**

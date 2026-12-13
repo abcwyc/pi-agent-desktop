@@ -5,8 +5,13 @@ import { restartRelayFromConfig } from "@/lib/relay/runtime";
 import { applyCodemodeWorkerDefault } from "@/lib/codemode-workers";
 import { recordErrorValue, recordUsage } from "@/lib/telemetry/store";
 import { startTelemetryUploader, stopTelemetryForShutdown } from "@/lib/telemetry/uploader";
+import { takeDesktopApiToken } from "@/lib/desktop-server-token";
 
 export function registerNodeInstrumentation(): void {
+  // Before anything can spawn: the desktop token moves from process.env into
+  // memory, so no subprocess (an extension's included) inherits it.
+  takeDesktopApiToken();
+
   // Before any session can run a codemode script (lib/codemode-workers.ts).
   applyCodemodeWorkerDefault();
 

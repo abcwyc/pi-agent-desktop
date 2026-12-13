@@ -1,5 +1,6 @@
 import { APP_VERSION } from "../branding";
 import { DESKTOP_API_TOKEN_ENV } from "../desktop-api";
+import { isDesktopServer } from "../desktop-server-token";
 import {
   finishedDays,
   flushTelemetry,
@@ -61,7 +62,7 @@ export function buildTelemetryReport(today: string, env: NodeJS.ProcessEnv = pro
     appVersion: APP_VERSION,
     platform: process.platform,
     arch: process.arch,
-    channel: env[DESKTOP_API_TOKEN_ENV] ? "desktop" : "web",
+    channel: (env === process.env ? isDesktopServer() : Boolean(env[DESKTOP_API_TOKEN_ENV])) ? "desktop" : "web",
     days,
   };
 }

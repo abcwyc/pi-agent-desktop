@@ -1,8 +1,6 @@
 import { createHash, timingSafeEqual } from "node:crypto";
-import {
-  DESKTOP_API_TOKEN_ENV,
-  DESKTOP_API_TOKEN_HEADER,
-} from "./desktop-api.ts";
+import { DESKTOP_API_TOKEN_HEADER } from "./desktop-api.ts";
+import { takeDesktopApiToken } from "./desktop-server-token.ts";
 import { isApiRequestAllowed } from "./request-security.ts";
 import { hasRelayMark } from "./relay/mark.ts";
 
@@ -35,7 +33,7 @@ function hasLoopbackHost(request: Request): boolean {
  */
 export function isDesktopApiRequestAllowed(
   request: Request,
-  expectedToken = process.env[DESKTOP_API_TOKEN_ENV],
+  expectedToken = takeDesktopApiToken(),
 ): boolean {
   if (!isApiRequestAllowed(request)) return false;
   if (!hasLoopbackHost(request)) return false;

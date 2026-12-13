@@ -6,6 +6,8 @@
  * must never leave it. When in doubt a token is replaced, not kept.
  */
 
+import { isIP } from "node:net";
+
 export const MAX_ERROR_MESSAGE_LENGTH = 500;
 export const MAX_STACK_LINES = 20;
 export const MAX_STACK_LENGTH = 4000;
@@ -88,6 +90,18 @@ export function scrubPath(path: string, context: SanitizeContext): string {
 }
 
 /** A URL without its query, fragment, credentials or (for local files) its path. */
+// Names that only mean something on the user's own network: a tailnet machine,
+// a router, a company's internal zone. A public provider's host stays, since
+// "which service failed" is what makes a report useful.
+const PRIVATE_HOST_SUFFIXES = [".local", ".lan", ".home", ".internal", ".intranet", ".corp", ".localdomain", ".home.arpa", ".ts.net", ".localhost"];
+
+function isPrivateHost(hostname: string): boolean {
+  const host = hostname.replace(/^\[|\]$/g, "").toLowerCase();
+  if (isIP(host)) return true;
+  if (!host.includes(".")) return true;
+  return PRIVATE_HOST_SUFFIXES.some((suffix) => host.endsWith(suffix));
+}
+
 function scrubUrl(url: string, context: SanitizeContext, keepOrigin: boolean): string {
   if (/^file:/i.test(url)) {
     let path = url.replace(/^file:\/\//i, "");
@@ -105,7 +119,8 @@ function scrubUrl(url: string, context: SanitizeContext, keepOrigin: boolean): s
   // only where in the bundle it failed matters.
   if (!keepOrigin) return path || "/";
   const pathPart = path === "<path>" ? "/<path>" : path ? `/${path.replace(/^\/+/, "")}` : "";
-  return `${parsed.protocol}//${parsed.host}${pathPart}`;
+  const host = isPrivateHost(parsed.hostname) ? "<host>" : parsed.host;
+  return `${parsed.protocol}//${host}${pathPart}`;
 }
 
 export function sanitizeText(value: string, context: SanitizeContext, options: { keepUrlOrigin?: boolean } = {}): string {
