@@ -92,6 +92,18 @@ test("hardware description files get their Prism grammar, regardless of extensio
   }
 });
 
+test("extensions the file pane left plain get the grammar code fences already use (#307)", async () => {
+  const expected = {
+    "constraints.sdc": "tcl", "pins.xdc": "tcl", "build.tcl": "tcl",
+    "CMakeLists.txt": "cmake", "deps.cmake": "cmake", "rules.mk": "makefile",
+    "main.cc": "cpp", "util.cxx": "cpp", "boot.asm": "nasm",
+    "solve.jl": "julia", "Token.sol": "solidity", "settings.jsonc": "json",
+    "nginx.conf": "ini", "data.csv": "csv", "server.log": "log",
+  };
+  for (const [name, language] of Object.entries(expected)) assert.equal(await languageOf(name), language, name);
+  assert.equal(await languageOf("notes.txt"), "text");
+});
+
 test("a binary file without a preview answers binary, never its bytes as text (#1401)", async () => {
   async function read(name, bytes) {
     const filePath = path.join(root, name);

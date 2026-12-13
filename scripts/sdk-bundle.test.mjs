@@ -41,7 +41,14 @@ test("switches the staged SDK to its bundle and keeps what loads by path", (t) =
 
   const manifest = JSON.parse(readFileSync(join(packageDir, "package.json"), "utf8"));
   assert.equal(manifest.exports["."].import, SDK_BUNDLE_ENTRY);
-  assert.equal(manifest.exports["."].types, "./dist/index.d.ts", "other conditions are kept");
+  assert.equal(manifest.main, SDK_BUNDLE_ENTRY, "a CJS require reaches the bundle (#299)");
+  assert.equal(manifest.types, undefined, "no declaration path to a pruned file");
+  assert.equal(manifest.exports["."].types, undefined, "no declaration path to a pruned file");
+  assert.equal(manifest.exports["./rpc-entry"]?.import, "./dist/bundle/rpc-entry.js", "other subpaths are kept");
+  // Every path the manifest still names must survive the prune.
+  for (const target of [manifest.main, ...Object.values(manifest.exports).flatMap((entry) => Object.values(entry))]) {
+    assert.ok(existsSync(join(packageDir, target)), `package.json names missing ${target}`);
+  }
 
   for (const kept of SDK_BUNDLE_KEEP) assert.ok(existsSync(join(packageDir, "dist", kept)), `dist/${kept} was pruned`);
   assert.ok(existsSync(join(packageDir, "dist", "bundle", "chunks", "codemode-worker.js")), "the codemode worker ships");
