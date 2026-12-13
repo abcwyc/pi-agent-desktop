@@ -2,7 +2,7 @@
 
 [English](./README.md) | **简体中文**
 
-`pi-agent-desktop` 是一个面向 macOS 和 Windows 的本地 AI Agent 桌面应用。它将 [pi](https://github.com/earendil-works/pi) 的 Agent 能力封装成一个可独立安装的 App。
+`pi-agent-desktop` 是一个面向 macOS、Windows 和 Linux 的本地 AI Agent 桌面应用。它将 [pi](https://github.com/earendil-works/pi) 的 Agent 能力封装成一个可独立安装的 App。
 
 ## 主要功能
 
@@ -21,7 +21,7 @@
 
 ![Pi Agent 深色模式界面](./docs/screenshots/pi-agent-dark.webp)
 
-**[⬇️ 下载 Pi Agent（macOS / Windows）](https://github.com/abcwyc/pi-agent-desktop/releases)**
+**[⬇️ 下载 Pi Agent（macOS / Windows / Linux）](https://github.com/abcwyc/pi-agent-desktop/releases)**
 
 项目仓库：[abcwyc/pi-agent-desktop](https://github.com/abcwyc/pi-agent-desktop)
 
@@ -126,7 +126,7 @@ npm run dev
 
 ### 环境要求
 
-- macOS 11+（Apple Silicon 或 Intel）或 Windows 10/11 x64
+- macOS 11+（Apple Silicon 或 Intel）、Windows 10/11 x64，或使用 WebKitGTK 4.1 和 GTK 3 的 Linux x64
 - Node.js 22（推荐）
 - npm
 - Rust 1.85+

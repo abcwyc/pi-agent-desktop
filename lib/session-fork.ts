@@ -2,6 +2,7 @@ import { randomBytes, randomUUID } from "crypto";
 import { existsSync, readFileSync, writeFileSync } from "fs";
 import { dirname } from "path";
 import { SessionManager } from "@earendil-works/pi-coding-agent";
+import { replaceFileAtomicSync } from "./atomic-file";
 import { forkSessionName, sessionDisplayTitle } from "./session-fork-name";
 import { scanSessionFileInfo } from "./session-list-scanner";
 import { readSubagentRun } from "./subagents";
@@ -99,7 +100,8 @@ export function createSideSession(
   const pin = copy.toolSelection && createSessionToolSelectionEntry(copy.toolSelection, `side-tools-${randomUUID()}`, leaf.id);
   const boundary = createSideBoundaryEntry(`side-boundary-${randomUUID()}`, pin?.id ?? leaf.id);
   const added = [...(pin ? [pin] : []), boundary].map((entry) => JSON.stringify(entry));
-  writeFileSync(copy.path, [header, JSON.stringify(metadata), JSON.stringify(firstEntry), ...rest, ...added].join("\n") + "\n", { encoding: "utf8" });
+  // Atomic: a crash mid-write would otherwise leave a session file cut in half.
+  replaceFileAtomicSync(copy.path, [header, JSON.stringify(metadata), JSON.stringify(firstEntry), ...rest, ...added].join("\n") + "\n");
   return { sessionId: copy.sessionId, path: copy.path };
 }
 
