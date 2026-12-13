@@ -75,7 +75,7 @@ Pi Agent 默认读取 Pi 的本地数据目录：
 
 ## 版本检查与升级
 
-Pi Agent 最多每七天检查一次以下仓库的最新稳定 Release：
+Pi Agent 最多每天检查一次以下仓库的最新稳定 Release（关掉的提醒随后七天内不再出现）：
 
 - `abcwyc/pi-agent-desktop`
 - `earendil-works/pi`
@@ -114,7 +114,7 @@ npm run dev
 
 发送的内容（每个已结束的自然日最多一次，发往 `https://pi-telemetry.348580.xyz`）：
 
-- **错误**：服务端和页面中未被捕获的错误，包括错误类型、错误信息的第一行和调用栈。路径只保留应用自身的文件（`node_modules/…`、`.next/…`、`<app>/…`）；其余路径、家目录、URL 查询参数、邮箱地址以及任何像密钥或令牌的内容，在保存前都会被替换掉。
+- **错误**：服务端和页面中未被捕获的错误，包括错误类型、错误信息的第一行、调用栈、发生位置（路由模式或页面名），以及当天的次数和首次、末次发生时间。路径只保留应用自身的文件（`node_modules/…`、`.next/…`、`<app>/…`）；其余路径、家目录、URL 查询参数、邮箱地址以及任何像密钥或令牌的内容，在保存前都会被替换掉。
 - **功能使用次数**：按天统计，例如 `cmd.prompt: 12`、`session.new.project: 2`、`page.tasks: 1`、`settings.mcp: 1`。
 - 一个随机安装 ID（在本机生成，不关联任何账号或设备序列号）、应用版本、操作系统与 CPU 架构，以及是桌面版还是 Web 服务。
 
@@ -206,10 +206,10 @@ npm run desktop:build
 
 仓库包含两条串联的自动化工作流：
 
-- [`component-updates.yml`](./.github/workflows/component-updates.yml)：每天检查 `pi` 和 `pi-web` 的稳定 Release。发现新版后，**先**把上游改动集与 [`scripts/fork-ownership.json`](./scripts/fork-ownership.json) 记录的「本仓库改过的上游文件」求交集，再合并 Tag、更新依赖和组件清单，并运行完整门禁（`npm test`、`tsc`、`lint`、真实 standalone 构建）。
-  - 交集为空 → 直接提交 `main` 并触发发布；
+- [`component-updates.yml`](./.github/workflows/component-updates.yml)：运行时检查 `pi` 和 `pi-web` 的稳定 Release（手动触发，没有定时计划）。发现新版后，**先**把上游改动集与 [`scripts/fork-ownership.json`](./scripts/fork-ownership.json) 记录的「本仓库改过的上游文件」求交集，上游改动如果碰到本仓库改过、但清单里没登记的文件，也算有交集，清单过时时会要求审核而不是直接放行。然后合并 Tag、更新依赖和组件清单，并运行完整门禁（`npm test`、`tsc`、`lint`、真实 standalone 构建）。
+  - 交集为空 → 直接推送到 `main`；发版仍需手动运行 `release.yml`；
   - 命中高/中风险文件 → 推送 `sync/pi-web-<tag>` 分支并开 PR，附上边界报告，**不**触发发布。合并该 PR 才会发版。
-- [`release.yml`](./.github/workflows/release.yml)：收到组件同步工作流的显式触发后，串行构建 Apple Silicon (`aarch64`) DMG、Intel Mac (`x64`) DMG（在 Apple Silicon runner 上用 x64 Node 交叉编译）、Linux x64 `.deb` 和 Windows x64 NSIS `-setup.exe`。Release 在所有平台的 updater 签名文件、`latest.json` 和组件清单全部上传完成前保持草稿状态 —— `manifest` job 依赖**整个**构建矩阵，任一平台失败就不会转正。构建失败会创建/更新 `release-failure` Issue。
+- [`release.yml`](./.github/workflows/release.yml)：手动触发后，串行构建 Apple Silicon (`aarch64`) DMG、Intel Mac (`x64`) DMG（在 Apple Silicon runner 上用 x64 Node 交叉编译）、Linux x64 `.deb` 和 Windows x64 NSIS `-setup.exe`。Release 在所有平台的 updater 签名文件、`latest.json` 和组件清单全部上传完成前保持草稿状态 —— `manifest` job 依赖**整个**构建矩阵，任一平台失败就不会转正。构建失败会创建/更新 `release-failure` Issue。
 
 上游同步使用 Git 合并，因此本仓库维护的 Pi Agent 品牌、设置入口和升级逻辑会作为本地修改保留。合并冲突会让工作流停止——这是安全的失败方式。真正危险的是**无冲突但语义错误**的合并：上游改了本仓库也改过的区域，Git 干净地合上了，测试也全绿。上面的边界求交就是为此设置的，规则见 [维护边界说明](./docs/ownership-boundaries.md)。
 
@@ -234,7 +234,7 @@ src-tauri/
   capabilities/         Tauri 权限配置
   resources/            桌面资源与组件版本清单
   src/                   桌面窗口、本地服务和 updater 注册
-.github/workflows/      每日组件同步与桌面 Release 自动化
+.github/workflows/      组件同步与桌面 Release 自动化
 instrumentation.ts     Next.js 服务端 HTTP 代理初始化
 ```
 

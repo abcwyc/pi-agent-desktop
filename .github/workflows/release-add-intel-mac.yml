@@ -13,8 +13,10 @@ on:
         description: "Published version to backfill, e.g. 0.8.5"
         required: true
 
+# Read-only by default; each job that writes the release or pushes the cask
+# asks for contents: write itself.
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
   group: pi-agent-desktop-release
@@ -22,6 +24,8 @@ concurrency:
 
 jobs:
   build:
+    permissions:
+      contents: write
     runs-on: macos-26
     env:
       VERSION: ${{ inputs.version }}
@@ -41,7 +45,7 @@ jobs:
           fi
 
       - name: Check out the release tag
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           ref: v${{ inputs.version }}
 
@@ -58,7 +62,7 @@ jobs:
       # so this is an x64 Node under Rosetta; npm ci then picks the x64 native
       # packages too.
       - name: Set up Node.js
-        uses: actions/setup-node@v7
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: 22
           architecture: x64
@@ -79,8 +83,9 @@ jobs:
           test "${sdk%%.*}" -ge 26
 
       - name: Set up Rust
-        uses: dtolnay/rust-toolchain@stable
+        uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
         with:
+          toolchain: stable
           targets: x86_64-apple-darwin
 
       - name: Install dependencies
@@ -137,11 +142,13 @@ jobs:
           gh release upload "v$VERSION" -R "$GITHUB_REPOSITORY" "$out/latest.json" --clobber
 
   homebrew:
+    permissions:
+      contents: write
     needs: build
     runs-on: ubuntu-latest
     steps:
       - name: Check out pi-agent-desktop
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           ref: main
 

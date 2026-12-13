@@ -125,7 +125,13 @@ fn explorer_compatible_path(path: &Path) -> PathBuf {
         let wide: Vec<u16> = simplified
             .as_os_str()
             .encode_wide()
-            .map(|unit| if unit == b'/' as u16 { b'\\' as u16 } else { unit })
+            .map(|unit| {
+                if unit == b'/' as u16 {
+                    b'\\' as u16
+                } else {
+                    unit
+                }
+            })
             .collect();
         PathBuf::from(OsString::from_wide(&wide))
     };
@@ -590,8 +596,16 @@ fn response_has_instance_id(response: &[u8], expected_instance_id: &str) -> bool
 #[cfg(feature = "custom-protocol")]
 fn response_mismatch_reason(response: &[u8]) -> String {
     let text = String::from_utf8_lossy(response);
-    match text.lines().next().map(str::trim).filter(|line| !line.is_empty()) {
-        Some(status) => format!("unexpected response: {}", status.chars().take(80).collect::<String>()),
+    match text
+        .lines()
+        .next()
+        .map(str::trim)
+        .filter(|line| !line.is_empty())
+    {
+        Some(status) => format!(
+            "unexpected response: {}",
+            status.chars().take(80).collect::<String>()
+        ),
         None => "empty response".to_string(),
     }
 }
@@ -783,7 +797,12 @@ fn server_log_tail(log_path: &Path) -> String {
         return String::new();
     };
     let len = file.metadata().map(|meta| meta.len()).unwrap_or(0);
-    if io::Seek::seek(&mut file, io::SeekFrom::Start(len.saturating_sub(TAIL_BYTES))).is_err() {
+    if io::Seek::seek(
+        &mut file,
+        io::SeekFrom::Start(len.saturating_sub(TAIL_BYTES)),
+    )
+    .is_err()
+    {
         return String::new();
     }
     let mut bytes = Vec::new();
@@ -868,11 +887,15 @@ fn start_packaged_server(
     } else {
         SERVER_START_TIMEOUT
     };
-    if let Err(error) = wait_for_server(&mut child, address, desktop_instance_id, &log_path, timeout)
+    if let Err(error) =
+        wait_for_server(&mut child, address, desktop_instance_id, &log_path, timeout)
     {
         desktop_log(
             app,
-            &format!("server start failed: {error}\nserver.log tail:\n{}", server_log_tail(&log_path)),
+            &format!(
+                "server start failed: {error}\nserver.log tail:\n{}",
+                server_log_tail(&log_path)
+            ),
         );
         let server = DesktopServer::running(child);
         server.stop();
@@ -886,7 +909,10 @@ fn start_packaged_server(
 #[cfg(all(test, feature = "custom-protocol"))]
 mod tests {
     use super::shell::popup::PopupMenuEntry;
-    use super::{child_process_compatible_path, probe_server, response_has_instance_id, response_mismatch_reason};
+    use super::{
+        child_process_compatible_path, probe_server, response_has_instance_id,
+        response_mismatch_reason,
+    };
     use super::{logging::format_utc_millis, native_prefs::is_inline_frame_document};
 
     use std::path::{Path, PathBuf};
@@ -910,7 +936,10 @@ mod tests {
             response_mismatch_reason(b"HTTP/1.1 503 Service Unavailable\r\nx: y\r\n\r\n"),
             "unexpected response: HTTP/1.1 503 Service Unavailable"
         );
-        assert!(!response_has_instance_id(b"HTTP/1.1 503 Service Unavailable\r\n\r\n", "id"));
+        assert!(!response_has_instance_id(
+            b"HTTP/1.1 503 Service Unavailable\r\n\r\n",
+            "id"
+        ));
     }
 
     #[test]
@@ -924,7 +953,10 @@ mod tests {
         assert!(reason.starts_with("no response within"), "{reason}");
 
         // Nothing listening: the port is closed again by the time we probe.
-        let closed = TcpListener::bind(("127.0.0.1", 0)).unwrap().local_addr().unwrap();
+        let closed = TcpListener::bind(("127.0.0.1", 0))
+            .unwrap()
+            .local_addr()
+            .unwrap();
         let reason = probe_server(closed, "id", wait, wait).unwrap_err();
         assert!(reason.starts_with("connect failed"), "{reason}");
     }
@@ -1009,7 +1041,12 @@ mod tests {
         let apps = apps.unwrap();
         for app in apps.as_array().expect("an array of apps") {
             let path = app["path"].as_str().expect("path");
-            for office in ["Microsoft Word.app", "Microsoft Excel.app", "Numbers.app", "Notes.app"] {
+            for office in [
+                "Microsoft Word.app",
+                "Microsoft Excel.app",
+                "Numbers.app",
+                "Notes.app",
+            ] {
                 assert!(!path.ends_with(office), "{path} only claims generic text");
             }
         }
@@ -1050,9 +1087,7 @@ mod tests {
     #[test]
     fn normalizes_windows_paths_for_explorer() {
         assert_eq!(
-            super::explorer_compatible_path(Path::new(
-                "C:/Projects/demo/docs/readme.md"
-            )),
+            super::explorer_compatible_path(Path::new("C:/Projects/demo/docs/readme.md")),
             PathBuf::from(r"C:\Projects\demo\docs\readme.md")
         );
         assert_eq!(

@@ -16,11 +16,7 @@ import { userHome } from "./user-home";
  */
 
 /** True when the server was started to accept connections from other machines. */
-export function isNetworkExposedServer(env: NodeJS.ProcessEnv = process.env): boolean {
-  const host = env.PI_WEB_HOSTNAME?.trim().toLowerCase();
-  if (!host) return false;
-  return !(host === "localhost" || host === "::1" || host === "[::1]" || host.startsWith("127."));
-}
+export { isNetworkExposedServer } from "./remote-access";
 
 export function chatDownloadsDir(env: NodeJS.ProcessEnv = process.env): string {
   const configured = env.XDG_DOWNLOAD_DIR?.trim();

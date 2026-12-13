@@ -9,6 +9,7 @@ import {
   type LoadExtensionsResult,
 } from "@earendil-works/pi-coding-agent";
 import { join } from "node:path";
+import { isDesktopServerEnvironment, isDesktopServerVariable, isHostSecretVariable } from "./host-env.ts";
 
 const HOST_EXTENSION_NAME = "pi-web-project-command-environment";
 const HOST_EXTENSION_PATH = `<inline:${HOST_EXTENSION_NAME}>`;
@@ -40,9 +41,10 @@ function isHostRuntimeVariable(name: string, platform: NodeJS.Platform): boolean
   return comparableName === "PORT"
     || comparableName === "NODE_ENV"
     || comparableName.startsWith("NEXT_")
-    // The browser login password guards this server; commands run on behalf of
-    // a project (and the model reading their output) have no use for it.
-    || comparableName === "PI_WEB_PASSWORD";
+    // The browser login password and the desktop token guard this server;
+    // commands run on behalf of a project (and the model reading their output)
+    // have no use for them.
+    || isHostSecretVariable(name, platform);
 }
 
 export function sanitizeProjectCommandEnvironment(
@@ -50,8 +52,11 @@ export function sanitizeProjectCommandEnvironment(
   platform: NodeJS.Platform = process.platform,
 ): NodeJS.ProcessEnv {
   const environment = { ...baseEnvironment };
+  const desktop = isDesktopServerEnvironment(baseEnvironment, platform);
   for (const name of Object.keys(environment)) {
-    if (isHostRuntimeVariable(name, platform)) delete environment[name];
+    if (isHostRuntimeVariable(name, platform) || (desktop && isDesktopServerVariable(name, platform))) {
+      delete environment[name];
+    }
   }
   return environment;
 }

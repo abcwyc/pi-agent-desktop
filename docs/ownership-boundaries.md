@@ -19,7 +19,7 @@ set small and visible.
 [`scripts/fork-ownership.json`](../scripts/fork-ownership.json) is the single source of
 truth. It is consumed by:
 
-- `.github/workflows/component-updates.yml` — decides whether a nightly sync may push
+- `.github/workflows/component-updates.yml` — decides whether a component sync may push
   to `main` unattended or must open a PR for review.
 - `scripts/fork-ownership.test.mjs` — fails if the manifest drifts from the tree.
 
@@ -174,19 +174,27 @@ Safe to edit freely; upstream never touches them. Full list in the manifest's
   updater. Keep it that way — it prevents a local debug build from accepting update
   payloads.
 
-## What the nightly sync does
+## What the component sync does
 
-`.github/workflows/component-updates.yml`, at 02:17 daily:
+`.github/workflows/component-updates.yml`, when dispatched manually (it has no schedule):
 
 1. Resolves the latest `pi` and `pi-web` releases; stops if neither moved.
 2. Skips if a review PR for this upstream tag is already open.
-3. **Classifies the incoming upstream changeset against the manifest, before merging** —
-   after the merge commit exists, the incoming changeset can no longer be recovered
-   with a plain diff.
+3. **Classifies the incoming upstream changeset against the fork boundary, before
+   merging** — after the merge commit exists, the incoming changeset can no longer be
+   recovered with a plain diff. The gate is fail-closed: besides the manifest, the
+   classifier gets every file the fork changed since the upstream merge base
+   (`git diff --name-only <merge-base> HEAD`, passed as `--fork-touched`). An upstream
+   change to a registered file keeps that entry's risk; an upstream change to a
+   fork-touched file that is *not* registered counts as an overlap with risk `medium`
+   ("fork-modified upstream file not registered in fork-ownership.json"), so a stale
+   manifest asks for review instead of letting the change through. Called without the
+   list, the classifier assumes every changed file is fork-touched.
 4. Merges the upstream tag and updates the pi dependencies.
 5. Gates on `npm test` (including `components/*.test.mjs`), `tsc --noEmit`, `npm run lint`,
    and a real standalone Next build.
-6. **No overlap** → pushes to `main` and dispatches the signed release.
+6. **No overlap** (upstream touched only files the fork never changed, or only
+   low-risk registered ones) → pushes to `main` and dispatches the signed release.
    **Overlap at blocked risk** → pushes `sync/pi-web-<tag>` and opens a PR with the
    boundary report. Merging that PR is what triggers the release.
 7. On failure, files or comments on a `component-sync-failure` issue.

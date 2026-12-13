@@ -20,6 +20,18 @@ export interface SanitizeContext {
 
 const SECRET_PATTERNS: RegExp[] = [
   /\bBearer\s+[A-Za-z0-9._~+/=-]+/gi,
+  // An Authorization header with its scheme: the credential after "Basic" or
+  // "Token" is the secret, not the scheme word.
+  /\b(?:proxy-)?authorization\b\s*[:=]\s*["']?(?:Basic|Bearer|Token|Digest|Negotiate)\s+[^\s"',;]+/gi,
+  // A bare Basic credential (base64 of user:password); it must look encoded
+  // (a digit, +, / or =) so "Basic setup" stays readable.
+  /\bBasic\s+(?=[A-Za-z0-9+/]*[0-9+/=])[A-Za-z0-9+/]{8,}={0,2}/g,
+  // Provider keys too short for the long-run rule below.
+  /\b(?:AKIA|ASIA)[0-9A-Z]{16}\b/g,
+  /\bhf_[A-Za-z0-9]{20,}/g,
+  /\bgsk_[A-Za-z0-9]{20,}/g,
+  /\bxai-[A-Za-z0-9]{20,}/g,
+  /\bglpat-[A-Za-z0-9_-]{20,}/g,
   /\b(?:sk|pk|rk|ak)[-_][A-Za-z0-9_-]{8,}/g,
   /\bgh[pousr]_[A-Za-z0-9]{16,}/g,
   /\bgithub_pat_[A-Za-z0-9_]{16,}/g,
@@ -36,6 +48,8 @@ const SECRET_PATTERNS: RegExp[] = [
 const EMAIL_PATTERN = /\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b/g;
 const URL_PATTERN = /\b(?:https?|wss?|file):\/\/[^\s"'`<>()\]]+/gi;
 // An absolute POSIX path (at least two segments) or a Windows drive path.
+// A Windows UNC path: \\server\share\... (the server and share are the user's).
+const UNC_PATH_PATTERN = /\\\\[^\s"'`<>()\[\]{}:,;*?|\\/]+\\[^\s"'`<>()\[\]{}:,;*?|]*/g;
 const PATH_PATTERN = /(?:\b[A-Za-z]:[\\/]|(?<![\w.~-])\/)(?:[^\s"'`<>()\[\]{}:,;*?|]+[\\/])+[^\s"'`<>()\[\]{}:,;*?|]*/g;
 // A bare file name of the user's (a document, data, an image, a key): code files
 // stay, since they name where in the app something failed.
@@ -114,6 +128,7 @@ export function sanitizeText(value: string, context: SanitizeContext, options: {
     const pattern = new RegExp(`${literal}(?:[\\\\/][^\\s"'\`<>()\\[\\]{}:,;*?|]*)?`, "gi");
     text = text.replace(pattern, (path) => hold(scrubPath(path, context)));
   }
+  text = text.replace(UNC_PATH_PATTERN, (path) => hold(scrubPath(path, context)));
   text = text.replace(PATH_PATTERN, (path) => hold(scrubPath(path, context)));
   text = text.replace(/~[\\/][^\s"'`<>()\[\]{}:,;]*/g, () => hold("<path>"));
   text = text.replace(HOME_FALLBACK_PATTERN, () => hold("<path>"));

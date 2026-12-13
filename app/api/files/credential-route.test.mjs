@@ -53,6 +53,24 @@ test("credential stores under ~ are refused for every read type", async () => {
   assert.equal((await get(path.join(home, ".ssh"), "list")).status, 403);
 });
 
+test("pi's other secret stores are refused too", async () => {
+  for (const relative of [
+    ".pi/agent/models.json",
+    ".pi/agent/mcp.json",
+    ".pi/agent/mcp-auth.json",
+    ".pi/agent/web-push.json",
+    ".pi/agent/web-search.json",
+    ".pi/agent/pi-web/relay-identity.json",
+  ]) {
+    const target = write(relative, "{\"apiKey\":\"sk-test\"}");
+    const response = await get(target, "read");
+    assert.equal(response.status, 403, relative);
+    assert.doesNotMatch(await response.text(), /sk-test/);
+  }
+  // Settings that hold no secret stay viewable.
+  assert.equal(isCredentialPath(path.join(home, ".pi", "agent", "settings.json"), home), false);
+});
+
 test("ordinary files under the same root still open", async () => {
   const response = await get(project, "read");
   assert.equal(response.status, 200);

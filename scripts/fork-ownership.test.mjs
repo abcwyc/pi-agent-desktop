@@ -8,6 +8,7 @@ import { spawnSync } from "node:child_process";
 
 import {
   RISK_ORDER,
+  UNREGISTERED_RISK,
   classifyIncomingChanges,
   formatReport,
   readForkOwnership,
@@ -23,6 +24,32 @@ test("the standalone classifier reports overlap on Windows and POSIX paths", () 
   assert.equal(result.status, 0, result.stderr);
   assert.match(result.stdout, /components\/ChatInput\.tsx/);
   assert.match(result.stdout, /Review each one for silent semantic conflicts/);
+});
+
+test("the standalone classifier reads the fork-touched list and flags unregistered files", async () => {
+  const { mkdtemp, writeFile, rm } = await import("node:fs/promises");
+  const { tmpdir } = await import("node:os");
+  const dir = await mkdtemp(join(tmpdir(), "fork-ownership-"));
+  try {
+    const touched = join(dir, "fork-touched.txt");
+    await writeFile(touched, "proxy.ts\n");
+    const run = (input) => spawnSync(
+      process.execPath,
+      [join(rootDir, "scripts/fork-ownership.mjs"), "classify", "-", "--fork-touched", touched],
+      { input, encoding: "utf8", cwd: rootDir },
+    );
+
+    const flagged = run("proxy.ts\n");
+    assert.equal(flagged.status, 0, flagged.stderr);
+    assert.match(flagged.stdout, /\*\*proxy\.ts\*\* \(risk: medium/);
+    assert.match(flagged.stdout, /not registered in fork-ownership\.json/);
+
+    const clean = run("lib/bounded-form-data.ts\n");
+    assert.equal(clean.status, 0, clean.stderr);
+    assert.match(clean.stdout, /Safe for unattended sync/);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
 });
 
 async function exists(relativePath) {
@@ -116,17 +143,23 @@ test("files fully adopted from upstream leave the manifest", () => {
 });
 
 test("high and medium overlaps require review; low-only does not", () => {
-  const high = classifyIncomingChanges(["components/SessionSidebar.tsx"], manifest);
+  const high = classifyIncomingChanges(["components/SessionSidebar.tsx"], manifest, []);
   assert.equal(high.reviewRequired, true);
   assert.equal(high.highestRisk, "high");
 
-  const medium = classifyIncomingChanges(["hooks/useTheme.ts"], manifest);
+  const medium = classifyIncomingChanges(["hooks/useTheme.ts"], manifest, []);
   assert.equal(medium.reviewRequired, true);
   assert.equal(medium.highestRisk, "medium");
 
   // BranchNavigator crossed into medium with the merged branch-locking work,
   // so the low example is a file still under the threshold.
-  const low = classifyIncomingChanges(["lib/directory-browser.ts"], manifest);
+  // Registered entries keep their own risk even when the fork-touched list
+  // names them: being registered is what lets a low-risk file through.
+  const low = classifyIncomingChanges(
+    ["lib/directory-browser.ts"],
+    manifest,
+    ["lib/directory-browser.ts"],
+  );
   assert.equal(low.reviewRequired, false);
   assert.equal(low.highestRisk, "low");
 });
@@ -135,6 +168,7 @@ test("untouched and ignored files never trigger review", () => {
   const result = classifyIncomingChanges(
     ["app/api/skills/route.ts", "lib/bounded-form-data.ts", "package-lock.json", ""],
     manifest,
+    ["package-lock.json", "components/desktop/DesktopTitleBar.tsx"],
   );
   assert.equal(result.reviewRequired, false);
   assert.equal(result.highestRisk, "none");
@@ -166,6 +200,7 @@ test("the real v0.8.0 -> v0.8.1 changeset would have demanded review", () => {
       "lib/rpc-manager.ts",
     ],
     manifest,
+    [],
   );
 
   assert.equal(result.reviewRequired, true);
@@ -174,4 +209,44 @@ test("the real v0.8.0 -> v0.8.1 changeset would have demanded review", () => {
   assert.equal(result.overlaps.find(entry => entry.path === "hooks/useAgentSession.ts")?.risk, "high");
   assert.equal(result.overlaps[0].risk, "high", "the riskiest overlap must be reported first");
   assert.match(formatReport(result), /silent semantic conflicts/);
+});
+
+test("an unregistered fork-touched file demands review instead of passing silently", () => {
+  // The manifest lags the tree: upstream editing a file the fork changed but
+  // never registered used to count as "no overlap" and push straight to main.
+  const path = "app/api/files/[...path]/route.ts";
+  assert.equal(manifest.driftedUpstreamFiles[path], undefined, "fixture must stay unregistered");
+
+  const result = classifyIncomingChanges([path, "lib/bounded-form-data.ts"], manifest, [path, "proxy.ts"]);
+  assert.equal(result.reviewRequired, true);
+  assert.equal(result.highestRisk, UNREGISTERED_RISK);
+  assert.equal(result.overlaps.length, 1);
+  assert.equal(result.overlaps[0].path, path);
+  assert.equal(result.overlaps[0].risk, "medium");
+  assert.match(result.overlaps[0].reason, /fork-modified upstream file not registered in fork-ownership\.json/);
+  assert.match(formatReport(result), /risk: medium, fork drift: unmeasured/);
+});
+
+test("registered files keep their own risk whether or not the fork-touched list names them", () => {
+  const touched = classifyIncomingChanges(["components/SessionSidebar.tsx"], manifest, ["components/SessionSidebar.tsx"]);
+  const untouched = classifyIncomingChanges(["components/SessionSidebar.tsx"], manifest, []);
+  for (const result of [touched, untouched]) {
+    assert.equal(result.overlaps.length, 1);
+    assert.equal(result.overlaps[0].risk, manifest.driftedUpstreamFiles["components/SessionSidebar.tsx"].risk);
+    assert.notEqual(result.overlaps[0].registered, false);
+  }
+});
+
+test("without a fork-touched list every changed file is assumed fork-modified", () => {
+  // Fail closed: a caller that forgets the list gets a review, not a push.
+  const result = classifyIncomingChanges(["lib/bounded-form-data.ts", "package-lock.json"], manifest);
+  assert.equal(result.reviewRequired, true);
+  assert.deepEqual(result.overlaps.map((entry) => entry.path), ["lib/bounded-form-data.ts"]);
+});
+
+test("the sync workflow hands the fork-touched list to the classifier", async () => {
+  const { readFile } = await import("node:fs/promises");
+  const workflow = await readFile(join(rootDir, ".github/workflows/component-updates.yml"), "utf8");
+  assert.match(workflow, /git diff --name-only "\$base" HEAD > "\$fork_touched"/);
+  assert.match(workflow, /fork-ownership\.mjs classify - --fork-touched "\$fork_touched"/);
 });

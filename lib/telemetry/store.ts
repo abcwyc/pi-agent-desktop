@@ -95,14 +95,27 @@ export function parseTelemetryFile(raw: unknown): TelemetryFile {
         }
       }
     }
+    // Only the fields a record has: anything else in the file never reaches a report.
     const errors = Array.isArray(value.errors)
-      ? value.errors.filter((error): error is TelemetryErrorRecord => (
-        isRecord(error)
-        && (error.source === "server" || error.source === "client")
-        && typeof error.kind === "string"
-        && typeof error.message === "string"
-        && typeof error.count === "number"
-      )).slice(0, MAX_ERRORS_PER_DAY)
+      ? value.errors.flatMap((error): TelemetryErrorRecord[] => {
+        if (
+          !isRecord(error)
+          || (error.source !== "server" && error.source !== "client")
+          || typeof error.kind !== "string"
+          || typeof error.message !== "string"
+          || typeof error.count !== "number"
+        ) return [];
+        return [{
+          source: error.source,
+          kind: error.kind,
+          message: error.message,
+          ...(typeof error.stack === "string" ? { stack: error.stack } : {}),
+          ...(typeof error.where === "string" ? { where: error.where } : {}),
+          count: error.count,
+          firstAt: typeof error.firstAt === "string" ? error.firstAt : "",
+          lastAt: typeof error.lastAt === "string" ? error.lastAt : "",
+        }];
+      }).slice(0, MAX_ERRORS_PER_DAY)
       : [];
     file.days[day] = { usage, errors };
   }

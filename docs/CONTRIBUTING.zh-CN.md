@@ -2,6 +2,8 @@
 
 [English](../CONTRIBUTING.md)
 
+> **本仓库（Pi Agent 桌面版）在下面两处与上游 Pi Web 不同。** 本仓库自带定时任务（[docs/agents/scheduled-tasks.md](./agents/scheduled-tasks.md)），所以“不做调度器”是上游的范围规则，不适用于这里。样式规则以 [AGENTS.md](../AGENTS.md) 为准：`app/globals.css` 与上游保持逐字节一致，本仓库的样式全部写在 `app/native-theme.css`。
+
 Pi Web 是 [pi coding agent](https://github.com/earendil-works/pi) 的轻量网页前端：它和 pi CLI 读写同一个 agent 目录，通过 pi 的 SDK 运行会话。被拒的 PR 大多不是做得不好，而是超出了这个范围，所以开始做新功能之前请先读一下这一页。
 
 ## Pi Web 做什么
