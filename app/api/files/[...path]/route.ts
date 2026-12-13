@@ -112,6 +112,8 @@ const EXT_TO_LANGUAGE: Record<string, string> = {
   go: "go", rs: "rust", java: "java", kt: "kotlin", kts: "kotlin", swift: "swift",
   scala: "scala", groovy: "groovy", gradle: "groovy", dart: "dart", zig: "zig",
   c: "c", cpp: "cpp", h: "c", hpp: "cpp", cs: "csharp", mm: "objectivec",
+  // Prism's "v" grammar is V, not Verilog.
+  v: "verilog", vh: "verilog", sv: "verilog", svh: "verilog", vhd: "vhdl", vhdl: "vhdl",
   ex: "elixir", exs: "elixir", hs: "haskell", ml: "ocaml", clj: "clojure", nix: "nix",
   html: "html", htm: "html", vue: "markup", svelte: "markup", astro: "markup",
   css: "css", scss: "scss", less: "less",
