@@ -91,7 +91,14 @@ export function switchSdkToBundle(packageDir) {
     if (!existsSync(join(distDir, kept))) throw new Error(`${packageDir} has no dist/${kept}`);
   }
 
-  manifest.exports["."] = { ...root, import: SDK_BUNDLE_ENTRY };
+  // `main` and the type declarations would name files the prune deletes: a CJS
+  // require or a type lookup must reach the bundle or find nothing, never a
+  // missing file. The staged server is plain JS, so it needs no types.
+  const { types: _types, ...conditions } = root;
+  manifest.exports["."] = { ...conditions, import: SDK_BUNDLE_ENTRY };
+  manifest.main = SDK_BUNDLE_ENTRY;
+  delete manifest.types;
+  delete manifest.typings;
   writeFileSync(manifestPath, `${JSON.stringify(manifest, null, 2)}\n`);
 
   let removed = 0;
