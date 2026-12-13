@@ -7,7 +7,7 @@ import {
 } from "react-syntax-highlighter";
 import { SyntaxHighlighter } from "@/lib/syntax-highlighting";
 import { usePrismLanguage } from "@/hooks/usePrismLanguages";
-import { prismLanguageName } from "@/lib/prism-languages";
+import { fileLanguage, prismLanguageName } from "@/lib/prism-languages";
 import { calmCodeTheme } from "@/lib/code-theme";
 import ReactMarkdown from "react-markdown";
 import {
@@ -66,7 +66,6 @@ interface Props {
 
 interface FileData {
   content: string;
-  language: string;
   size: number;
   nextOffset: number;
   truncated: boolean;
@@ -1459,19 +1458,22 @@ function TextFileViewer({
     }
   }, [requestedInitialDisplayMode, hasGitDiff, updateDisplayMode]);
 
+  // The file's own path names its language (lib/prism-languages.ts); the files
+  // API sends none, so code fences and this view share one table (#307).
+  const language = data ? fileLanguage(filePath) : "text";
+
   const markdownPreview = useMemo(
-    () => (data?.language === "markdown" ? normalizeDisplayMath(data.content) : ""),
-    [data],
+    () => (data && language === "markdown" ? normalizeDisplayMath(data.content) : ""),
+    [data, language],
   );
 
   const frontmatter = useMemo(
-    () => (data?.language === "markdown" ? parseFrontmatter(data.content) : null),
-    [data],
+    () => (data && language === "markdown" ? parseFrontmatter(data.content) : null),
+    [data, language],
   );
 
   const viewerContent = data?.content ?? "";
   const sourceLines = useMemo(() => viewerContent.split("\n"), [viewerContent]);
-  const language = data?.language ?? "text";
   const isBinary = data?.binary === true;
   // Plain text needs no Prism language; any other file loads its own once.
   const prismReady = usePrismLanguage(language, Boolean(data) && !isBinary && language !== "text");

@@ -12,8 +12,8 @@ export interface FileViewerState {
   scrollLeft: number;
 }
 
-// The extensions the read endpoint reports as `markdown`/`html` and the viewer
-// can render. Keep in step with EXT_TO_LANGUAGE in app/api/files/[...path].
+// The extensions fileLanguage() names `markdown`/`html` and the viewer can
+// render. Keep in step with FILE_EXTENSION_LANGUAGES in lib/prism-languages.ts.
 const PREVIEW_FIRST_EXTENSIONS = new Set(["md", "mdx", "html", "htm", "csv", "tsv"]);
 
 /**

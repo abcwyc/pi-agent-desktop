@@ -61,20 +61,21 @@ test("lightweight source rows are skipped for highlighted, diff, and preview vie
     return (data, displayMode, hasGitDiff = false, isDeletedDiff = false, wrapLines = false, targetLines = undefined) => {
       const SOURCE_HIGHLIGHT_MAX_LINES = 1_000;
       const FILE_LINE_NUMBER_STYLE = {};
-      const filePath = "notes.txt";
+      const filePath = data.path ?? "notes.txt";
+      const fileLanguage = (path) => ({ "page.html": "html", "notes.md": "markdown" })[path] ?? "text";
       const isDelimitedTablePath = (path) => /\.(csv|tsv)$/i.test(path);
       ${calculations}
       return lightweightSourceLines;
     };
   `, { compilerOptions: { jsx: ts.JsxEmit.React } });
   const render = new Function("React", "useMemo", outputText)(React, (calculate) => calculate());
-  const large = { content: "line\n".repeat(1_000), language: "text" };
+  const large = { content: "line\n".repeat(1_000) };
 
   assert.equal(render({ ...large, content: "line\n".repeat(999) }, "source"), null);
   assert.equal(render(large, "diff", true), null);
   assert.equal(render(large, "source", true, true), null);
-  for (const language of ["html", "markdown"]) {
-    assert.equal(render({ ...large, language }, "preview"), null);
+  for (const path of ["page.html", "notes.md"]) {
+    assert.equal(render({ ...large, path }, "preview"), null);
   }
   for (const mode of ["source", "diff", "preview"]) {
     const rows = render(large, mode);

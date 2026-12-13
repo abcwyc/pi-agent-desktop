@@ -42,7 +42,7 @@ const server = createServer((req,res)=>{
   if(path.startsWith('/api/')) {
     res.setHeader('Content-Type','application/json');
     res.end(JSON.stringify(path.startsWith('/api/files/')
-      ? {content:'# Preview\n\nTest document.',language:'markdown',size:26,nextOffset:26,truncated:false}
+      ? {content:'# Preview\n\nTest document.',size:26,nextOffset:26,truncated:false}
       : data[path] ?? {})); return;
   }
   res.setHeader('Content-Type',path==='/fixture.js'?'text/javascript':path==='/style.css'?'text/css':'text/html; charset=utf-8');
