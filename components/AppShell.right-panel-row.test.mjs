@@ -59,6 +59,15 @@ test("topbar sits in the main column after the sidebar (sidebar runs full height
   assert.ok(nesting !== -1, "panel close must be followed by outer row, then shell close");
 });
 
+test("the topbar is not pushed right by the sidebar's width", () => {
+  // The sidebar is a full-height sibling of the main column, so the topbar
+  // already starts after it; padding it by the sidebar width doubled the gap.
+  const topbar = source.slice(source.indexOf("Top bar with sidebar toggle"), source.indexOf("{/* Center: chat */}"));
+  assert.ok(topbar.length > 0, "topbar markers not found");
+  assert.doesNotMatch(topbar, /paddingLeft:\s*sidebarResizer\.width/);
+  assert.doesNotMatch(source, /paddingLeft:\s*sidebarResizer\.width/);
+});
+
 test("file panel stays a full-height embedded pane", () => {
   const mainColumn = source.indexOf('className="app-main-column"');
   const center = source.indexOf("{/* Center: chat */}");

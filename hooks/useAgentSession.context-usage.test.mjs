@@ -33,7 +33,7 @@ const oldUsage = { tokens: 50_000, contextWindow: 1_000_000, percent: 5 };
 const newUsage = { tokens: 120_000, contextWindow: 1_000_000, percent: 12 };
 
 function harness({ response, stats, pending } = {}) {
-  const state = { contextUsage: oldUsage, stats: null, finished: 0, panelsOpened: 0 };
+  const state = { contextUsage: oldUsage, stats: null, finished: 0, panelsOpened: 0, seeded: [] };
   const refs = {
     sessionIdRef: { current: "session-a" },
     sessionGenerationRef: { current: 1 },
@@ -54,7 +54,7 @@ function harness({ response, stats, pending } = {}) {
     setIsCompacting() {},
     setQueuedMessages() {},
     normalizeQueuedMessages: (value) => value,
-    seedStreamingSnapshot() {},
+    seedStreamingSnapshot(message) { state.seeded.push(message); return true; },
     setSystemPrompt() {},
     setExtensionStatuses() {},
     setExtensionWidgets() {},
@@ -154,3 +154,16 @@ for (const change of ["session switch", "A-B-A session switch", "newer prompt"])
     assert.equal(h.state.panelsOpened, 0);
   });
 }
+
+test("reconciling with a run that is streaming seeds its partial message", async () => {
+  // A page refresh or session switch mid-run must show the wrapper's in-memory
+  // partial output instead of an empty bubble until the next delta arrives.
+  const partial = { role: "assistant", content: [{ type: "text", text: "Half an ans" }] };
+  const h = harness({ response: { running: true, state: { isStreaming: true, streamingMessage: partial } } });
+  await h.reconcile("session-a");
+  assert.deepEqual(h.state.seeded, [partial]);
+
+  const idle = harness({ response: { running: true, state: { isStreaming: false, streamingMessage: partial } } });
+  await idle.reconcile("session-a");
+  assert.deepEqual(idle.state.seeded, []);
+});

@@ -382,3 +382,18 @@ test("a cleared provider name is not brought back by the runtime name pi read fr
   assert.equal(providerRuntimeName("TypeSafe", saved.get("typesafe")), "TypeSafe");
   assert.equal(providerRuntimeName(undefined, undefined), undefined);
 });
+
+test("every auth change refreshes the OAuth and API-key lists together", () => {
+  // A dual-auth provider (anthropic, github-copilot) moves between the lists when
+  // its credential changes; refreshing one list alone rendered it twice. Both come
+  // from one response, and nothing else writes either list.
+  const refresh = source.slice(source.indexOf("const refreshAuthProviders = useCallback"), source.indexOf("useEffect(() => {\n    fetch(\"/api/models-config\")"));
+  assert.match(refresh, /fetch\("\/api\/auth\/providers"\)/);
+  assert.match(refresh, /setOauthProviders\(d\.oauthProviders\)/);
+  assert.match(refresh, /setApiKeyProviders\(d\.apiKeyProviders\)/);
+  assert.equal(source.match(/setOauthProviders\(/g).length, 1, "set the OAuth list only inside refreshAuthProviders");
+  assert.equal(source.match(/setApiKeyProviders\(/g).length, 1, "set the API-key list only inside refreshAuthProviders");
+  // Both detail panes report their sign-in, key save and delete through it.
+  assert.match(source, /<OAuthDetail [^>]*onRefresh=\{refreshAuthProviders\}/);
+  assert.match(source, /<ApiKeyDetail [^>]*onRefresh=\{refreshAuthProviders\}/);
+});

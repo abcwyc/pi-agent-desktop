@@ -275,3 +275,14 @@ test("lists the sections in a left pane on every desktop platform, icons only in
   assert.match(panelSource, /tabIndex=\{selected \? 0 : -1\}/);
   assert.match(panelSource, /onKeyDown=\{moveSectionFocus\}/);
 });
+
+test("no way out of Settings dismisses it while a desktop update installs", () => {
+  // The update relaunches the app; closing Settings mid-install left the user with
+  // no progress and no error. The guard sits in onClose itself, so the × button,
+  // Escape, the backdrop and every embedded panel's Close all go through it.
+  const panel = panelSource.slice(panelSource.indexOf("export function SettingsPanel("));
+  assert.match(panel, /const onClose = useCallback\(\(\) => \{\s*if \(busy\) return;\s*dropHistory\(\);\s*closeSettings\(\);\s*\}, \[busy, closeSettings, dropHistory\]\);/);
+  assert.equal(panel.match(/closeSettings\(/g).length, 1, "close Settings only through onClose");
+  assert.match(panel, /onBusyChange=\{setBusy\}/);
+  assert.match(panelSource, /<AppUpdatesSection onBusyChange=\{onBusyChange\} \/>/);
+});
