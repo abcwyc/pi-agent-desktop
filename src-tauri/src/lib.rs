@@ -265,9 +265,93 @@ fn open_external_url(url: String) -> Result<(), String> {
     Ok(())
 }
 
+/// Extensions the default application would run rather than show. A link in a
+/// rendered answer offers "open with the default app", and the path comes from
+/// whatever the page holds, so launching a program stays an explicit choice:
+/// reveal it in the file manager, or "Open With" a named app.
+const LAUNCHABLE_EXTENSIONS: &[&str] = &[
+    // macOS bundles, scripts and installers.
+    "app",
+    "command",
+    "tool",
+    "terminal",
+    "workflow",
+    "action",
+    "scpt",
+    "applescript",
+    "pkg",
+    "mpkg",
+    // Windows programs, scripts, shortcuts and installers.
+    "exe",
+    "com",
+    "bat",
+    "cmd",
+    "msi",
+    "msp",
+    "scr",
+    "pif",
+    "cpl",
+    "hta",
+    "vbs",
+    "vbe",
+    "jse",
+    "wsf",
+    "wsh",
+    "ps1",
+    "psm1",
+    "lnk",
+    "reg",
+    "inf",
+    "url",
+    // Linux launchers and self-running packages.
+    "desktop",
+    "appimage",
+    "run",
+    // Java archives start a program on every platform with a JRE.
+    "jar",
+];
+
+/// Whether opening `path` with the default application would run it.
+fn is_launchable_path(path: &Path) -> bool {
+    let by_extension = path
+        .extension()
+        .and_then(|extension| extension.to_str())
+        .is_some_and(|extension| {
+            LAUNCHABLE_EXTENSIONS
+                .iter()
+                .any(|launchable| launchable.eq_ignore_ascii_case(extension))
+        });
+    // Windows Script Host runs `.js` files; elsewhere they open in an editor.
+    #[cfg(target_os = "windows")]
+    let by_extension = by_extension
+        || path
+            .extension()
+            .and_then(|extension| extension.to_str())
+            .is_some_and(|extension| extension.eq_ignore_ascii_case("js"));
+    if by_extension {
+        return true;
+    }
+    // Finder opens an executable file in Terminal and runs it.
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt as _;
+        if let Ok(metadata) = fs::metadata(path) {
+            return metadata.is_file() && metadata.permissions().mode() & 0o111 != 0;
+        }
+    }
+    false
+}
+
 #[tauri::command]
 fn open_path(path: String) -> Result<(), String> {
-    open_path_with_default_app(Path::new(&path))
+    let path = Path::new(&path);
+    if is_launchable_path(path) {
+        return Err(format!(
+            "Not opening a program with the default app: {}. Reveal it in the file manager instead.",
+            path.display()
+        ));
+    }
+    open_path_with_default_app(path)
 }
 
 /// Opens the app log directory (`desktop.log`, `server.log`) in the file
@@ -904,6 +988,58 @@ fn start_packaged_server(
 
     let url = format!("http://127.0.0.1:{port}").parse()?;
     Ok((url, DesktopServer::running(child)))
+}
+
+#[cfg(test)]
+mod launch_guard_tests {
+    use super::is_launchable_path;
+    use std::path::Path;
+
+    #[test]
+    fn programs_and_scripts_are_launchable() {
+        for name in [
+            "/tmp/x/Evil.app",
+            "/tmp/x/run.command",
+            "C:\\x\\setup.EXE",
+            "/tmp/x/a.bat",
+            "/tmp/x/a.ps1",
+            "/tmp/x/a.lnk",
+            "/tmp/x/a.desktop",
+            "/tmp/x/a.AppImage",
+            "/tmp/x/a.jar",
+            "/tmp/x/a.pkg",
+        ] {
+            assert!(is_launchable_path(Path::new(name)), "{name}");
+        }
+    }
+
+    #[test]
+    fn documents_are_not_launchable() {
+        for name in [
+            "/tmp/x/notes.md",
+            "/tmp/x/report.pdf",
+            "/tmp/x/image.png",
+            "/tmp/x/page.html",
+            "/tmp/x/data.json",
+        ] {
+            assert!(!is_launchable_path(Path::new(name)), "{name}");
+        }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn an_executable_file_is_launchable() {
+        use std::os::unix::fs::PermissionsExt as _;
+        let dir = std::env::temp_dir().join(format!("pi-launch-guard-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let script = dir.join("script");
+        std::fs::write(&script, "#!/bin/sh\n").unwrap();
+        std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755)).unwrap();
+        assert!(is_launchable_path(&script));
+        std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o644)).unwrap();
+        assert!(!is_launchable_path(&script));
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
 }
 
 #[cfg(all(test, feature = "custom-protocol"))]

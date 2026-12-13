@@ -10,6 +10,7 @@ import {
   getTask,
   listRuns,
   listTasks,
+  mutateTasks,
   scheduledTasksDir,
   updateRun,
   updateTask,
@@ -80,7 +81,10 @@ export class Scheduler {
   private readonly active = new Map<string, Promise<ScheduledRun>>();
   private timer: ReturnType<typeof setInterval> | null = null;
   private owner = false;
-  private ticking = false;
+  /** The pass in progress, so takeover() and stop() can wait for it. */
+  private currentTick: Promise<void> | null = null;
+  /** Set by stop(): the pass in progress starts no further task. */
+  private stopping = false;
 
   constructor(private readonly options: SchedulerOptions) {
     this.agentDir = options.agentDir ?? getAgentDir();
@@ -101,17 +105,21 @@ export class Scheduler {
     });
   }
 
-  /** Try to acquire the lease now; a live owner cannot be overridden. */
+  /**
+   * Try to acquire the lease now; a live owner cannot be overridden. A pass
+   * already in progress may have read the lease before the owner went away,
+   * so this waits for it and then makes its own attempt.
+   */
   async takeover(): Promise<boolean> {
-    if (this.ticking) {
-      const info = this.ownerInfo();
-      if (info && info.pid !== this.pid && info.fresh && info.alive) {
-        throw new SchedulerTakeoverError(info);
-      }
-    }
+    await this.idle();
     await this.tick();
     if (this.owner) return true;
     throw new SchedulerTakeoverError(this.ownerInfo());
+  }
+
+  /** Settles once no pass is in progress. Bounded: a pass starts runs but never waits for them. */
+  private async idle(): Promise<void> {
+    while (this.currentTick) await this.currentTick;
   }
 
   activeRunCount(): number {
@@ -126,17 +134,41 @@ export class Scheduler {
     this.timer.unref?.();
   }
 
+  /**
+   * Stop scheduling and give up the lease. The pass in progress starts no
+   * further task and is waited for, so nothing is started after the lease is
+   * released. Runs already started are not waited for or aborted: they belong
+   * to this process and end on their own (or by their time limit); if the
+   * process exits first, the next owner closes them as `interrupted`.
+   */
   async stop(): Promise<void> {
     if (this.timer) clearInterval(this.timer);
     this.timer = null;
+    this.stopping = true;
+    try {
+      await this.idle();
+    } finally {
+      this.stopping = false;
+    }
     if (this.owner) releaseLease(scheduledTasksDir(this.agentDir), this.pid);
     this.owner = false;
   }
 
-  /** One scheduling pass. Public so tests can drive time by hand. */
-  async tick(): Promise<void> {
-    if (this.ticking) return;
-    this.ticking = true;
+  /**
+   * One scheduling pass. Public so tests can drive time by hand. A call while
+   * a pass is in progress returns that pass.
+   */
+  tick(): Promise<void> {
+    if (this.currentTick) return this.currentTick;
+    if (this.stopping) return Promise.resolve();
+    const pass = this.runTick().finally(() => {
+      if (this.currentTick === pass) this.currentTick = null;
+    });
+    this.currentTick = pass;
+    return pass;
+  }
+
+  private async runTick(): Promise<void> {
     try {
       const wasOwner = this.owner;
       this.owner = acquireLease(scheduledTasksDir(this.agentDir), {
@@ -147,11 +179,12 @@ export class Scheduler {
       if (this.owner !== wasOwner) emitScheduledTaskEvent({ type: "scheduler_owner", owner: this.owner });
       if (!this.owner) return;
       if (!wasOwner) this.recoverOrphanedRuns();
-      for (const task of this.dueTasks()) await this.handleTask(task);
+      for (const task of this.dueTasks()) {
+        if (this.stopping) break;
+        await this.handleTask(task);
+      }
     } catch (error) {
       console.error("[pi-web] scheduled task tick failed:", error instanceof Error ? error.message : error);
-    } finally {
-      this.ticking = false;
     }
   }
 
@@ -193,17 +226,28 @@ export class Scheduler {
   /**
    * Advance `lastScheduledFor` before any run starts, only if nobody else did
    * first. Returns the task as stored, or undefined when another process won.
+   * The check and the write are one compare-and-set under the tasks file's
+   * cross-process lock, so a slot is claimed once even by two processes that
+   * both believe they hold the lease.
    */
   private claimSlot(task: ScheduledTask, since: Date, slot: Date): ScheduledTask | undefined {
-    const current = getTask(task.id, this.agentDir);
-    if (!current || !current.enabled) return undefined;
-    if (new Date(current.lastScheduledFor ?? current.createdAt).getTime() !== since.getTime()) return undefined;
-    return updateTask(task.id, (stored) => ({
-      ...stored,
-      lastScheduledFor: slot.toISOString(),
-      // A one-time task is finished the moment its slot is claimed.
-      ...(stored.schedule.kind === "once" ? { enabled: false } : {}),
-    }), this.agentDir);
+    return mutateTasks((tasks) => {
+      const index = tasks.findIndex((stored) => stored.id === task.id);
+      const current = index === -1 ? undefined : tasks[index];
+      if (!current || !current.enabled) return { tasks, result: undefined };
+      if (new Date(current.lastScheduledFor ?? current.createdAt).getTime() !== since.getTime()) {
+        return { tasks, result: undefined };
+      }
+      const claimed: ScheduledTask = {
+        ...current,
+        lastScheduledFor: slot.toISOString(),
+        // A one-time task is finished the moment its slot is claimed.
+        ...(current.schedule.kind === "once" ? { enabled: false } : {}),
+      };
+      const next = [...tasks];
+      next[index] = claimed;
+      return { tasks: next, result: claimed };
+    }, this.agentDir);
   }
 
   private recordSkipped(task: ScheduledTask, slot: Date, reason: "app-asleep" | "overlap", skippedSlots: number): void {

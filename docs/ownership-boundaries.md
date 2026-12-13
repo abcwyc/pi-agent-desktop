@@ -26,6 +26,29 @@ truth. It is consumed by:
 Update the manifest in the same commit that changes the boundary. Do not maintain a
 second copy of this list anywhere.
 
+### Baseline
+
+Drift is measured against the last upstream release this fork merged, recorded in the
+manifest's `upstreamBaseline` as `<tag>@<commit>`: currently **pi-web v0.15.0
+(`f130910`)**, the last tag of the segment H catch-up (v0.11.0 → v0.15.0, see
+[merge-history.md](merge-history.md)). `npm run drift` takes `git merge-base HEAD
+pi-web-upstream/main`, which resolves to the same commit; without that remote it falls
+back to the manifest's commit. Move the label in the same commit as the merge that moves
+the merge base. If the two ever disagree, the merge did not record upstream ancestry
+(see the 2026-10-04 entry in `decisionLog`).
+
+### What is registered
+
+`driftedUpstreamFiles` lists **every** fork-modified upstream source file: any path
+under `app/`, `components/`, `hooks/`, `lib/`, `bin/`, or a root-level `*.ts` / `*.mjs` /
+`*.js` (`proxy.ts`, `instrumentation*.ts`, `next.config.ts`, `eslint.config.mjs`) that
+exists at the baseline and differs from it, tests and fixtures excluded. A few config
+files (`package.json`, `tsconfig.json`, `.gitignore`, the READMEs, upstream's two CI
+workflows, `compose.yaml`) are registered by hand without a structural count. Tests,
+e2e scripts, docs and icons are left out on purpose: the gate is fail-closed, so an
+upstream change to one of them still counts as an unregistered `medium` overlap and
+blocks the unattended push.
+
 ## Cosmetic drift vs structural drift
 
 Not all divergence costs the same, and line count is a bad proxy for risk.
@@ -40,24 +63,46 @@ What is dangerous is **structural** drift: rewritten JSX trees, new components s
 into upstream files, and logic moved across file boundaries. Those merge *cleanly* while
 being wrong.
 
-`npm run drift` measures the split and flags any file whose recorded risk no longer
-matches:
+`npm run drift` measures the split for every fork-modified upstream source file, and
+fails when a recorded risk no longer matches or when such a file is missing from the
+manifest:
 
 ```
-components/ModelsConfig.tsx     146 total    134 cosmetic     12 structural   low
+components/ModelsConfig.tsx     146 total    134 cosmetic     12 structural   low    (at v0.8)
 components/AppShell.tsx         558 total    129 cosmetic    429 structural   high
 ```
 
-Both files have big diffs. Only one of them is a problem. `ModelsConfig.tsx` is the
-reference for how a restyled shared component should look.
+Both files had big diffs. Only one of them was a problem: at v0.8 `ModelsConfig.tsx`
+was the reference for how a restyled shared component should look. (It has since
+re-diverged with model probing work and is registered high.)
+
+Other modes of `scripts/measure-fork-drift.mjs` (`node scripts/measure-fork-drift.mjs
+[baseline-ref] [flags]`):
+
+- `--unregistered` — fork-modified upstream files of any kind (ignored ones excluded)
+  that the manifest does not list: what the sync gate would report as unregistered
+  `medium` overlaps. Fails only if a source file is among them.
+- `--all` — every fork-modified upstream file with its registration status; an
+  inventory, never fails.
+- `--committed` — diff the baseline against `HEAD` instead of the working tree (use it
+  to register numbers while uncommitted work is in the tree).
+- `--json` — rows as JSON, for regenerating entries.
 
 Risk thresholds live in the manifest's `riskModel` and are applied to structural drift
-only: `>= 250` high, `>= 30` medium, below that low.
+only: `>= 250` high, `>= 30` medium, below that low. One exception:
+`riskModel.securityBoundary.paths` (file access, provider and web auth, request-origin
+checks, desktop-token routes, the terminal cwd check, the LAN-exposure launcher) are
+**high regardless of size**, because a one-line upstream change there that merges
+cleanly can widen what the server exposes. Their `reason` starts with "Security
+boundary"; `scripts/fork-ownership.test.mjs` checks both.
 
 ### Where the structural drift actually is
 
-Across the whole fork: **969 cosmetic lines, 1379 structural**. But the structural half
-is highly concentrated — three files carry 80% of it:
+This table is the 2026-07 snapshot (v0.8 baseline) that motivated the split; current
+per-file numbers are in the manifest and in `npm run drift`. At the v0.15.0 baseline
+the fork carries ~3.3k cosmetic and ~29k structural changed lines across 195 upstream
+source files, 31 of them high risk. At the time: **969 cosmetic lines, 1379
+structural**, highly concentrated — three files carried 80% of it:
 
 | File | structural | what it is |
 |---|---|---|
@@ -69,7 +114,7 @@ is highly concentrated — three files carry 80% of it:
 | `hooks/useTheme.ts` | 57 | follows the OS colour scheme until the user chooses |
 | `components/ChatWindow.tsx` | 35 | empty state; the branding header above the composer is removed |
 
-Every other shared component is cosmetic-only.
+Every other shared component was cosmetic-only then; that is no longer true.
 
 Note what the `AppShell.tsx` number says. Moving the desktop chrome into
 `components/desktop/` removed only 53 of its 429 structural lines: the rest is the
@@ -188,7 +233,9 @@ Safe to edit freely; upstream never touches them. Full list in the manifest's
    change to a registered file keeps that entry's risk; an upstream change to a
    fork-touched file that is *not* registered counts as an overlap with risk `medium`
    ("fork-modified upstream file not registered in fork-ownership.json"), so a stale
-   manifest asks for review instead of letting the change through. Called without the
+   manifest asks for review instead of letting the change through. Tests, e2e scripts, docs and images that are
+   fork-touched but unregistered are reported at `low`: upstream edits its tests in
+   nearly every release, and none of them can change what the app ships. Called without the
    list, the classifier assumes every changed file is fork-touched.
 4. Merges the upstream tag and updates the pi dependencies.
 5. Gates on `npm test` (including `components/*.test.mjs`), `tsc --noEmit`, `npm run lint`,
@@ -235,7 +282,8 @@ Narrow `blockOnRisk` only if the drift itself goes away. Never to quiet the gate
 
 Adding to a shared file is fine — just make the decision explicit:
 
-1. Run `npm run drift`. If the structural number moved, update the manifest.
+1. Run `npm run drift`. If the structural number moved, or the file is new to the list,
+   update the manifest (`--committed --json` gives the numbers for committed work).
 2. Give the entry a `disposition`. `reduce` means you intend to remove it; if you cannot
    say how, it is `accepted` and you are choosing to pay for it.
 3. If you moved code out of a shared file, add a sentinel in
@@ -246,6 +294,7 @@ Adding to a shared file is fine — just make the decision explicit:
 
 ```
 npm test        # the same gate CI runs: lib + scripts + components tests
-npm run drift   # cosmetic vs structural drift, flags stale manifest risk levels
+npm run drift   # cosmetic vs structural drift; fails on stale risk levels or unregistered files
+node scripts/measure-fork-drift.mjs --unregistered   # what the sync gate would call unregistered
 npm run lint    # eslint + branding check
 ```

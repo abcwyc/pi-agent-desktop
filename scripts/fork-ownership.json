@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "upstreamBaseline": "main@6fcd7d4 (v0.10.0)",
+  "upstreamBaseline": "v0.15.0@f130910 (pi-web release v0.15.0, merge base of HEAD and pi-web-upstream/main)",
   "note": "Single source of truth for the pi-web merge boundary. `driftedUpstreamFiles` lists files agegr/pi-web owns that this fork has also edited — every one is a potential merge conflict, and a potential SILENT semantic conflict when git merges cleanly but the two sides changed different things. The automated sync (.github/workflows/component-updates.yml) intersects each incoming upstream release with this map to decide whether it may push to main unattended. Human-facing rationale lives in docs/ownership-boundaries.md.",
   "ignored": [
     "package-lock.json",
@@ -13,7 +13,26 @@
       "high": 250,
       "medium": 30
     },
-    "note": "Risk follows STRUCTURAL drift, not total drift. Replacing an upstream inline style object with a className produces a large diff, but an upstream edit to the same line conflicts textually and fails the sync loudly — that is safe. Rewritten JSX trees and code moved across files are what merge cleanly while being wrong. components/ModelsConfig.tsx is the reference: 146 changed lines, only 12 structural, correctly rated low. Recompute with the hunk classifier described in docs/ownership-boundaries.md after any significant change to a shared file."
+    "note": "Risk follows STRUCTURAL drift, not total drift. Replacing an upstream inline style object with a className produces a large diff, but an upstream edit to the same line conflicts textually and fails the sync loudly — that is safe. Rewritten JSX trees and code moved across files are what merge cleanly while being wrong. components/ModelsConfig.tsx was the reference at v0.8 (146 changed lines, only 12 structural, low); it has since re-diverged (588 structural at v0.15.0) and is registered high. Recompute with the hunk classifier described in docs/ownership-boundaries.md after any significant change to a shared file.",
+    "securityBoundary": {
+      "note": "Files on the server's security boundary (file access, auth, request origin checks, desktop-token routes, network exposure) are high risk whatever their drift: a small upstream change that merges cleanly can widen what the server exposes. A pattern ending in '/' is a prefix; any other is an exact path. scripts/measure-fork-drift.mjs and scripts/fork-ownership.test.mjs both apply it.",
+      "paths": [
+        "app/api/files/",
+        "app/api/auth/",
+        "app/api/web-auth/",
+        "app/api/desktop/",
+        "app/api/open-in-explorer/route.ts",
+        "app/api/terminal/route.ts",
+        "proxy.ts",
+        "bin/pi-web.js",
+        "lib/path-security.ts",
+        "lib/file-access.ts",
+        "lib/linked-directory.ts",
+        "lib/request-security.ts",
+        "lib/auth-throttle.ts",
+        "lib/desktop-api-auth.ts"
+      ]
+    }
   },
   "autoPushPolicy": {
     "blockOnRisk": [
@@ -23,107 +42,316 @@
     "note": "Risk levels that force the sync to open a reviewed PR instead of pushing straight to main and triggering a signed release. Most upstream releases will land here, because the remaining drift is accepted by decision rather than pending cleanup — see `dispositions` and `decisionLog`. Narrow this list only if the drift itself actually goes away."
   },
   "driftedUpstreamFiles": {
-    "components/MarkdownBody.tsx": {
-      "risk": "high",
-      "drift": 320,
-      "structuralDrift": 308,
+    ".github/workflows/ci.yml": {
+      "risk": "low",
+      "drift": 165,
       "disposition": "accepted",
-      "reason": "Uses the fork's headless streaming adapter and coalesced preprocessing while preserving Pi's plugins and widget mapping. Incoming markdown changes must retain the static/safety fallbacks, immediate completion and stream replacement behavior."
+      "reason": "Fork CI adds desktop, e2e and release-tool jobs around upstream's checks. Upstream edits conflict textually or add jobs the fork reviews when it next touches CI; nothing here ships to users."
     },
-    "components/SessionSidebar.tsx": {
-      "risk": "high",
-      "drift": 5505,
-      "reason": "~500 lines were MOVED OUT into components/ProjectPicker.tsx and components/path-ui.tsx, which do not exist upstream. git merge does not track cross-file moves: an upstream edit to the project-picker block can merge back cleanly and silently resurrect a second copy.",
-      "structuralDrift": 5250,
-      "disposition": "accepted"
-    },
-    "components/AppShell.tsx": {
-      "risk": "high",
-      "drift": 3452,
-      "reason": "Top-bar redesign (toolbar consolidated into a more-menu, inline styles to classNames) plus the mount point for desktop chrome. The desktop-only parts moved to components/desktop/; the remaining 376 structural lines are the fork's own interaction design, not desktop plumbing, so this file stays high risk by design rather than by neglect.",
-      "structuralDrift": 3004,
-      "disposition": "accepted"
-    },
-    "components/FileExplorer.tsx": {
-      "risk": "high",
-      "drift": 454,
-      "reason": "Fork interaction changes in an upstream-owned tree: touch/keyboard-reachable row actions, visible action feedback, upload affordances, and the two-step confirmation for linked directories that enclose the project/home. Incoming tree changes require review.",
-      "structuralDrift": 276,
-      "disposition": "accepted"
-    },
-    "components/TabBar.tsx": {
+    ".github/workflows/publish.yml": {
       "risk": "medium",
-      "drift": 187,
-      "reason": "Accessibility work plus the terminal-tab affordance: role=\"tab\", aria-selected, roving tabIndex, keyboard activation, and a New terminal button. The terminal action is fork interaction design inside an upstream-owned component, so incoming TabBar changes require review.",
-      "structuralDrift": 138,
+      "drift": 21,
+      "disposition": "accepted",
+      "reason": "Every job is guarded with `if: github.repository == 'agegr/pi-web'` and actions are pinned by SHA. A new upstream job merges cleanly without the guard and would try to publish from the fork's tags."
+    },
+    ".gitignore": {
+      "risk": "low",
+      "drift": 7,
+      "reason": "Desktop build output plus local agent tooling state (.claude/, .spec-workflow/).",
       "disposition": "accepted"
     },
-    "components/ChatWindow.tsx": {
+    "app/api/agent/[id]/events/route.ts": {
+      "risk": "low",
+      "drift": 8,
+      "structuralDrift": 8,
+      "disposition": "accepted",
+      "reason": "Numbered session events and stream resume."
+    },
+    "app/api/agent/[id]/route.ts": {
+      "risk": "low",
+      "drift": 11,
+      "structuralDrift": 11,
+      "disposition": "accepted",
+      "reason": "Unified composer send (#147), #1564 shutdown requests, telemetry."
+    },
+    "app/api/agent/new/route.ts": {
+      "risk": "low",
+      "drift": 15,
+      "structuralDrift": 15,
+      "disposition": "accepted",
+      "reason": "Chats folders and per-chat unlock, #1682 session_start dialogs, telemetry. Chat policy is a hard rule."
+    },
+    "app/api/auth/api-key/[provider]/route.ts": {
       "risk": "high",
-      "drift": 1498,
-      "reason": "Redesigned empty state — the new-session branding header (app icon + PRODUCT_NAME) is removed and only the update chip remains. Part of the fork's interaction design. Kept deliberately.",
-      "structuralDrift": 1276,
-      "disposition": "accepted"
+      "drift": 18,
+      "structuralDrift": 18,
+      "disposition": "accepted",
+      "reason": "Security boundary (riskModel.securityBoundary): high regardless of size — a one-line upstream change here that merges cleanly can widen what the server exposes. llama.cpp keys (#1629); credential deletes go through removeStoredCredentialIfType() (hard rule)."
     },
-    "hooks/useTheme.ts": {
+    "app/api/auth/login/[provider]/route.ts": {
+      "risk": "high",
+      "drift": 28,
+      "structuralDrift": 28,
+      "disposition": "accepted",
+      "reason": "Security boundary (riskModel.securityBoundary): high regardless of size — a one-line upstream change here that merges cleanly can widen what the server exposes. OAuth login SSE guard (#1617) and the installation device id (#143)."
+    },
+    "app/api/auth/providers/route.ts": {
+      "risk": "high",
+      "drift": 16,
+      "structuralDrift": 16,
+      "disposition": "accepted",
+      "reason": "Security boundary (riskModel.securityBoundary): high regardless of size — a one-line upstream change here that merges cleanly can widen what the server exposes. Prevents duplicate custom provider listings."
+    },
+    "app/api/cache-miss-notices/route.ts": {
       "risk": "medium",
-      "drift": 38,
-      "reason": "Follows the OS colour scheme until the user picks a theme explicitly, and drops the ToggleOrigin argument so the view transition always starts from the centre. The view transition itself is unchanged from upstream. Kept deliberately.",
-      "structuralDrift": 38,
-      "disposition": "accepted"
+      "drift": 70,
+      "structuralDrift": 70,
+      "disposition": "accepted",
+      "reason": "Reads pi 1.7's per-notice settings. Upstream adapts to the same SDK change; prefer upstream's on merge."
     },
-    "components/ChatInput.tsx": {
+    "app/api/cwd/browse/route.ts": {
+      "risk": "medium",
+      "drift": 30,
+      "structuralDrift": 30,
+      "disposition": "accepted",
+      "reason": "Surfaces permission errors in directory pickers."
+    },
+    "app/api/cwd/validate/route.ts": {
+      "risk": "medium",
+      "drift": 43,
+      "structuralDrift": 43,
+      "disposition": "accepted",
+      "reason": "Routes homedir() through userHome() so Next's file tracer stops folding it into a build-time glob of the whole user profile — the walk that made every Windows build fail. Also recognizes the hidden Chat workspace and returns its server-owned identity instead of treating it as a project. Incoming changes to path validation require review."
+    },
+    "app/api/default-cwd/route.ts": {
+      "risk": "low",
+      "drift": 5,
+      "structuralDrift": 5,
+      "disposition": "accepted",
+      "reason": "Routes homedir() through userHome() so Next's file tracer stops folding it into a build-time glob of the whole user profile — the walk that made every Windows build fail. One import plus call swaps; conflicts here would be textual."
+    },
+    "app/api/file-index/route.ts": {
+      "risk": "low",
+      "drift": 11,
+      "structuralDrift": 11,
+      "disposition": "accepted",
+      "reason": "Backports upstream fixes #1732, #1852 ahead of the next merge; on merge prefer upstream's version and re-check the fork lines around it. Read-only scans stay off the git index lock."
+    },
+    "app/api/files/[...path]/route.ts": {
       "risk": "high",
-      "drift": 2091,
-      "reason": "Single circular Send/Stop replaces the upstream Steer/Follow-up controls. ComposerOutbox docks editable pending messages above the composer; ordinary submissions queue until completion. Preserve concentric geometry and the independent Config control. Covered by ChatInput tests and e2e/composer-outbox.mjs.",
-      "structuralDrift": 1623,
-      "disposition": "accepted"
+      "drift": 338,
+      "structuralDrift": 338,
+      "disposition": "accepted",
+      "reason": "Security boundary (riskModel.securityBoundary): high regardless of size — a one-line upstream change here that merges cleanly can widen what the server exposes. Fork hardening from the 2026-12 health checks, client-side language naming and SERVE_EXT_TO_MIME (hard rule)."
     },
-    "hooks/useAgentSession.ts": {
-      "risk": "high",
-      "drift": 1663,
-      "reason": "Fork session lifecycle guards plus editable composer outbox submission, queue events and per-message edit/send/delete. Restoring an edited pending message must target the original session draft and preserve current input. Never replace with upstream direct followUp submission.",
-      "structuralDrift": 1663,
-      "disposition": "accepted"
+    "app/api/git/status/route.ts": {
+      "risk": "low",
+      "drift": 3,
+      "structuralDrift": 3,
+      "disposition": "accepted",
+      "reason": "Backports upstream fixes #1584, #1609 ahead of the next merge; on merge prefer upstream's version and re-check the fork lines around it."
     },
-    "components/MessageView.tsx": {
-      "risk": "high",
-      "drift": 1408,
-      "reason": "Message bubble markup adjusted.",
-      "structuralDrift": 953,
-      "disposition": "accepted"
+    "app/api/models-config/discover/route.ts": {
+      "risk": "medium",
+      "drift": 57,
+      "structuralDrift": 57,
+      "disposition": "accepted",
+      "reason": "Proxy-endpoint model discovery and partial-discovery fixes."
     },
-    "lib/i18n/registry.ts": {
+    "app/api/models-config/route.ts": {
+      "risk": "low",
+      "drift": 17,
+      "structuralDrift": 17,
+      "disposition": "accepted",
+      "reason": "Redacts literal API keys from the models config response (fork layer that must survive a merge)."
+    },
+    "app/api/models-config/test/route.ts": {
+      "risk": "medium",
+      "drift": 206,
+      "structuralDrift": 204,
+      "disposition": "accepted",
+      "reason": "Test model prepares its probe like a chat request (#1605), thinking-level probing, effort \"none\" retry. Keeps Google AI Ultra out of the app (lib/app-model-runtime.ts)."
+    },
+    "app/api/models/default/route.ts": {
       "risk": "low",
       "drift": 6,
       "structuralDrift": 6,
       "disposition": "accepted",
-      "reason": "Relative imports of ./messages/en and ./messages/zh-CN carry explicit .ts extensions so lib/i18n/registry.test.mjs can load the file through Node's native type stripping (same constraint that put allowImportingTsExtensions in tsconfig.json). Two import lines; conflicts here would be textual."
+      "reason": "llama.cpp (#1629). Keeps Google AI Ultra out of the app (lib/app-model-runtime.ts). PUT stays the only writer of global defaults."
     },
-    "next.config.ts": {
+    "app/api/models/enabled/route.ts": {
+      "risk": "low",
+      "drift": 5,
+      "structuralDrift": 5,
+      "disposition": "accepted",
+      "reason": "Honors project trust for enabledModels (#1675)."
+    },
+    "app/api/models/route.ts": {
       "risk": "medium",
-      "drift": 21,
-      "reason": "Desktop standalone build branch. Also holds serverExternalPackages, which upstream updates whenever it adds a pi package — do NOT auto-derive that list here.",
-      "disposition": "accepted"
+      "drift": 35,
+      "structuralDrift": 35,
+      "disposition": "accepted",
+      "reason": "Chats model list, cold-load deferral, llama.cpp (#1629). Keeps Google AI Ultra out of the app (lib/app-model-runtime.ts)."
+    },
+    "app/api/open-in-explorer/route.ts": {
+      "risk": "high",
+      "drift": 9,
+      "structuralDrift": 9,
+      "disposition": "accepted",
+      "reason": "Security boundary (riskModel.securityBoundary): high regardless of size — a one-line upstream change here that merges cleanly can widen what the server exposes. Asks isLocalRequest() instead of trusting a loopback Host: requests replayed by the relay connector (and Tailscale Host spoofs) carry a loopback Host too."
+    },
+    "app/api/push/subscribe/route.ts": {
+      "risk": "low",
+      "drift": 12,
+      "structuralDrift": 12,
+      "disposition": "accepted",
+      "reason": "Binds a subscription to its Tailscale login or relay device, so revoking either stops that phone's notifications."
+    },
+    "app/api/sessions/[id]/context/route.ts": {
+      "risk": "low",
+      "drift": 17,
+      "structuralDrift": 17,
+      "disposition": "accepted",
+      "reason": "Backports upstream fixes #1538, #1816 ahead of the next merge; on merge prefer upstream's version and re-check the fork lines around it. `tail` stays an exact API cap."
+    },
+    "app/api/sessions/[id]/entries/[entryId]/thinking/route.ts": {
+      "risk": "low",
+      "drift": 9,
+      "structuralDrift": 9,
+      "disposition": "accepted",
+      "reason": "Backports upstream fix #1816 ahead of the next merge; on merge prefer upstream's version and re-check the fork lines around it."
+    },
+    "app/api/sessions/[id]/entries/[entryId]/tool-result-image/route.ts": {
+      "risk": "low",
+      "drift": 8,
+      "structuralDrift": 8,
+      "disposition": "accepted",
+      "reason": "Backports upstream fix #1816 ahead of the next merge; on merge prefer upstream's version and re-check the fork lines around it."
+    },
+    "app/api/sessions/[id]/route.ts": {
+      "risk": "high",
+      "drift": 264,
+      "structuralDrift": 264,
+      "disposition": "accepted",
+      "reason": "Backports upstream fixes #1816, #1849 ahead of the next merge; on merge prefer upstream's version and re-check the fork lines around it. Plus live rename through the wrapper's manager and atomic writes."
+    },
+    "app/api/sessions/[id]/state/route.ts": {
+      "risk": "low",
+      "drift": 4,
+      "structuralDrift": 4,
+      "disposition": "accepted",
+      "reason": "Unified composer send (#147) reports the outbox state."
+    },
+    "app/api/sessions/route.ts": {
+      "risk": "medium",
+      "drift": 48,
+      "structuralDrift": 48,
+      "disposition": "accepted",
+      "reason": "Session list sends a bounded first message and carries Chats folders and scheduled-task runs."
+    },
+    "app/api/skills/install/route.ts": {
+      "risk": "low",
+      "drift": 15,
+      "structuralDrift": 15,
+      "disposition": "accepted",
+      "reason": "Backports upstream fix #1686 ahead of the next merge; on merge prefer upstream's version and re-check the fork lines around it. Rejects option-like package names."
+    },
+    "app/api/skills/route.ts": {
+      "risk": "low",
+      "drift": 9,
+      "structuralDrift": 9,
+      "disposition": "accepted",
+      "reason": "Atomic writes and the unified composer's skill toggles."
+    },
+    "app/api/skills/search/route.ts": {
+      "risk": "low",
+      "drift": 1,
+      "structuralDrift": 1,
+      "disposition": "accepted",
+      "reason": "Backports upstream fix #1686 ahead of the next merge; on merge prefer upstream's version and re-check the fork lines around it. Scrubs the host environment from child processes in project folders (lib/project-command-env.ts)."
+    },
+    "app/api/skills/update/route.ts": {
+      "risk": "low",
+      "drift": 1,
+      "structuralDrift": 1,
+      "disposition": "accepted",
+      "reason": "Backports upstream fix #1686 ahead of the next merge; on merge prefer upstream's version and re-check the fork lines around it. Scrubs the host environment from child processes in project folders (lib/project-command-env.ts)."
+    },
+    "app/api/terminal/route.ts": {
+      "risk": "high",
+      "drift": 8,
+      "structuralDrift": 8,
+      "disposition": "accepted",
+      "reason": "Security boundary (riskModel.securityBoundary): high regardless of size — a one-line upstream change here that merges cleanly can widen what the server exposes. Authorizes the terminal cwd before stat (2026 health check)."
+    },
+    "app/api/web-auth/route.ts": {
+      "risk": "high",
+      "drift": 5,
+      "structuralDrift": 5,
+      "disposition": "accepted",
+      "reason": "Security boundary (riskModel.securityBoundary): high regardless of size — a one-line upstream change here that merges cleanly can widen what the server exposes. Throttles login attempts sent together (#1694); the auth throttle stays global (hard rule)."
+    },
+    "app/api/worktrees/route.ts": {
+      "risk": "medium",
+      "drift": 61,
+      "structuralDrift": 61,
+      "disposition": "accepted",
+      "reason": "Desktop worktree branch display and in-place branch switching. Incoming worktree API changes need review."
     },
     "app/layout.tsx": {
-      "risk": "low",
-      "drift": 28,
+      "risk": "medium",
+      "drift": 30,
       "reason": "native-theme.css import, branding title, dark-mode bootstrap script.",
-      "structuralDrift": 28,
+      "structuralDrift": 30,
       "disposition": "accepted"
     },
-    "eslint.config.mjs": {
-      "risk": "low",
-      "drift": 7,
-      "reason": "Adds ignores for the desktop build output directories.",
-      "disposition": "accepted"
+    "bin/pi-web-options.js": {
+      "risk": "medium",
+      "drift": 69,
+      "structuralDrift": 69,
+      "disposition": "accepted",
+      "reason": "CLI options for framing origins (#1827), verbose request logging and LAN refusal; read by the security-boundary launcher bin/pi-web.js."
     },
-    "lib/rpc-manager.ts": {
+    "bin/pi-web.js": {
       "risk": "high",
-      "drift": 908,
-      "reason": "Fork runtime integration and editable ComposerQueue admission. Drain pending messages only after full SDK/RPC idle, preserve prompt preflight and MCP preparation, and pause delivery on Stop. Individual queue actions must never clear/rebuild SDK queues.",
-      "structuralDrift": 908,
+      "drift": 151,
+      "structuralDrift": 151,
+      "disposition": "accepted",
+      "reason": "Security boundary (riskModel.securityBoundary): high regardless of size — a one-line upstream change here that merges cleanly can widen what the server exposes. Refuses unauthenticated LAN listeners (bin/network-exposure-warning.js), opt-in request logging, loopback browser open."
+    },
+    "bin/run-records.js": {
+      "risk": "medium",
+      "drift": 39,
+      "structuralDrift": 39,
+      "disposition": "accepted",
+      "reason": "Backports upstream fixes #1584, #1609 ahead of the next merge; on merge prefer upstream's version and re-check the fork lines around it. Untracked line counts off the server thread."
+    },
+    "components/AgentsConfig.tsx": {
+      "risk": "medium",
+      "drift": 102,
+      "structuralDrift": 72,
+      "disposition": "accepted",
+      "reason": "Unified composer, accessibility and design tokens in Settings › Agents. Inline values moved onto design tokens / classNames; upstream edits to the same lines conflict textually."
+    },
+    "components/AgentSessionPanel.tsx": {
+      "risk": "high",
+      "drift": 697,
+      "structuralDrift": 593,
+      "disposition": "accepted",
+      "reason": "Side chats in right-panel tabs (C1), subagent resume renaming, design tokens. Upstream's side-session panel changes must keep the fork tab host."
+    },
+    "components/AnsiText.tsx": {
+      "risk": "low",
+      "drift": 15,
+      "structuralDrift": 15,
+      "disposition": "accepted",
+      "reason": "Fork kept its own copy through the logic-only segment H merge (v0.11-v0.15), so part of this drift is upstream changes not adopted yet; diff against upstream before resolving. Upstream's palette classes and OSC 8 new-tab links are not in the fork copy."
+    },
+    "components/AppShell.tsx": {
+      "risk": "high",
+      "drift": 3672,
+      "reason": "Top-bar redesign (toolbar consolidated into a more-menu, inline styles to classNames) plus the mount point for desktop chrome. The desktop-only parts moved to components/desktop/; the remaining 376 structural lines are the fork's own interaction design, not desktop plumbing, so this file stays high risk by design rather than by neglect.",
+      "structuralDrift": 3219,
       "disposition": "accepted"
     },
     "components/BranchNavigator.tsx": {
@@ -133,23 +361,1081 @@
       "structuralDrift": 93,
       "disposition": "accepted"
     },
+    "components/ChatInput.tsx": {
+      "risk": "high",
+      "drift": 2223,
+      "reason": "Single circular Send/Stop replaces the upstream Steer/Follow-up controls. ComposerOutbox docks editable pending messages above the composer; ordinary submissions queue until completion. Preserve concentric geometry and the independent Config control. Covered by ChatInput tests and e2e/composer-outbox.mjs.",
+      "structuralDrift": 1755,
+      "disposition": "accepted"
+    },
+    "components/ChatWindow.tsx": {
+      "risk": "high",
+      "drift": 1542,
+      "reason": "Redesigned empty state — the new-session branding header (app icon + PRODUCT_NAME) is removed and only the update chip remains. Part of the fork's interaction design. Kept deliberately.",
+      "structuralDrift": 1320,
+      "disposition": "accepted"
+    },
+    "components/CodemodeToolView.tsx": {
+      "risk": "low",
+      "drift": 12,
+      "structuralDrift": 3,
+      "disposition": "accepted",
+      "reason": "Inline values moved onto design tokens / classNames; upstream edits to the same lines conflict textually."
+    },
+    "components/DelimitedTable.tsx": {
+      "risk": "low",
+      "drift": 7,
+      "structuralDrift": 0,
+      "disposition": "accepted",
+      "reason": "Inline values moved onto design tokens / classNames; upstream edits to the same lines conflict textually."
+    },
+    "components/DirectoryPicker.tsx": {
+      "risk": "medium",
+      "drift": 92,
+      "structuralDrift": 38,
+      "disposition": "accepted",
+      "reason": "Fork keeps and renders its own DirectoryPicker (upstream's rewrite declined); IME-safe Escape/Enter, tokens. Declined upstream UI stays declined."
+    },
+    "components/DismissButton.tsx": {
+      "risk": "low",
+      "drift": 4,
+      "structuralDrift": 2,
+      "disposition": "accepted",
+      "reason": "Inline values moved onto design tokens / classNames; upstream edits to the same lines conflict textually."
+    },
+    "components/EnabledModelsSection.tsx": {
+      "risk": "low",
+      "drift": 24,
+      "structuralDrift": 20,
+      "disposition": "accepted",
+      "reason": "Built-in model context window in Settings › Models (M2), llama.cpp (#1629)."
+    },
+    "components/ExtensionWidgets.tsx": {
+      "risk": "low",
+      "drift": 29,
+      "structuralDrift": 28,
+      "disposition": "accepted",
+      "reason": "Hides extension widgets that render no lines, including whitespace- and ANSI-only ones."
+    },
+    "components/file-tab-state.ts": {
+      "risk": "medium",
+      "drift": 73,
+      "structuralDrift": 73,
+      "disposition": "accepted",
+      "reason": "Backports upstream fixes #1821, #1862 ahead of the next merge; on merge prefer upstream's version and re-check the fork lines around it. Opens line links at their lines in file tabs."
+    },
+    "components/FileExplorer.tsx": {
+      "risk": "high",
+      "drift": 467,
+      "reason": "Fork interaction changes in an upstream-owned tree: touch/keyboard-reachable row actions, visible action feedback, upload affordances, and the two-step confirmation for linked directories that enclose the project/home. Incoming tree changes require review.",
+      "structuralDrift": 289,
+      "disposition": "accepted"
+    },
+    "components/FileViewer.tsx": {
+      "risk": "high",
+      "drift": 958,
+      "structuralDrift": 766,
+      "disposition": "accepted",
+      "reason": "Fork toolbar, status states, CSV/TSV table, binary notice, line-link jumps and client-side language naming for every Prism language. Incoming viewer changes need review against the fork toolbar and file-tab state."
+    },
+    "components/FontSettings.tsx": {
+      "risk": "medium",
+      "drift": 159,
+      "structuralDrift": 139,
+      "disposition": "accepted",
+      "reason": "Upstream later shipped its own FontSettings; the fork keeps installed-font selection through AppSelect and the desktop font list. Not adopted from upstream."
+    },
+    "components/ImagePreview.tsx": {
+      "risk": "low",
+      "drift": 3,
+      "structuralDrift": 3,
+      "disposition": "accepted",
+      "reason": "Escape/Enter ignored while an IME candidate is open."
+    },
+    "components/MarkdownBody.tsx": {
+      "risk": "high",
+      "drift": 366,
+      "structuralDrift": 350,
+      "disposition": "accepted",
+      "reason": "Uses the fork's headless streaming adapter and coalesced preprocessing while preserving Pi's plugins and widget mapping. Incoming markdown changes must retain the static/safety fallbacks, immediate completion and stream replacement behavior."
+    },
+    "components/mcp-config-helpers.ts": {
+      "risk": "low",
+      "drift": 27,
+      "structuralDrift": 27,
+      "disposition": "accepted",
+      "reason": "Fork kept its own copy through the logic-only segment H merge (v0.11-v0.15), so part of this drift is upstream changes not adopted yet; diff against upstream before resolving. State detail keys and Connection-row wording differ from v0.15."
+    },
+    "components/mcp-sign-in-helpers.ts": {
+      "risk": "low",
+      "drift": 4,
+      "structuralDrift": 4,
+      "disposition": "accepted",
+      "reason": "Fork kept its own copy through the logic-only segment H merge (v0.11-v0.15), so part of this drift is upstream changes not adopted yet; diff against upstream before resolving."
+    },
+    "components/McpAddServer.tsx": {
+      "risk": "low",
+      "drift": 18,
+      "structuralDrift": 16,
+      "disposition": "accepted",
+      "reason": "Unified composer and AppSelect controls in the add pane."
+    },
+    "components/McpConfig.tsx": {
+      "risk": "medium",
+      "drift": 238,
+      "structuralDrift": 193,
+      "disposition": "accepted",
+      "reason": "Adapted to pi 1.9.1 codemode changes and the unified composer; upstream's Settings › MCP UI changes need review against fork AppSelect controls."
+    },
+    "components/McpSignIn.tsx": {
+      "risk": "low",
+      "drift": 7,
+      "structuralDrift": 7,
+      "disposition": "accepted",
+      "reason": "Fork kept its own copy through the logic-only segment H merge (v0.11-v0.15), so part of this drift is upstream changes not adopted yet; diff against upstream before resolving. Authorization-header servers still get a sign-in row here."
+    },
+    "components/MermaidBlock.tsx": {
+      "risk": "high",
+      "drift": 456,
+      "structuralDrift": 415,
+      "disposition": "accepted",
+      "reason": "Narrow-screen and streaming tuning, RTL text (#1895), Retry instead of Ask to fix, Prism highlighting. Incoming renderer changes need review."
+    },
+    "components/MessageView.tsx": {
+      "risk": "high",
+      "drift": 1460,
+      "reason": "Message bubble markup adjusted.",
+      "structuralDrift": 1003,
+      "disposition": "accepted"
+    },
+    "components/models-config-helpers.ts": {
+      "risk": "medium",
+      "drift": 166,
+      "structuralDrift": 166,
+      "disposition": "accepted",
+      "reason": "Backports upstream fixes #1567, #131 ahead of the next merge; on merge prefer upstream's version and re-check the fork lines around it. Plus provider model reordering (M5)."
+    },
+    "components/ModelsConfig.tsx": {
+      "risk": "high",
+      "drift": 844,
+      "structuralDrift": 588,
+      "disposition": "accepted",
+      "reason": "Re-diverged after the v0.9.1 sync: thinking-level probing and suggested maps, built-in provider pointers for custom endpoints, refused-level explanations, plus #1755 ports. No longer the cosmetic-only reference."
+    },
+    "components/ModelSelector.tsx": {
+      "risk": "medium",
+      "drift": 210,
+      "structuralDrift": 160,
+      "disposition": "accepted",
+      "reason": "Model picker names providers as people know them (M4), shared app-menu surface and tokens. Incoming picker changes need review for the app-menu rule."
+    },
+    "components/PluginsConfig.tsx": {
+      "risk": "medium",
+      "drift": 115,
+      "structuralDrift": 79,
+      "disposition": "accepted",
+      "reason": "Community pi package discovery and install, translated copy, design tokens. Incoming plugin UI changes need review."
+    },
+    "components/ProjectTrustDialog.tsx": {
+      "risk": "low",
+      "drift": 2,
+      "structuralDrift": 1,
+      "disposition": "accepted",
+      "reason": "Inline values moved onto design tokens / classNames; upstream edits to the same lines conflict textually."
+    },
+    "components/ProviderIcon.tsx": {
+      "risk": "low",
+      "drift": 7,
+      "structuralDrift": 1,
+      "disposition": "accepted",
+      "reason": "llama.cpp icon (#1629); Inline values moved onto design tokens / classNames; upstream edits to the same lines conflict textually."
+    },
+    "components/ProviderUsageSummary.tsx": {
+      "risk": "low",
+      "drift": 14,
+      "structuralDrift": 1,
+      "disposition": "accepted",
+      "reason": "Inline values moved onto design tokens / classNames; upstream edits to the same lines conflict textually."
+    },
+    "components/PwaRegistration.tsx": {
+      "risk": "low",
+      "drift": 18,
+      "structuralDrift": 18,
+      "disposition": "accepted",
+      "reason": "Skips service worker registration when framed: on the relay's entry host the phone shell's tunnel worker owns the '/' scope, and registering /sw.js would replace it and cut the connection."
+    },
+    "components/SelectorRow.tsx": {
+      "risk": "medium",
+      "drift": 56,
+      "structuralDrift": 33,
+      "disposition": "accepted",
+      "reason": "Unified settings/menu interactions (#150) and design tokens. Inline values moved onto design tokens / classNames; upstream edits to the same lines conflict textually."
+    },
+    "components/SessionChatPanel.tsx": {
+      "risk": "low",
+      "drift": 26,
+      "structuralDrift": 24,
+      "disposition": "accepted",
+      "reason": "Side chats in right-panel tabs (C1) and #1564 shutdown handling."
+    },
+    "components/SessionSearch.tsx": {
+      "risk": "low",
+      "drift": 21,
+      "structuralDrift": 12,
+      "disposition": "accepted",
+      "reason": "Fork keeps and renders its own SessionSearch (upstream's rewrite declined); Chats workspace results."
+    },
+    "components/SessionSidebar.tsx": {
+      "risk": "high",
+      "drift": 5554,
+      "reason": "~500 lines were MOVED OUT into components/ProjectPicker.tsx and components/path-ui.tsx, which do not exist upstream. git merge does not track cross-file moves: an upstream edit to the project-picker block can merge back cleanly and silently resurrect a second copy.",
+      "structuralDrift": 5299,
+      "disposition": "accepted"
+    },
+    "components/SettingsPanel.tsx": {
+      "risk": "high",
+      "drift": 657,
+      "structuralDrift": 529,
+      "disposition": "accepted",
+      "reason": "Fork settings sections (left navigation, General/Appearance tabs, telemetry switch, desktop sections) and the onBusyChange guard that keeps an update install from being dismissed (hard rule)."
+    },
+    "components/SettingsUi.tsx": {
+      "risk": "low",
+      "drift": 4,
+      "structuralDrift": 2,
+      "disposition": "accepted",
+      "reason": "Phone drills into Settings one full-screen level at a time (P1); design tokens."
+    },
+    "components/SkillsConfig.tsx": {
+      "risk": "medium",
+      "drift": 96,
+      "structuralDrift": 52,
+      "disposition": "accepted",
+      "reason": "Full skill instructions with relative links (M7), translated copy, design tokens."
+    },
+    "components/TabBar.tsx": {
+      "risk": "medium",
+      "drift": 192,
+      "reason": "Accessibility work plus the terminal-tab affordance: role=\"tab\", aria-selected, roving tabIndex, keyboard activation, and a New terminal button. The terminal action is fork interaction design inside an upstream-owned component, so incoming TabBar changes require review.",
+      "structuralDrift": 143,
+      "disposition": "accepted"
+    },
+    "components/terminal-tab-state.ts": {
+      "risk": "low",
+      "drift": 25,
+      "structuralDrift": 25,
+      "disposition": "accepted",
+      "reason": "Terminal dock below the chat: tab state carries the dock position."
+    },
+    "components/TerminalPanel.tsx": {
+      "risk": "medium",
+      "drift": 144,
+      "structuralDrift": 130,
+      "disposition": "accepted",
+      "reason": "Terminal dock below the chat, dock menu entry points, Termux-style extra keys (F6), terminal preferences. Incoming terminal UI changes need review (docs/terminal.md)."
+    },
+    "components/TurnWrittenFiles.tsx": {
+      "risk": "medium",
+      "drift": 112,
+      "structuralDrift": 85,
+      "disposition": "accepted",
+      "reason": "Fork changed-files list under a reply, Open With menu (macOS) and missing-file explanations, with design tokens."
+    },
+    "compose.yaml": {
+      "risk": "low",
+      "drift": 1,
+      "disposition": "accepted",
+      "reason": "One line for the fork's container setup. Conflicts are textual."
+    },
+    "eslint.config.mjs": {
+      "risk": "low",
+      "drift": 15,
+      "reason": "Adds ignores for the desktop build output directories.",
+      "disposition": "accepted",
+      "structuralDrift": 15
+    },
+    "hooks/useAgentSession.ts": {
+      "risk": "high",
+      "drift": 1771,
+      "reason": "Fork session lifecycle guards plus editable composer outbox submission, queue events and per-message edit/send/delete. Restoring an edited pending message must target the original session draft and preserve current input. Never replace with upstream direct followUp submission.",
+      "structuralDrift": 1771,
+      "disposition": "accepted"
+    },
+    "hooks/useAudio.ts": {
+      "risk": "medium",
+      "drift": 98,
+      "structuralDrift": 98,
+      "disposition": "accepted",
+      "reason": "Desktop notifications and the completion sound go through app-prefs and the Tauri shell; upstream's idle-suspend audio context was not adopted (docs/agents/client-platform.md)."
+    },
+    "hooks/useChatAppearance.ts": {
+      "risk": "low",
+      "drift": 13,
+      "structuralDrift": 13,
+      "disposition": "accepted",
+      "reason": "Full-width General tab appearance settings."
+    },
+    "hooks/useDragDrop.ts": {
+      "risk": "low",
+      "drift": 15,
+      "structuralDrift": 15,
+      "disposition": "accepted",
+      "reason": "Drop files on the file tree to upload them (F4)."
+    },
+    "hooks/useI18n.tsx": {
+      "risk": "low",
+      "drift": 22,
+      "structuralDrift": 22,
+      "disposition": "accepted",
+      "reason": "Desktop locale wiring (native menus follow the UI language)."
+    },
+    "hooks/useKeyboardShortcuts.ts": {
+      "risk": "medium",
+      "drift": 121,
+      "structuralDrift": 121,
+      "disposition": "accepted",
+      "reason": "Desktop shortcuts, platform preferences-window style and accessibility. Incoming shortcut changes need review against native menus."
+    },
+    "hooks/usePrismLanguages.ts": {
+      "risk": "low",
+      "drift": 22,
+      "structuralDrift": 22,
+      "disposition": "accepted",
+      "reason": "Loads every Prism language for fences and the file viewer."
+    },
+    "hooks/useResizablePanel.ts": {
+      "risk": "medium",
+      "drift": 60,
+      "structuralDrift": 60,
+      "disposition": "accepted",
+      "reason": "Terminal dock below the chat reuses the resizable panel hook with a vertical axis."
+    },
+    "hooks/useScrollbarVisibility.ts": {
+      "risk": "low",
+      "drift": 13,
+      "structuralDrift": 13,
+      "disposition": "accepted",
+      "reason": "Keeps the message column centred and hides the thumb on programmatic scrolls."
+    },
+    "hooks/useTheme.ts": {
+      "risk": "medium",
+      "drift": 38,
+      "reason": "Follows the OS colour scheme until the user picks a theme explicitly, and drops the ToggleOrigin argument so the view transition always starts from the centre. The view transition itself is unchanged from upstream. Kept deliberately.",
+      "structuralDrift": 38,
+      "disposition": "accepted"
+    },
+    "instrumentation-node.ts": {
+      "risk": "medium",
+      "drift": 67,
+      "structuralDrift": 67,
+      "disposition": "accepted",
+      "reason": "Fork boot wiring: relay, HTTP proxy, telemetry, scheduler and the SDK-free identity probe. Markers in components/fork-extractions.test.mjs pin the relay wiring."
+    },
+    "instrumentation.ts": {
+      "risk": "low",
+      "drift": 16,
+      "structuralDrift": 16,
+      "disposition": "accepted",
+      "reason": "Starts telemetry (error reports and usage data) before the node instrumentation."
+    },
+    "lib/agent-event-connection.ts": {
+      "risk": "medium",
+      "drift": 36,
+      "structuralDrift": 36,
+      "disposition": "accepted",
+      "reason": "Numbered events with stream resume and isRunning() on connect; #1564 shutdown requests. Part of the running-state invariants."
+    },
+    "lib/agent-event-stream.ts": {
+      "risk": "medium",
+      "drift": 109,
+      "structuralDrift": 109,
+      "disposition": "accepted",
+      "reason": "Numbered session events with stream resume, isRunning() on connect, compaction-during-reconnect and #1564 shutdown requests. Part of the running-state invariants (lib/running-state.property.test.mjs)."
+    },
+    "lib/agent-event-wire.ts": {
+      "risk": "low",
+      "drift": 28,
+      "structuralDrift": 28,
+      "disposition": "accepted",
+      "reason": "Numbered session events and projected tool-result details on the wire."
+    },
+    "lib/ansi.ts": {
+      "risk": "low",
+      "drift": 2,
+      "structuralDrift": 2,
+      "disposition": "accepted",
+      "reason": "Backports upstream fix #1754 ahead of the next merge; on merge prefer upstream's version and re-check the fork lines around it. Drops terminal escapes a model writes into its reply."
+    },
+    "lib/api-types.ts": {
+      "risk": "low",
+      "drift": 19,
+      "structuralDrift": 19,
+      "disposition": "accepted",
+      "reason": "API types for pi 1.2-1.9 adaptations, terminal preferences and the split composer controls (#89). Fork update types already moved to lib/app-update-types.ts."
+    },
+    "lib/atomic-file.ts": {
+      "risk": "medium",
+      "drift": 32,
+      "structuralDrift": 32,
+      "disposition": "accepted",
+      "reason": "Replaces user data files atomically instead of in place."
+    },
+    "lib/bounded-form-data.ts": {
+      "risk": "medium",
+      "drift": 46,
+      "structuralDrift": 46,
+      "disposition": "accepted",
+      "reason": "Desktop API hardening: bounded multipart parsing for upload routes."
+    },
+    "lib/builtin-extensions.ts": {
+      "risk": "medium",
+      "drift": 89,
+      "structuralDrift": 89,
+      "disposition": "accepted",
+      "reason": "Backports upstream fixes #1615, #1629 ahead of the next merge; on merge prefer upstream's version and re-check the fork lines around it. Plus pi 1.9.1 codemode adaptation; ADR 0006 builtin:* wiring is upstream-owned."
+    },
+    "lib/chat-lazy-load.ts": {
+      "risk": "low",
+      "drift": 4,
+      "structuralDrift": 4,
+      "disposition": "accepted",
+      "reason": "Chat scrolling corrections from the unified settings/menu pass (#150). Small logic change; conflicts are textual."
+    },
+    "lib/clipboard.ts": {
+      "risk": "medium",
+      "drift": 46,
+      "structuralDrift": 46,
+      "disposition": "accepted",
+      "reason": "Desktop clipboard through the Tauri shell with an execCommand fallback."
+    },
+    "lib/codemode-settings.ts": {
+      "risk": "low",
+      "drift": 11,
+      "structuralDrift": 11,
+      "disposition": "accepted",
+      "reason": "Adapted to pi 1.9.1 codemode changes; upstream adapts to the same SDK change."
+    },
+    "lib/custom-ui-terminal.ts": {
+      "risk": "low",
+      "drift": 13,
+      "structuralDrift": 13,
+      "disposition": "accepted",
+      "reason": "Backports upstream fix #1870 ahead of the next merge; on merge prefer upstream's version and re-check the fork lines around it."
+    },
+    "lib/debug-types.ts": {
+      "risk": "low",
+      "drift": 6,
+      "structuralDrift": 6,
+      "disposition": "accepted",
+      "reason": "Debug snapshot fields for #1607 and #1682."
+    },
+    "lib/default-cwd.ts": {
+      "risk": "low",
+      "drift": 4,
+      "structuralDrift": 4,
+      "disposition": "accepted",
+      "reason": "Routes homedir() through userHome() so Next's file tracer stops folding it into a build-time glob of the whole user profile (hard rule: no literal homedir() in fs calls)."
+    },
+    "lib/deferred-provider-models.ts": {
+      "risk": "low",
+      "drift": 4,
+      "structuralDrift": 4,
+      "disposition": "accepted",
+      "reason": "Adds pi's built-in llama.cpp provider to the deferred provider list (#1629). Conflicts are textual."
+    },
+    "lib/directory-browser.ts": {
+      "risk": "low",
+      "drift": 25,
+      "structuralDrift": 25,
+      "disposition": "accepted",
+      "reason": "Routes homedir() through userHome() so Next's file tracer stops folding it into a build-time glob of the whole user profile — the walk that made every Windows build fail. One import plus call swaps; conflicts here would be textual."
+    },
+    "lib/draft-store.ts": {
+      "risk": "medium",
+      "drift": 128,
+      "structuralDrift": 128,
+      "disposition": "accepted",
+      "reason": "Per-session drafts persisted independently across tabs, chat text attachments, app-prefs storage. Incoming draft changes must keep the composer outbox contract."
+    },
+    "lib/enabled-models-runtime.ts": {
+      "risk": "low",
+      "drift": 17,
+      "structuralDrift": 17,
+      "disposition": "accepted",
+      "reason": "Honors project trust in Settings › Models enabledModels (#1675). enabledModels hard rules apply."
+    },
+    "lib/extension-widgets.ts": {
+      "risk": "low",
+      "drift": 11,
+      "structuralDrift": 11,
+      "disposition": "accepted",
+      "reason": "Hides extension widgets that render no lines."
+    },
+    "lib/file-access.ts": {
+      "risk": "high",
+      "drift": 31,
+      "structuralDrift": 31,
+      "disposition": "accepted",
+      "reason": "Security boundary (riskModel.securityBoundary): high regardless of size — a one-line upstream change here that merges cleanly can widen what the server exposes. Routes homedir() through userHome() so Next's file tracer stops folding it into a build-time glob of the whole user profile — the walk that made every Windows build fail. One import plus call swaps; conflicts here would be textual."
+    },
+    "lib/file-fuzzy.ts": {
+      "risk": "medium",
+      "drift": 64,
+      "structuralDrift": 64,
+      "disposition": "accepted",
+      "reason": "Session references and project restore extend fuzzy file matching. Incoming ranking changes need review."
+    },
+    "lib/file-links.ts": {
+      "risk": "medium",
+      "drift": 97,
+      "structuralDrift": 97,
+      "disposition": "accepted",
+      "reason": "Backports upstream fixes #1793, #1821, #1862 ahead of the next merge; on merge prefer upstream's version and re-check the fork lines around it. Plus sandbox-link localisation and remote-alias rejection."
+    },
+    "lib/file-tree-visibility.ts": {
+      "risk": "low",
+      "drift": 3,
+      "structuralDrift": 3,
+      "disposition": "accepted",
+      "reason": "Backports upstream fixes #1732, #1852 ahead of the next merge; on merge prefer upstream's version and re-check the fork lines around it."
+    },
+    "lib/file-upload.ts": {
+      "risk": "low",
+      "drift": 26,
+      "structuralDrift": 26,
+      "disposition": "accepted",
+      "reason": "Backports upstream fix #1867 ahead of the next merge; on merge prefer upstream's version and re-check the fork lines around it. Refuses uploads into .git and NTFS stream paths."
+    },
+    "lib/file-viewer-state.ts": {
+      "risk": "low",
+      "drift": 14,
+      "structuralDrift": 14,
+      "disposition": "accepted",
+      "reason": "CSV/TSV table, binary notice and client-side language naming (F1, F3)."
+    },
+    "lib/font-preferences.ts": {
+      "risk": "medium",
+      "drift": 81,
+      "structuralDrift": 79,
+      "disposition": "accepted",
+      "reason": "Upstream later shipped its own font preferences; the fork keeps installed-font selection and persistence. Not adopted from upstream."
+    },
+    "lib/git-changes.ts": {
+      "risk": "medium",
+      "drift": 192,
+      "structuralDrift": 192,
+      "disposition": "accepted",
+      "reason": "Backports upstream fixes #1584, #1732, #1852, #1853 ahead of the next merge; on merge prefer upstream's version and re-check the fork lines around it. Git status scans scoped and env-scrubbed."
+    },
+    "lib/global-settings-file.ts": {
+      "risk": "low",
+      "drift": 26,
+      "structuralDrift": 26,
+      "disposition": "accepted",
+      "reason": "Backports upstream fixes #1677, #1962 ahead of the next merge; on merge prefer upstream's version and re-check the fork lines around it. Plus SDK-free reads for the identity probe and atomic writes."
+    },
+    "lib/http-dispatcher.ts": {
+      "risk": "medium",
+      "drift": 77,
+      "structuralDrift": 77,
+      "disposition": "accepted",
+      "reason": "Configurable HTTP proxy for outbound traffic and an identity probe that does not load the pi SDK (packaged startup)."
+    },
+    "lib/i18n/format.ts": {
+      "risk": "low",
+      "drift": 27,
+      "structuralDrift": 27,
+      "disposition": "accepted",
+      "reason": "Sidebar row time formatting (#78). A new helper beside upstream's; conflicts are textual."
+    },
+    "lib/i18n/messages/en.ts": {
+      "risk": "medium",
+      "drift": 130,
+      "structuralDrift": 130,
+      "disposition": "accepted",
+      "reason": "Fork strings that should live in lib/i18n/locale-plugins.ts (2026-10-17 rule) crept back in with pi 1.7-1.9 adaptations and backports. Conflicts are textual; move fork keys out when touching it."
+    },
+    "lib/i18n/messages/zh-CN.ts": {
+      "risk": "medium",
+      "drift": 132,
+      "structuralDrift": 132,
+      "disposition": "accepted",
+      "reason": "Fork strings that should live in lib/i18n/locale-plugins.ts (2026-10-17 rule) crept back in with pi 1.7-1.9 adaptations and backports. Conflicts are textual; move fork keys out when touching it."
+    },
+    "lib/i18n/messages/zh-TW.ts": {
+      "risk": "medium",
+      "drift": 132,
+      "structuralDrift": 132,
+      "disposition": "accepted",
+      "reason": "Fork strings that should live in lib/i18n/locale-plugins.ts (2026-10-17 rule) crept back in with pi 1.7-1.9 adaptations and backports. Conflicts are textual; move fork keys out when touching it."
+    },
+    "lib/i18n/registry.ts": {
+      "risk": "low",
+      "drift": 6,
+      "structuralDrift": 6,
+      "disposition": "accepted",
+      "reason": "Relative imports of ./messages/en and ./messages/zh-CN carry explicit .ts extensions so lib/i18n/registry.test.mjs can load the file through Node's native type stripping (same constraint that put allowImportingTsExtensions in tsconfig.json). Two import lines; conflicts here would be textual."
+    },
+    "lib/json-response.ts": {
+      "risk": "medium",
+      "drift": 57,
+      "structuralDrift": 57,
+      "disposition": "accepted",
+      "reason": "Hand-rolled gzip removed: Next 16.4.6 strips the header. An upstream fix to the gzip path would re-add dead code."
+    },
+    "lib/linked-directory.ts": {
+      "risk": "high",
+      "drift": 4,
+      "structuralDrift": 4,
+      "disposition": "accepted",
+      "reason": "Security boundary (riskModel.securityBoundary): high regardless of size — a one-line upstream change here that merges cleanly can widen what the server exposes. Linked directories decide what the file access allow-list reaches."
+    },
+    "lib/markdown.ts": {
+      "risk": "medium",
+      "drift": 95,
+      "structuralDrift": 95,
+      "disposition": "accepted",
+      "reason": "Backports upstream fixes #1782, #1793 ahead of the next merge; on merge prefer upstream's version and re-check the fork lines around it. Plus front matter, GitHub alerts, folded code blocks and sandbox file links."
+    },
+    "lib/mcp-config-file.ts": {
+      "risk": "low",
+      "drift": 8,
+      "structuralDrift": 8,
+      "disposition": "accepted",
+      "reason": "Backports upstream fix #1866 ahead of the next merge; on merge prefer upstream's version and re-check the fork lines around it. Strips a UTF-8 BOM when editing mcp.json."
+    },
+    "lib/mcp-config-read.ts": {
+      "risk": "low",
+      "drift": 9,
+      "structuralDrift": 9,
+      "disposition": "accepted",
+      "reason": "Backports upstream fix #1866 ahead of the next merge; on merge prefer upstream's version and re-check the fork lines around it. Strips a UTF-8 BOM from mcp.json."
+    },
+    "lib/mcp-host.ts": {
+      "risk": "medium",
+      "drift": 130,
+      "structuralDrift": 130,
+      "disposition": "accepted",
+      "reason": "Backports upstream fixes #1610, #1684, #1866 ahead of the next merge; on merge prefer upstream's version and re-check the fork lines around it. The per-session MCP host is upstream-owned (docs/agents/mcp-runtime.md)."
+    },
+    "lib/mcp-read-only-policy.ts": {
+      "risk": "low",
+      "drift": 4,
+      "structuralDrift": 4,
+      "disposition": "accepted",
+      "reason": "Backports upstream fix #1953 ahead of the next merge; on merge prefer upstream's version and re-check the fork lines around it. Read-only sessions refuse writable subagents."
+    },
+    "lib/mcp-secrets.ts": {
+      "risk": "medium",
+      "drift": 104,
+      "structuralDrift": 104,
+      "disposition": "accepted",
+      "reason": "Backports upstream fix #1946 ahead of the next merge; on merge prefer upstream's version and re-check the fork lines around it. Plus property-tested masking invariants."
+    },
+    "lib/mcp-sign-in.ts": {
+      "risk": "low",
+      "drift": 8,
+      "structuralDrift": 8,
+      "disposition": "accepted",
+      "reason": "Adapted to pi SDK 1.5.1; upstream adapts to the same SDK change."
+    },
+    "lib/mcp-status.ts": {
+      "risk": "medium",
+      "drift": 34,
+      "structuralDrift": 34,
+      "disposition": "accepted",
+      "reason": "Backports upstream fix #1684 ahead of the next merge; on merge prefer upstream's version and re-check the fork lines around it. MCP status store is upstream-owned."
+    },
+    "lib/mcp-test.ts": {
+      "risk": "low",
+      "drift": 4,
+      "structuralDrift": 4,
+      "disposition": "accepted",
+      "reason": "Adapted to pi SDK 1.2.0; upstream adapts to the same SDK change."
+    },
+    "lib/message-display.ts": {
+      "risk": "medium",
+      "drift": 122,
+      "structuralDrift": 122,
+      "disposition": "accepted",
+      "reason": "Backports upstream fixes #1533, #1687, #1742, #1754 ahead of the next merge; on merge prefer upstream's version and re-check the fork lines around it. Message display is shared with the fork's MessageView."
+    },
+    "lib/message-keys.ts": {
+      "risk": "medium",
+      "drift": 98,
+      "structuralDrift": 98,
+      "disposition": "accepted",
+      "reason": "Stable message keys that stop the sent message flashing after send; run keys must stay stable across the file read (docs/agents/sessions.md)."
+    },
+    "lib/model-discovery-auth.ts": {
+      "risk": "low",
+      "drift": 4,
+      "structuralDrift": 4,
+      "disposition": "accepted",
+      "reason": "Keeps Google AI Ultra out of the app (lib/app-model-runtime.ts)."
+    },
+    "lib/model-discovery.ts": {
+      "risk": "medium",
+      "drift": 129,
+      "structuralDrift": 129,
+      "disposition": "accepted",
+      "reason": "Backports upstream fix #1547 ahead of the next merge; on merge prefer upstream's version and re-check the fork lines around it. Plus proxy-endpoint discovery and partial-discovery fixes."
+    },
+    "lib/model-runtime.ts": {
+      "risk": "medium",
+      "drift": 59,
+      "structuralDrift": 59,
+      "disposition": "accepted",
+      "reason": "Waits for the SDK's background model refresh, llama.cpp support (#1629). Keeps Google AI Ultra out of the app (lib/app-model-runtime.ts)."
+    },
+    "lib/model-scope.ts": {
+      "risk": "medium",
+      "drift": 44,
+      "structuralDrift": 44,
+      "disposition": "accepted",
+      "reason": "Distinguishes an unauthenticated provider from a misspelled enabledModels pattern (#48). enabledModels hard rules apply."
+    },
+    "lib/models-cache.ts": {
+      "risk": "medium",
+      "drift": 41,
+      "structuralDrift": 41,
+      "disposition": "accepted",
+      "reason": "Cold model-list loads no longer delay session switches; unauthenticated-provider distinction (#48)."
+    },
+    "lib/npx.ts": {
+      "risk": "low",
+      "drift": 13,
+      "structuralDrift": 13,
+      "disposition": "accepted",
+      "reason": "Backports upstream fix #1686 ahead of the next merge; on merge prefer upstream's version and re-check the fork lines around it. Scrubs the host environment from child processes in project folders (lib/project-command-env.ts)."
+    },
+    "lib/open-in-file-manager.ts": {
+      "risk": "medium",
+      "drift": 33,
+      "structuralDrift": 33,
+      "disposition": "accepted",
+      "reason": "Backports upstream fix #1755 ahead of the next merge; on merge prefer upstream's version and re-check the fork lines around it. Open local paths with explorer.exe on Windows (hard rule)."
+    },
+    "lib/panel-layout.ts": {
+      "risk": "low",
+      "drift": 12,
+      "structuralDrift": 12,
+      "disposition": "accepted",
+      "reason": "Panel layout gains the terminal dock below the chat (docs/terminal.md). Incoming layout changes need review."
+    },
+    "lib/path-security.ts": {
+      "risk": "high",
+      "drift": 70,
+      "structuralDrift": 70,
+      "disposition": "accepted",
+      "reason": "Security boundary (riskModel.securityBoundary): high regardless of size — a one-line upstream change here that merges cleanly can widen what the server exposes. Refuses uploads into .git and NTFS stream paths (#1867) and #1755 ports."
+    },
+    "lib/pi-sdk-internals.ts": {
+      "risk": "medium",
+      "drift": 75,
+      "structuralDrift": 75,
+      "disposition": "accepted",
+      "reason": "Runs the packaged server on pi's bundled SDK and tracks SDK bumps (1.2.0, 1.5.1, llama.cpp). SDK adaptation is upstream-owned; reconcile on merge."
+    },
+    "lib/pi-types.ts": {
+      "risk": "medium",
+      "drift": 56,
+      "structuralDrift": 56,
+      "disposition": "accepted",
+      "reason": "Backports upstream fixes #1536, #1742, #1798 ahead of the next merge; on merge prefer upstream's version and re-check the fork lines around it. Plus cost-by-model and cache-warming fields."
+    },
+    "lib/plugin-updates.ts": {
+      "risk": "low",
+      "drift": 15,
+      "structuralDrift": 15,
+      "disposition": "accepted",
+      "reason": "Backports upstream fix #1693 ahead of the next merge; on merge prefer upstream's version and re-check the fork lines around it. Scrubs the host environment from child processes in project folders (lib/project-command-env.ts)."
+    },
+    "lib/prism-languages.ts": {
+      "risk": "medium",
+      "drift": 196,
+      "structuralDrift": 196,
+      "disposition": "accepted",
+      "reason": "Highlights every Prism language in fences and the file viewer, and names a file's language on the client. Upstream language-list edits conflict here."
+    },
+    "lib/project-command-env.ts": {
+      "risk": "medium",
+      "drift": 66,
+      "structuralDrift": 66,
+      "disposition": "accepted",
+      "reason": "Sanitizes the agent shell/PowerShell environment (#1676) plus 2026-12 health-check fixes. Incoming changes must keep the scrubbed variable list."
+    },
+    "lib/provider-credential-store.ts": {
+      "risk": "low",
+      "drift": 9,
+      "structuralDrift": 9,
+      "disposition": "accepted",
+      "reason": "Backports upstream fix #1677 ahead of the next merge; on merge prefer upstream's version and re-check the fork lines around it. Atomic writes of auth.json."
+    },
+    "lib/provider-listing-runtime.ts": {
+      "risk": "low",
+      "drift": 29,
+      "structuralDrift": 29,
+      "disposition": "accepted",
+      "reason": "Prevents duplicate custom provider listings."
+    },
+    "lib/provider-listing.ts": {
+      "risk": "low",
+      "drift": 20,
+      "structuralDrift": 20,
+      "disposition": "accepted",
+      "reason": "Prevents duplicate custom provider listings; llama.cpp (#1629)."
+    },
+    "lib/provider-usage.ts": {
+      "risk": "low",
+      "drift": 4,
+      "structuralDrift": 4,
+      "disposition": "accepted",
+      "reason": "Keeps Google AI Ultra out of the app (lib/app-model-runtime.ts)."
+    },
+    "lib/push-client.ts": {
+      "risk": "medium",
+      "drift": 70,
+      "structuralDrift": 70,
+      "disposition": "accepted",
+      "reason": "Fork adds the tap-driven enable/disable/test path iOS requires (permission only from a user gesture in a Home Screen web app) and pushRegistration(), which never waits on serviceWorker.ready unbounded: dev builds and the desktop shell register no worker."
+    },
+    "lib/request-security.ts": {
+      "risk": "high",
+      "drift": 36,
+      "structuralDrift": 36,
+      "disposition": "accepted",
+      "reason": "Security boundary (riskModel.securityBoundary): high regardless of size — a one-line upstream change here that merges cleanly can widen what the server exposes. Admits the Settings › Remote access tailnet name only for an authorized Tailscale user, and its https Origin. A merge that drops the remoteAccess parameter fails closed (the phone loses access); one that admits the host without isRemoteAccessRequestAuthorized would open the server to the whole tailnet."
+    },
+    "lib/rpc-manager.ts": {
+      "risk": "high",
+      "drift": 1548,
+      "reason": "Fork runtime integration and editable ComposerQueue admission. Drain pending messages only after full SDK/RPC idle, preserve prompt preflight and MCP preparation, and pause delivery on Stop. Individual queue actions must never clear/rebuild SDK queues.",
+      "structuralDrift": 1548,
+      "disposition": "accepted"
+    },
+    "lib/session-delete.ts": {
+      "risk": "low",
+      "drift": 6,
+      "structuralDrift": 6,
+      "disposition": "accepted",
+      "reason": "Backports upstream fix #1755 ahead of the next merge; on merge prefer upstream's version and re-check the fork lines around it."
+    },
+    "lib/session-fork.ts": {
+      "risk": "low",
+      "drift": 9,
+      "structuralDrift": 9,
+      "disposition": "accepted",
+      "reason": "pi 1.8 session folder changes and 2026-12 health-check follow-ups."
+    },
+    "lib/session-list-scanner.ts": {
+      "risk": "high",
+      "drift": 548,
+      "structuralDrift": 548,
+      "disposition": "accepted",
+      "reason": "Upstream owns the scanner (SDK adaptation rule); the fork adds Chats folders/workspaceKind, the Tasks run index, image-metadata cleanup and #1755 startup ports. Keep userHome() routing."
+    },
+    "lib/session-reader.ts": {
+      "risk": "high",
+      "drift": 280,
+      "structuralDrift": 277,
+      "disposition": "accepted",
+      "reason": "Backports upstream fixes #1687, #1816 ahead of the next merge; on merge prefer upstream's version and re-check the fork lines around it. Plus Chats folders, dead tool-result detail skipping and the scheduled-task relation attachment."
+    },
+    "lib/session-search.ts": {
+      "risk": "medium",
+      "drift": 140,
+      "structuralDrift": 140,
+      "disposition": "accepted",
+      "reason": "Full-text search reads files with bounded handles and caches extracted message text per session file; upstream's readline scan was replaced."
+    },
+    "lib/session-stats.ts": {
+      "risk": "low",
+      "drift": 9,
+      "structuralDrift": 9,
+      "disposition": "accepted",
+      "reason": "Cost by model and cache warming in session stats."
+    },
+    "lib/session-title.ts": {
+      "risk": "medium",
+      "drift": 60,
+      "structuralDrift": 60,
+      "disposition": "accepted",
+      "reason": "Retries session titles when the endpoint refuses effort \"none\". Small logic change; review incoming title generation."
+    },
+    "lib/session-ui-state-shared.ts": {
+      "risk": "medium",
+      "drift": 83,
+      "structuralDrift": 83,
+      "disposition": "accepted",
+      "reason": "Sidebar pins and archive kept in pi-web-session-state.json, not localStorage. Incoming changes must keep the shared-file store."
+    },
+    "lib/session-ui-state.ts": {
+      "risk": "low",
+      "drift": 3,
+      "structuralDrift": 3,
+      "disposition": "accepted",
+      "reason": "Sidebar pins and archive kept in pi-web-session-state.json."
+    },
+    "lib/session-view-cache.ts": {
+      "risk": "low",
+      "drift": 2,
+      "structuralDrift": 2,
+      "disposition": "accepted",
+      "reason": "Fork kept its own copy through the logic-only segment H merge (v0.11-v0.15), so part of this drift is upstream changes not adopted yet; diff against upstream before resolving. One optional field (turnsBefore) differs."
+    },
+    "lib/settings-navigation.ts": {
+      "risk": "low",
+      "drift": 25,
+      "structuralDrift": 25,
+      "disposition": "accepted",
+      "reason": "Settings navigation for the fork's one-tab-per-concern layout and thinking-level links."
+    },
+    "lib/skill-lock.ts": {
+      "risk": "low",
+      "drift": 6,
+      "structuralDrift": 6,
+      "disposition": "accepted",
+      "reason": "Routes homedir() through userHome() so Next's file tracer stops folding it into a build-time glob of the whole user profile — the walk that made every Windows build fail. One import plus call swaps; conflicts here would be textual."
+    },
+    "lib/slash-display.ts": {
+      "risk": "low",
+      "drift": 21,
+      "structuralDrift": 21,
+      "disposition": "accepted",
+      "reason": "Bounded first message in the session list."
+    },
+    "lib/subagent-extension.ts": {
+      "risk": "medium",
+      "drift": 42,
+      "structuralDrift": 42,
+      "disposition": "accepted",
+      "reason": "Backports upstream fixes #1833, #1839, #1857 ahead of the next merge; on merge prefer upstream's version and re-check the fork lines around it. Keep SUBAGENT_NOTIFICATION_PREFIX in code (hard rule)."
+    },
+    "lib/subagent-prompt.ts": {
+      "risk": "low",
+      "drift": 23,
+      "structuralDrift": 23,
+      "disposition": "accepted",
+      "reason": "Backports upstream fixes #1849, #1896 ahead of the next merge; on merge prefer upstream's version and re-check the fork lines around it. Project context files load in append mode."
+    },
+    "lib/subagent-runtime.ts": {
+      "risk": "high",
+      "drift": 389,
+      "structuralDrift": 385,
+      "disposition": "accepted",
+      "reason": "Backports upstream fixes #1798, #1937, #1953 ahead of the next merge; on merge prefer upstream's version and re-check the fork lines around it. Also the fork's read-only parent check."
+    },
+    "lib/subagent-skills.ts": {
+      "risk": "low",
+      "drift": 10,
+      "structuralDrift": 10,
+      "disposition": "accepted",
+      "reason": "Adapted to pi 1.9.1; upstream adapts to the same SDK change."
+    },
+    "lib/subagents.ts": {
+      "risk": "medium",
+      "drift": 72,
+      "structuralDrift": 72,
+      "disposition": "accepted",
+      "reason": "Backports upstream fixes #1685, #1802, #1932 ahead of the next merge; on merge prefer upstream's version and re-check the fork lines around it. Subagent profiles are upstream-owned (docs/agents/subagents.md)."
+    },
+    "lib/terminal-input.ts": {
+      "risk": "low",
+      "drift": 14,
+      "structuralDrift": 14,
+      "disposition": "accepted",
+      "reason": "Backports upstream fix #1719 ahead of the next merge; on merge prefer upstream's version and re-check the fork lines around it."
+    },
+    "lib/terminal-manager.ts": {
+      "risk": "medium",
+      "drift": 34,
+      "structuralDrift": 34,
+      "disposition": "accepted",
+      "reason": "Terminal preferences and 2026-12 health-check fixes (cwd authorization before stat). Incoming terminal lifecycle changes need review."
+    },
+    "lib/terminal-theme.ts": {
+      "risk": "medium",
+      "drift": 45,
+      "structuralDrift": 41,
+      "disposition": "accepted",
+      "reason": "Terminal preferences (fork). Upstream later shipped its own terminal theme module; the fork's was kept."
+    },
+    "lib/theme.ts": {
+      "risk": "low",
+      "drift": 26,
+      "structuralDrift": 26,
+      "disposition": "accepted",
+      "reason": "Fork theme set: Mist/Rose/Pine removed, neutral canvas with system accent, appearance settings."
+    },
+    "lib/tool-presets.ts": {
+      "risk": "low",
+      "drift": 1,
+      "structuralDrift": 1,
+      "disposition": "accepted",
+      "reason": "Exposes indirect MCP tools in tool definitions."
+    },
+    "lib/transcript-notices-server.ts": {
+      "risk": "medium",
+      "drift": 87,
+      "structuralDrift": 87,
+      "disposition": "accepted",
+      "reason": "Reads pi 1.7's per-notice settings for cache and cost notices. Upstream adapts to the same SDK change; prefer upstream's on merge."
+    },
+    "lib/transcript-notices.ts": {
+      "risk": "low",
+      "drift": 4,
+      "structuralDrift": 4,
+      "disposition": "accepted",
+      "reason": "Reads pi 1.7's per-notice settings. Upstream adapts to the same SDK change; prefer upstream's on merge."
+    },
+    "lib/turn-written-files.ts": {
+      "risk": "medium",
+      "drift": 127,
+      "structuralDrift": 127,
+      "disposition": "accepted",
+      "reason": "Changed files with line counts under a turn's reply, and missing-file explanations. Fork feature inside an upstream module."
+    },
+    "lib/types.ts": {
+      "risk": "medium",
+      "drift": 64,
+      "structuralDrift": 64,
+      "disposition": "accepted",
+      "reason": "Shared types carry fork fields: routed model and cache warming info, Chats workspaceKind/chatFolder, phone follow, sidebar row time. Type conflicts surface in tsc."
+    },
+    "lib/web-push.ts": {
+      "risk": "medium",
+      "drift": 208,
+      "structuralDrift": 208,
+      "disposition": "accepted",
+      "reason": "Fork adds failed / waiting-for-you pushes (notifySessionEvent, sessionPushPayload), a caller-supplied session name that skips SessionManager.listAll(), and per-device test send / unsubscribe. An upstream rewrite of the notifier must keep all three event kinds, 404/410 pruning, and sendTest rethrowing delivery errors. Subscriptions made through the encrypted relay carry relayDevice and are skipped once that device is revoked (isRelayDevicePaired)."
+    },
+    "lib/worktree.ts": {
+      "risk": "medium",
+      "drift": 228,
+      "structuralDrift": 228,
+      "disposition": "accepted",
+      "reason": "Desktop branch display and in-place branch switching, git env scrubbing (#1732), #1755 ports. Incoming worktree changes need review."
+    },
+    "next.config.ts": {
+      "risk": "medium",
+      "drift": 68,
+      "reason": "Desktop standalone build branch. Also holds serverExternalPackages, which upstream updates whenever it adds a pi package — do NOT auto-derive that list here.",
+      "disposition": "accepted",
+      "structuralDrift": 68
+    },
     "package.json": {
       "risk": "low",
       "drift": 13,
       "reason": "Desktop scripts and Tauri deps. Name stays @agegr/pi-web on purpose — see docs/ownership-boundaries.md.",
       "disposition": "accepted"
     },
-    "tsconfig.json": {
-      "risk": "low",
-      "drift": 5,
-      "reason": "resolveJsonModule for branding, plus allowImportingTsExtensions: lib/*.test.mjs load .ts sources through Node's native type stripping, which requires explicit extensions on relative imports.",
-      "disposition": "accepted"
-    },
-    ".gitignore": {
-      "risk": "low",
-      "drift": 7,
-      "reason": "Desktop build output plus local agent tooling state (.claude/, .spec-workflow/).",
-      "disposition": "accepted"
+    "proxy.ts": {
+      "risk": "high",
+      "drift": 52,
+      "structuralDrift": 52,
+      "disposition": "accepted",
+      "reason": "Security boundary (riskModel.securityBoundary): high regardless of size — a one-line upstream change here that merges cleanly can widen what the server exposes. Fork gates: Tailscale Serve hostname, encrypted relay mark, frame-ancestors origin (#1827). Markers in components/fork-extractions.test.mjs pin the relay and remote-access wiring."
     },
     "README.md": {
       "risk": "low",
@@ -163,82 +1449,11 @@
       "reason": "Fork-specific product docs, Simplified Chinese translation of README.md. Same handling as README.md. Upstream's other translations (ja, ru) are deleted in this fork on purpose — if a sync resurrects them, delete them again rather than translating Pi Agent docs into a language nobody here maintains.",
       "disposition": "accepted"
     },
-    "lib/file-access.ts": {
-      "risk": "medium",
-      "drift": 31,
-      "structuralDrift": 31,
-      "disposition": "accepted",
-      "reason": "Routes homedir() through userHome() so Next's file tracer stops folding it into a build-time glob of the whole user profile — the walk that made every Windows build fail. One import plus call swaps; conflicts here would be textual."
-    },
-    "app/api/default-cwd/route.ts": {
+    "tsconfig.json": {
       "risk": "low",
       "drift": 5,
-      "structuralDrift": 5,
-      "disposition": "accepted",
-      "reason": "Routes homedir() through userHome() so Next's file tracer stops folding it into a build-time glob of the whole user profile — the walk that made every Windows build fail. One import plus call swaps; conflicts here would be textual."
-    },
-    "lib/directory-browser.ts": {
-      "risk": "low",
-      "drift": 25,
-      "structuralDrift": 25,
-      "disposition": "accepted",
-      "reason": "Routes homedir() through userHome() so Next's file tracer stops folding it into a build-time glob of the whole user profile — the walk that made every Windows build fail. One import plus call swaps; conflicts here would be textual."
-    },
-    "lib/skill-lock.ts": {
-      "risk": "low",
-      "drift": 6,
-      "structuralDrift": 6,
-      "disposition": "accepted",
-      "reason": "Routes homedir() through userHome() so Next's file tracer stops folding it into a build-time glob of the whole user profile — the walk that made every Windows build fail. One import plus call swaps; conflicts here would be textual."
-    },
-    "app/api/cwd/validate/route.ts": {
-      "risk": "medium",
-      "drift": 43,
-      "structuralDrift": 43,
-      "disposition": "accepted",
-      "reason": "Routes homedir() through userHome() so Next's file tracer stops folding it into a build-time glob of the whole user profile — the walk that made every Windows build fail. Also recognizes the hidden Chat workspace and returns its server-owned identity instead of treating it as a project. Incoming changes to path validation require review."
-    },
-    "lib/web-push.ts": {
-      "risk": "medium",
-      "drift": 208,
-      "structuralDrift": 208,
-      "disposition": "accepted",
-      "reason": "Fork adds failed / waiting-for-you pushes (notifySessionEvent, sessionPushPayload), a caller-supplied session name that skips SessionManager.listAll(), and per-device test send / unsubscribe. An upstream rewrite of the notifier must keep all three event kinds, 404/410 pruning, and sendTest rethrowing delivery errors. Subscriptions made through the encrypted relay carry relayDevice and are skipped once that device is revoked (isRelayDevicePaired)."
-    },
-    "lib/push-client.ts": {
-      "risk": "medium",
-      "drift": 70,
-      "structuralDrift": 70,
-      "disposition": "accepted",
-      "reason": "Fork adds the tap-driven enable/disable/test path iOS requires (permission only from a user gesture in a Home Screen web app) and pushRegistration(), which never waits on serviceWorker.ready unbounded: dev builds and the desktop shell register no worker."
-    },
-    "lib/request-security.ts": {
-      "risk": "medium",
-      "drift": 36,
-      "structuralDrift": 36,
-      "disposition": "accepted",
-      "reason": "Admits the Settings › Remote access tailnet name only for an authorized Tailscale user, and its https Origin. A merge that drops the remoteAccess parameter fails closed (the phone loses access); one that admits the host without isRemoteAccessRequestAuthorized would open the server to the whole tailnet."
-    },
-    "components/PwaRegistration.tsx": {
-      "risk": "low",
-      "drift": 18,
-      "structuralDrift": 18,
-      "disposition": "accepted",
-      "reason": "Skips service worker registration when framed: on the relay's entry host the phone shell's tunnel worker owns the '/' scope, and registering /sw.js would replace it and cut the connection."
-    },
-    "app/api/push/subscribe/route.ts": {
-      "risk": "low",
-      "drift": 12,
-      "structuralDrift": 12,
-      "disposition": "accepted",
-      "reason": "Binds a subscription to its Tailscale login or relay device, so revoking either stops that phone's notifications."
-    },
-    "app/api/open-in-explorer/route.ts": {
-      "risk": "low",
-      "drift": 6,
-      "structuralDrift": 6,
-      "disposition": "accepted",
-      "reason": "Asks isLocalRequest() instead of trusting a loopback Host: requests replayed by the relay connector (and Tailscale Host spoofs) carry a loopback Host too."
+      "reason": "resolveJsonModule for branding, plus allowImportingTsExtensions: lib/*.test.mjs load .ts sources through Node's native type stripping, which requires explicit extensions on relative imports.",
+      "disposition": "accepted"
     }
   },
   "forkOwnedPaths": [
@@ -249,10 +1464,7 @@
     "lib/system-fonts.ts",
     "lib/installed-fonts.test.mjs",
     "app/api/desktop/fonts/",
-    "components/FontSettings.tsx",
     "hooks/useFonts.ts",
-    "lib/font-preferences.ts",
-    "lib/font-preferences.test.mjs",
     "lib/font-settings.ts",
     "app/api/appearance/fonts/",
     "components/StreamingMarkdown.tsx",
@@ -260,7 +1472,6 @@
     "components/TerminalDock.tsx",
     "components/TerminalHost.tsx",
     "components/TerminalMenu.tsx",
-    "lib/terminal-theme.ts",
     "lib/terminal-shells.ts",
     "lib/terminal-shells.test.mjs",
     "lib/terminal-settings.ts",
@@ -349,6 +1560,7 @@
     "2026-10-17 — lib/i18n/messages/{en,zh-CN,zh-TW}.ts: restored to upstream shape; fork additions, replacements, and deliberate deletions moved to lib/i18n/locale-plugins.ts. Runtime message maps are unchanged, but future upstream locale edits no longer conflict with a rewritten fork pack.",
     "2026-10-19 — Rebased local menu/composer customizations onto desktop 0.7.4 (3b6a877), keeping upstream component extractions and SDK 1.3.0. Shared AppSelect/AppCombobox and app-menu tokens (including 4px row gaps) apply to the extracted settings/project/session menus; Config remains a separate entry. Runtime userHome tracing guards, concentric composer geometry and right-aligned toolbar survive. Synchronization procedure: docs/fork-sync.zh-CN.md.",
     "2026-10-25 — components/MessageView.tsx: backported readable completed write content from agegr/pi-web #1024. Streamed input, empty files and additional arguments, ambiguous paths and paths truncated by the header keep the generic JSON view. No syntax highlighting or styling changes; the implementation converges with pi-web and is retained until the next upstream sync. Drift re-measured against the recorded 6fcd7d4 baseline.",
-    "2026-11-30 — Drift re-measured against the merge base with pi-web-upstream/main (f130910) for every driftedUpstreamFiles entry that carries structuralDrift (the configuration entries stay unmeasured by design): components/MarkdownBody.tsx (171→308 structural) high, components/FileExplorer.tsx (49→276 structural) high, lib/request-security.ts (19→36 structural) medium; the other 15 refreshed their counts within the same band. Only measurements and risk changed — dispositions and reasons stand. Measured with scripts/measure-fork-drift.mjs after the desktop 0.8.8 sync."
+    "2026-11-30 — Drift re-measured against the merge base with pi-web-upstream/main (f130910) for every driftedUpstreamFiles entry that carries structuralDrift (the configuration entries stay unmeasured by design): components/MarkdownBody.tsx (171→308 structural) high, components/FileExplorer.tsx (49→276 structural) high, lib/request-security.ts (19→36 structural) medium; the other 15 refreshed their counts within the same band. Only measurements and risk changed — dispositions and reasons stand. Measured with scripts/measure-fork-drift.mjs after the desktop 0.8.8 sync.",
+    "2026-12-13 — Manifest re-baselined on the real merge base, pi-web v0.15.0 (f130910; segment H merged v0.11.0..v0.15.0 tag by tag, and merge-base HEAD pi-web-upstream/main resolves to that release commit). The label still said main@6fcd7d4 (v0.10.0) and only 32 files were registered, while 195 fork-modified upstream source files exist: since the sync gate went fail-closed every unregistered one counted as an unmeasured medium overlap. scripts/measure-fork-drift.mjs now measures root-level files (proxy.ts, instrumentation*.ts, next.config.ts, eslint.config.mjs) and bin/, fails on unregistered source files, and gains --unregistered / --all / --committed / --json. All 195 are registered with measured drift (171 new entries, all accepted), plus .github/workflows/ci.yml, publish.yml and compose.yaml unmeasured. riskModel.securityBoundary makes file-access, auth, origin-check, desktop-token, terminal-cwd and LAN-exposure files high regardless of size (lib/file-access.ts, lib/request-security.ts and app/api/open-in-explorer/route.ts rose to high). Tests, e2e scripts, docs and icons stay unregistered on purpose: an upstream edit to one still blocks the unattended push as an unregistered medium overlap. components/FontSettings.tsx, lib/font-preferences.ts(+test) and lib/terminal-theme.ts left forkOwnedPaths: upstream ships its own copies at v0.15.0, so they are drifted upstream files now. app/layout.tsx crossed into medium (30 structural), which had left `npm run drift` red."
   ]
 }

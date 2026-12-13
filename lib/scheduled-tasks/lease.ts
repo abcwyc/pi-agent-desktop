@@ -1,6 +1,7 @@
 import { mkdirSync, readFileSync, rmSync } from "fs";
 import { join } from "path";
 import { writePrivateFileAtomicSync } from "../atomic-file";
+import { withFileLockSync } from "./file-lock";
 
 /**
  * Only one process may fire scheduled tasks. A dev server and the desktop app
@@ -25,6 +26,18 @@ export interface LeaseInfo extends Lease {
 export function leasePath(dir: string): string {
   return join(dir, "scheduler.lock");
 }
+
+/**
+ * Held while a process reads the lease, decides and writes it. Without it two
+ * processes taking over a stale lease could each write and then read back
+ * their own write (A writes, A reads A, B writes, B reads B) and both fire.
+ */
+export function leaseTakeoverLockPath(dir: string): string {
+  return join(dir, "scheduler.lock.takeover");
+}
+
+/** A takeover check is one file read and write; past this, give up until the next tick. */
+const TAKEOVER_LOCK_WAIT_MS = 1_000;
 
 export function isPidAlive(pid: number): boolean {
   try {
@@ -62,7 +75,12 @@ export function readLeaseInfo(
   };
 }
 
-/** Take the lease, or refresh it when this process already holds it. */
+/**
+ * Take the lease, or refresh it when this process already holds it. The read,
+ * the decision and the write happen under the takeover lock, so only one
+ * process can win a takeover. Returns false when that lock stays busy (another
+ * process is deciding right now); the next tick tries again.
+ */
 export function acquireLease(
   dir: string,
   options: { pid?: number; now?: Date; alive?: (pid: number) => boolean } = {},
@@ -71,25 +89,36 @@ export function acquireLease(
   const now = options.now ?? new Date();
   const alive = options.alive ?? isPidAlive;
   const path = leasePath(dir);
-  const current = readLease(path);
-
-  if (current && current.pid !== pid) {
-    const fresh = now.getTime() - new Date(current.heartbeatAt).getTime() < LEASE_STALE_MS;
-    if (fresh && alive(current.pid)) return false;
-  }
   mkdirSync(dir, { recursive: true });
-  const lease: Lease = {
-    pid,
-    startedAt: current && current.pid === pid ? current.startedAt : now.toISOString(),
-    heartbeatAt: now.toISOString(),
-  };
-  writePrivateFileAtomicSync(path, `${JSON.stringify(lease)}\n`);
-  // Two processes can take over a dead owner's lease in the same instant;
-  // the one whose write landed last keeps it, and the other sees that here.
-  return readLease(path)?.pid === pid;
+  try {
+    return withFileLockSync(leaseTakeoverLockPath(dir), () => {
+      const current = readLease(path);
+      if (current && current.pid !== pid) {
+        const fresh = now.getTime() - new Date(current.heartbeatAt).getTime() < LEASE_STALE_MS;
+        if (fresh && alive(current.pid)) return false;
+      }
+      const lease: Lease = {
+        pid,
+        startedAt: current && current.pid === pid ? current.startedAt : now.toISOString(),
+        heartbeatAt: now.toISOString(),
+      };
+      writePrivateFileAtomicSync(path, `${JSON.stringify(lease)}\n`);
+      return true;
+    }, { waitMs: TAKEOVER_LOCK_WAIT_MS });
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ELOCKED") return false;
+    throw error;
+  }
 }
 
 export function releaseLease(dir: string, pid = process.pid): void {
   const path = leasePath(dir);
-  if (readLease(path)?.pid === pid) rmSync(path, { force: true });
+  try {
+    withFileLockSync(leaseTakeoverLockPath(dir), () => {
+      if (readLease(path)?.pid === pid) rmSync(path, { force: true });
+    }, { waitMs: TAKEOVER_LOCK_WAIT_MS });
+  } catch (error) {
+    // Left in place, the lease goes stale and is taken over like a dead owner's.
+    if ((error as NodeJS.ErrnoException).code !== "ELOCKED") throw error;
+  }
 }
