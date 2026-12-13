@@ -72,133 +72,14 @@ pi's packages up to 1.2.0 depend on each other with `^` ranges (1.3.0 pins them 
 
 ---
 
-## File Map
+## Finding code
 
-```
-app/api/
-  sessions/route.ts               GET  list all sessions
-  sessions/[id]/route.ts          GET/PATCH/DELETE session
-  sessions/[id]/context/route.ts  GET ?leafId= — context for a specific leaf
-  sessions/[id]/export/route.ts   GET exported HTML for a session
-  agent/new/route.ts              POST { cwd, message, toolNames?, provider?, modelId? }
-  agent/[id]/route.ts             GET state | POST any command
-  agent/[id]/events/route.ts      GET SSE stream
-  agent/running/route.ts          GET currently-running session ids
-  agent/running/events/route.ts   GET SSE stream of currently-running session ids
-  agent/tasks/route.ts            GET live task snapshots (running step, waiting dialogs, last outcome) for the Tasks page
-  calendar/route.ts               GET ?from=&to= (ms) prompts per session, scheduled runs and planned slots for the Tasks calendar
-  remote-access/route.ts          GET/PUT Tailscale remote-access setting (PUT only from loopback)
-  network-proxy/route.ts          GET/PUT the app's HTTP proxy setting (PUT only from this computer); test/route.ts POST a connection test
-  push/{config,subscribe,unsubscribe,test}/route.ts  Web Push key, device subscriptions, test send
-  relay/route.ts                  GET/PUT encrypted relay status and config (PUT local-only)
-  relay/pairing/**                POST pairing QR ticket, POST [id] approve/deny (local-only)
-  relay/devices/[id]/route.ts     DELETE revoke a paired phone (local-only)
-  auth/all-providers/route.ts     GET API-key provider list
-  auth/api-key/[provider]/route.ts GET/POST/DELETE provider API key status/storage
-  auth/login/[provider]/route.ts  GET OAuth/device-code SSE | POST manual code
-  auth/logout/[provider]/route.ts POST OAuth logout
-  auth/providers/route.ts         GET OAuth provider list
-  cwd/validate/route.ts           POST validate/select a cwd
-  default-cwd/route.ts            POST create ~/pi-cwd-YYYYMMDD
-  files/[...path]/route.ts        GET file contents for viewer
-  home/route.ts                   GET user home directory
-  models/route.ts                 GET { models, modelList, defaultModel }
-  models/enabled/route.ts         GET/PUT enabledModels switches for the Models panel
-  models/refresh/route.ts         POST fetch provider catalogs from pi.dev on demand
-  models/nonchat/route.ts         GET classifier + image models (with sign-in state) and the global Code mode choice
-  models-config/route.ts          GET/PUT — read/write ~/.pi/agent/models.json
-  models-config/catalog/route.ts  GET models.dev pricing presets
-  models-config/discover/route.ts POST fetch a configured provider's upstream model list
-  models-config/builtin-match/route.ts GET ?baseUrl=&modelId= built-in providers at that endpoint + pi's settings for the model
-  models-config/test/route.ts     POST test a configured model/provider
-  plugins/route.ts                GET/POST package plugin management
-  skills/route.ts                 GET/PATCH loaded skills and disable-model-invocation
-  skills/install/route.ts         POST install skills through npx skills add
-  skills/search/route.ts          GET/POST skills.sh search
-  scheduled-tasks/**              GET/POST tasks, PATCH/DELETE [id], POST [id]/run, GET [id]/runs, POST run seen, POST preview, GET events (SSE)
-  worktrees/route.ts              GET list / POST create / PUT switch branch / DELETE git worktrees
-  worktrees/fetch/route.ts        POST git fetch --prune + fresh branch lists
-  desktop/read-images/route.ts    POST read natively-picked images into attachment payloads
-  desktop/save/route.ts           POST copy a file to, or write bytes at, a natively-picked path
-  artifacts/settings/route.ts     GET/PUT the "artifacts in the side panel" prompt switch
-  session-title/settings/route.ts GET/PUT the "name sessions automatically" switch
-  artifacts/route.ts              GET ?q= artifacts across all sessions (Artifacts page)
-  artifacts/item/route.ts         GET ?session=&identifier= one artifact with every version
-  artifacts/file/route.ts         GET ?path= one written/edited file's calls | ?session=&toolCallId= a write's content
+Paths say what most files are: a route is `app/api/<url path>/route.ts`, server modules are in `lib/`, React in `components/` and `hooks/`, and most files open with a comment naming what they own. To find the doc for a file, search Topic Notes below for its path or glob. Files whose role the name does not give:
 
-lib/
-  app-model-runtime.ts createAppModelRuntime(): every ModelRuntime in the app, without the providers it must not offer (Google AI Ultra)
-  agent-client.ts      typed fetch helper for /api/agent commands
-  artifacts.ts         `:::artifact` scanner, markdown encoding, version collection
-  artifact-store.ts    client store shared by ChatWindow, message cards and the artifact panel
-  artifact-index.ts    server index of artifacts in every session file (Artifacts page)
-  artifact-settings.ts / artifact-guide-extension.ts  prompt switch file + `<artifacts>` prompt section
-  html-preview.ts      inline HTML/SVG/React preview detection, sandbox, srcdoc bootstrap, React document
-  preview-runtime.ts   loads public/preview-runtime/ (bundled React, Sucrase, Tailwind) for React previews
-  app-prefs.ts         APP_PREF_KEYS + typed localStorage accessors (SSR/private-mode safe)
-  desktop-connection.ts useDesktopConnection() — local server health probe for the reconnect banner
-  desktop-native.ts    native dialogs, open/reveal path, external links, save/import, window lifecycle
-  desktop-notify.ts    native completion notifications (skipped while the window is focused)
-  draft-store.ts       local draft persistence helpers
-  file-access.ts       allowed file roots for /api/files and worktrees
-  file-paths.ts        client/server path encoding helpers
-  enabled-models.ts    pure minimal-edit engine for the `enabledModels` pattern list
-  enabled-models-runtime.ts  SDK adapter: per-pattern resolution, provider kinds, settings IO
-  markdown.ts          shared markdown helpers
-  npx.ts               npx runner used by skill install
-  pi-types.ts          local structural types for pi SDK objects
-  network-proxy.ts    Settings › General › Network proxy: process.env + dispatcher rebuild; network-proxy-test.ts the connection test
-  rpc-manager.ts      AgentSessionWrapper + registry + startRpcSession
-  scheduled-tasks/    scheduler, runner, cron, store, run index for scheduled tasks (see docs/agents/scheduled-tasks.md)
-  session-reader.ts   SessionManager wrappers + path cache + buildSessionContext adapter
-  session-prompts.ts  every user prompt with its time and reply, read on demand for the Tasks calendar (fingerprint cache)
-  tool-presets.ts     PRESET_NONE/DEFAULT/FULL + getPresetFromTools()
-  types.ts            shared TypeScript types
-  normalize.ts        normalizeToolCalls() — field name mismatch between file format and our types
-  workspace-state.ts  persisted session/cwd/file-tab restore for desktop cold starts
-  worktree.ts         project/worktree resolution and git worktree operations
-
-components/
-  AppShell.tsx        layout + URL state + tab management
-  SessionSidebar.tsx  session tree + FileExplorer
-  ChatWindow.tsx      chat composition + completion sound wrapper
-  ChatInput.tsx       input bar + model/thinking/tools/compact controls
-  MessageView.tsx     renders one message (user/assistant/toolCall/toolResult)
-  BranchNavigator.tsx in-session branch switcher
-  MarkdownBody.tsx    markdown renderer
-  HtmlPreviewBlock.tsx / HtmlPreviewErrorBar.tsx  inline previews and their error strip
-  ArtifactCard.tsx / ArtifactPanel.tsx / ArtifactView.tsx / artifact-tabs.ts  artifact card in messages, right-panel tab, shared viewer
-  artifacts/          Artifacts page (cross-session list, search, preview) and its sidebar row
-  ModelsConfig.tsx    modal for editing models.json (opened from sidebar bottom)
-  EnabledModelsSection.tsx  model switches inside ModelsConfig, backed by enabledModels
-  AgentsConfig.tsx    built-in subagent toggle + agent profile editor
-  PluginsConfig.tsx   modal for installed package plugins
-  SkillsConfig.tsx    modal for loaded/search/installable skills
-  scheduled/          Scheduled page (list, detail, editor, run history) and its sidebar row
-  tasks/              Tasks page (waiting / running / recent across projects), its Calendar mode (TaskCalendar, calendar-helpers) and its sidebar row
-  RemoteAccessSection.tsx  Settings › General › Remote access (Tailscale) and "Notify this device"
-  RelaySection.tsx    Settings › General › Remote relay: relay config, pairing QR, approvals, paired phones
-  SettingsPanel.tsx   settings dialog; its General tab hosts the app intro, Version & Updates and the desktop-only switches
-  AppUpdatesSection.tsx  Version & Updates block at the top of General
-  desktop/DesktopAppSection.tsx  window/tray prefs; renders nothing outside Tauri
-  FileExplorer.tsx    file tree inside sidebar
-  FileIcons.tsx       file icon helpers
-  FileViewer.tsx      file content in a tab
-  TabBar.tsx          tab bar (Chat + open file tabs)
-  TerminalDock.tsx    terminals below the chat (bottom position): tabs, resize, collapse
-  TerminalHost.tsx    moves a terminal's DOM node between the right panel and the dock without remounting
-  TerminalMenu.tsx    the terminals' "…" menu: restart, position (right / bottom)
-
-hooks/
-  useAgentSession.ts       messages, streaming, SSE, fork/navigate, reconciliation; built-in slash commands (/session, bare /mcp)
-  useAudio.ts              completion sound + AudioContext unlock
-  useDragDrop.ts           shared drag/drop state
-  useIsMobile.ts           responsive breakpoint
-  useScheduledTasks.ts     shared store + SSE for scheduled tasks
-  useKeyboardShortcuts.ts  Esc stops the running agent unless a field or nearer handler took it; Ctrl+Alt+N
-  useResizablePanel.ts     drag/keyboard panel size kept per key; persistClamp: false never saves a short window's clamp
-  useTheme.ts              theme state
-```
+- `lib/app-model-runtime.ts`: `createAppModelRuntime()`, every ModelRuntime in the app, without the providers it must not offer (Google AI Ultra).
+- `lib/pi-types.ts`: local structural types for pi SDK objects.
+- `lib/workspace-state.ts`: session / cwd / file-tab restore for desktop cold starts.
+- `components/TerminalHost.tsx`: moves a terminal's DOM node between the right panel and the dock without remounting.
 
 ---
 
@@ -222,6 +103,7 @@ Upstream modules this fork never wired in were deleted (2026-12), with upstream'
 - [artifacts.md](docs/agents/artifacts.md): inline HTML/SVG/React previews and `:::artifact` blocks, output vs process files on the Artifacts page: what renders where, the sandbox rules and the desktop `about:srcdoc` allowance, the auto-run rule for scripted pages, the bundled React runtime (inlined, because sandboxed frames cannot reach localhost; `npm run preview-runtime` regenerates it), the fix flow and the prompt switch, the cross-session Artifacts page. Files: `lib/artifacts.ts`, `lib/artifact-store.ts`, `lib/artifact-index.ts`, `lib/file-output-role.ts`, `lib/artifact-file-roles.ts`, `lib/artifact-favorites.ts`, `components/artifacts/**`, `lib/html-preview.ts`, `lib/html-preview-stream.ts`, `lib/preview-theme-kit.ts`, `lib/artifact-settings.ts`, `lib/artifact-guide-extension.ts`, `hooks/useArtifactPublisher.ts`, `hooks/useHtmlPreviewFrame.ts`, `lib/preview-runtime.ts`, `scripts/build-preview-runtime.mjs`, `public/preview-runtime/`, `components/Artifact*.tsx`, `components/HtmlPreview*.tsx`, `components/artifact-tabs.ts`, `app/api/artifacts/**`, `is_inline_frame_document` in `src-tauri/src/lib.rs`.
 - [remote-relay.md](docs/remote-relay.md): the end-to-end encrypted relay (Noise IK over a dumb relay, phone shell + tunnel service worker, pairing, request mark). Files: `lib/relay/**`, `relay/` (server, Docker), `relay-shell/` (`npm run relay:shell`), `app/api/relay/**`, `components/RelaySection.tsx`, `e2e/relay.mjs`; deploying: [remote-relay-deploy.md](docs/remote-relay-deploy.md). A request carrying the relay mark comes from a paired phone: it is never local (`isLocalRequest`), and local-only routes must ask `isLocalRequest()`, never a loopback Host.
 - [terminal.md](docs/terminal.md): workspace terminals: right or bottom position and how a move keeps the shell, lifecycle and leases, transport. Files: `components/Terminal*.tsx`, `components/terminal-tab-state.ts`, `lib/terminal-*.ts`, `app/api/terminal/**`, `e2e/terminal*.mjs`.
+- [side-sessions.md](docs/agents/side-sessions.md): side chats (`/side`, the composer's Side chat button, "Ask in side chat"): the copied file and its `pi-web:side` entry, the parent's tool pin as pi's allow-list, the boundary message, no built-in extensions. Files: `createSideSession()` in `lib/session-fork.ts`, `lib/side-session.ts`, `startSideChat()` in `hooks/useAgentSession.ts`.
 - [client-platform.md](docs/agents/client-platform.md): mobile software keyboard and viewport height, completion sound. Files: `hooks/useViewportHeight.ts`, `hooks/useAudio.ts`, the keyboard-open CSS.
 
 Fork notes:
@@ -239,26 +121,26 @@ Fork notes:
 - Idle timeout: 10 minutes. Concurrent `startRpcSession()` calls share a single start Promise (`globalThis.__piStartLocks`)
 
 ### Hard rules
-Each one undid a real regression; the linked note has the reasoning.
-- `AgentSessionWrapper.isRunning()` ORs in `inner.isIdle === false`; dropping it evicts wrappers mid-retry. ([fork-sessions](docs/agents/fork-sessions.md))
-- Never assign `agent.state.systemPrompt` (a getter since pi 0.86). Exact prompts go only through `lib/exact-system-prompt.ts`; do not add a second path. ([fork-tools-subagents](docs/agents/fork-tools-subagents.md))
+Each one undid a real regression; the linked note has the reasoning, and `test:` names the check that fails when the rule is broken. A rule without one is held only by review: give it a check before adding prose.
+- `AgentSessionWrapper.isRunning()` ORs in `inner.isIdle === false`; dropping it evicts wrappers mid-retry. test: `lib/idle-session-cap.test.mjs`. ([fork-sessions](docs/agents/fork-sessions.md))
+- Never assign `agent.state.systemPrompt` (a getter since pi 0.86). Exact prompts go only through `lib/exact-system-prompt.ts`; do not add a second path. test: `lib/rpc-manager.test.mjs`. ([fork-tools-subagents](docs/agents/fork-tools-subagents.md))
 - `useAgentSession`: keep the monotonic request ids, `fetchWithRetry` for the session load, `seedStreamingSnapshot()`, the render-phase scroll save, and the `sessionHookMountedRef` re-assert before `maintainEventsConnected()`. ([fork-sessions](docs/agents/fork-sessions.md))
 - The composer sends exactly one `onSend` per submit; a second raw send restores the text into the box. ([fork-sessions](docs/agents/fork-sessions.md))
-- Do not re-add the legacy `auto_compaction_*` event cases or a manual DeepSeek xhigh clamp. ([fork-sessions](docs/agents/fork-sessions.md))
+- Do not re-add the legacy `auto_compaction_*` event cases or a manual DeepSeek xhigh clamp. test: `hooks/useAgentSession.events-086.test.mjs`, `scripts/hard-rules.test.mjs`. ([fork-sessions](docs/agents/fork-sessions.md))
 - `enabledModels`: never compare patterns as strings, never assume `provider/*` covers a provider, never rebuild the list from `getAvailable()`; every toggle is a minimal edit and only `resync` repairs entries. ([fork-models](docs/agents/fork-models.md))
 - Provider catalogs refresh over the network only when the user presses "Refresh catalog". ([fork-models](docs/agents/fork-models.md))
 - Credential deletes go through `removeStoredCredentialIfType()`, and both provider lists refresh after any auth change. ([fork-models](docs/agents/fork-models.md))
 - Built-in subagent profiles are switched off by name in `disabledBuiltIns`, never copied out to a `.md`; keep `SUBAGENT_NOTIFICATION_PREFIX` in code. ([fork-tools-subagents](docs/agents/fork-tools-subagents.md))
 - Never give one iframe both `allow-scripts` and `allow-same-origin`; keep `SERVE_EXT_TO_MIME` in `getServeMime`. ([fork-files-security](docs/agents/fork-files-security.md))
 - Manual-code OAuth handshake tokens are `crypto.randomUUID()`. The auth throttle stays global, and its reset window stays longer than the max delay. ([fork-files-security](docs/agents/fork-files-security.md))
-- No literal `homedir()` in session-scanner fs calls; use `userHome()`. ([fork-sessions](docs/agents/fork-sessions.md))
+- No literal `homedir()` in session-scanner fs calls; use `userHome()`. test: `scripts/hard-rules.test.mjs`. ([fork-sessions](docs/agents/fork-sessions.md))
 - Native-dialog routes (`/api/desktop/*`, `?type=import`) require the per-process desktop token; never a static token or User-Agent check. `read-images` derives its cap from `MAX_ATTACHED_IMAGES`. ([fork-desktop](docs/agents/fork-desktop.md))
 - Open local paths with `explorer.exe` on Windows, never `cmd.exe /C start`. ([fork-desktop](docs/agents/fork-desktop.md))
 - Native popup menus are built in Rust (`show_popup_menu`); do not go back to the JS `Menu` API. ([fork-desktop](docs/agents/fork-desktop.md))
-- `tauri-plugin-*` crates and `@tauri-apps/plugin-*` packages stay on the same minor; fix drift in `Cargo.lock`, never by pinning npm down. ([fork-desktop](docs/agents/fork-desktop.md))
-- Window state flags are `SIZE | POSITION | MAXIMIZED`; never `VISIBLE` or `DECORATIONS`. ([fork-desktop](docs/agents/fork-desktop.md))
-- After an SDK bump run `npm run desktop:prepare && npm run desktop:verify`; never hard-code a nested staging destination; keep all three Windows `node_modules` guards. ([fork-desktop](docs/agents/fork-desktop.md))
-- The staged payload must carry no `.pi/`, no `Bearer ak_`, no armoured private key and no `src-tauri/target` leftover: `outputFileTracingExcludes` is inert on Windows, so the load-bearing defence is the pre-trace cleanup plus the throwing scan in `scripts/prepare-desktop.mjs` (`scripts/packaged-payload.mjs`). ([fork-desktop](docs/agents/fork-desktop.md))
+- `tauri-plugin-*` crates and `@tauri-apps/plugin-*` packages stay on the same minor; fix drift in `Cargo.lock`, never by pinning npm down. test: `scripts/release-workflows.test.mjs`. ([fork-desktop](docs/agents/fork-desktop.md))
+- Window state flags are `SIZE | POSITION | MAXIMIZED`; never `VISIBLE` or `DECORATIONS`. test: `scripts/hard-rules.test.mjs`. ([fork-desktop](docs/agents/fork-desktop.md))
+- After an SDK bump run `npm run desktop:prepare && npm run desktop:verify`; never hard-code a nested staging destination; keep all three Windows `node_modules` guards. test: `scripts/stage-package.test.mjs`, `scripts/windows-overwrite-install.test.mjs`. ([fork-desktop](docs/agents/fork-desktop.md))
+- The staged payload must carry no `.pi/`, no `Bearer ak_`, no armoured private key and no `src-tauri/target` leftover: `outputFileTracingExcludes` is inert on Windows, so the load-bearing defence is the pre-trace cleanup plus the throwing scan in `scripts/prepare-desktop.mjs` (`scripts/packaged-payload.mjs`). test: `scripts/packaged-payload.test.mjs`. ([fork-desktop](docs/agents/fork-desktop.md))
 - Layout: the center column contains topbar and chat; the right-panel block is a full-height sibling inside the outer row; no `paddingLeft: sidebarResizer.width` on the topbar. Pinned by `components/AppShell.right-panel-row.test.mjs`. ([fork-ui](docs/agents/fork-ui.md))
 - `SettingsPanel` keeps the `onBusyChange` guard so a desktop update cannot be dismissed mid-install. ([fork-ui](docs/agents/fork-ui.md))
 - Chats own a server-created folder under the chat root (a new chat is requested with the root, never a path built in the browser); `workspaceKind` / `chatFolder` come from the server, and chats stay out of project trust / worktrees / project files / terminals / the right panel. Server policy keeps a chat off the shell, with file tools confined to its folder, `read` also opening skills and files the user named in their own message (read-only), MCP tools limited to those their server marks read-only, no extension tool the user has not allowed, and context-file-free, even for persisted sessions. Only the per-chat unlock (`pi-web:chat-unlock`, never on a network-exposed server) lifts that. Legacy chats (the old shared `chat-workspace` cwd) keep their old policy. ([fork-chat-workspace](docs/agents/fork-chat-workspace.md))
