@@ -328,18 +328,10 @@ fn is_launchable_path(path: &Path) -> bool {
             .extension()
             .and_then(|extension| extension.to_str())
             .is_some_and(|extension| extension.eq_ignore_ascii_case("js"));
-    if by_extension {
-        return true;
-    }
-    // Finder opens an executable file in Terminal and runs it.
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt as _;
-        if let Ok(metadata) = fs::metadata(path) {
-            return metadata.is_file() && metadata.permissions().mode() & 0o111 != 0;
-        }
-    }
-    false
+    // Only the extension decides, never the mode bits: exFAT / FAT / NTFS
+    // volumes report every file as 0777, so an execute-bit check would refuse
+    // every PDF on a USB drive.
+    by_extension
 }
 
 #[tauri::command]
@@ -1028,16 +1020,15 @@ mod launch_guard_tests {
 
     #[cfg(unix)]
     #[test]
-    fn an_executable_file_is_launchable() {
+    fn the_execute_bit_alone_does_not_block_a_document() {
+        // A removable drive reports every file as 0777.
         use std::os::unix::fs::PermissionsExt as _;
         let dir = std::env::temp_dir().join(format!("pi-launch-guard-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
-        let script = dir.join("script");
-        std::fs::write(&script, "#!/bin/sh\n").unwrap();
-        std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755)).unwrap();
-        assert!(is_launchable_path(&script));
-        std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o644)).unwrap();
-        assert!(!is_launchable_path(&script));
+        let document = dir.join("report.pdf");
+        std::fs::write(&document, "%PDF-1.4\n").unwrap();
+        std::fs::set_permissions(&document, std::fs::Permissions::from_mode(0o777)).unwrap();
+        assert!(!is_launchable_path(&document));
         std::fs::remove_dir_all(&dir).unwrap();
     }
 }
