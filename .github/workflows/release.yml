@@ -153,21 +153,27 @@ jobs:
           tagName: v__VERSION__
           releaseName: pi-agent-desktop v__VERSION__
           releaseBody: |
-            ## Pi Agent Desktop 0.9.3
+            ## Pi Agent Desktop 0.9.4
 
             ### Improved
 
-            - **Faster startup on Windows.** The window no longer waits for the agent runtime to load before it appears, and the bundled server opens about half as many files at startup, which matters most where antivirus software scans every file opened. If startup is still slow for you, please attach `server.log` to [#299](https://github.com/abcwyc/pi-agent-desktop/issues/299).
+            - **More files highlighted.** The file pane now highlights Verilog, VHDL, Tcl, CMake, Makefile, Solidity and many other source and config files, the same way chat code blocks already did.
+            - **Update check uses your token.** When `GITHUB_TOKEN` or `GH_TOKEN` is set (on macOS, exported in your login shell is enough), the update check uses it instead of GitHub's shared anonymous quota, and a rate-limit error now says when it resets.
+            - **Tighter security.** Shells, MCP servers and terminals the app starts no longer inherit its internal token or variables (so `npm install` no longer skips devDependencies), and "Open with default app" refuses programs and installers. Files on USB sticks and external drives still open normally.
+            - **Steadier background work.** A scheduled task no longer runs twice when two app processes race, and a session refresh no longer misses a very large entry written by another process.
 
             Bundled components: pi 1.10.0, pi-web 0.15.0 with upstream fixes through 0.21.0.
 
             ---
 
-            ## Pi Agent Desktop 0.9.3
+            ## Pi Agent Desktop 0.9.4
 
             ### 改进
 
-            - **启动更快。** 窗口不再等 agent 运行时加载完才出现；内置服务启动时打开的文件减少约一半，在会逐个扫描文件的杀毒软件下（主要是 Windows）效果最明显。如果启动仍然很慢，欢迎把 `server.log` 附到 [#299](https://github.com/abcwyc/pi-agent-desktop/issues/299)。
+            - **更多文件高亮。** 文件面板现在为 Verilog、VHDL、Tcl、CMake、Makefile、Solidity 等更多源码和配置文件着色，与聊天里的代码块一致。
+            - **更新检查用 token。** 设置了 `GITHUB_TOKEN` 或 `GH_TOKEN`（macOS 上在登录 shell 里 export 即可）时，检查更新改用它，不再占用 GitHub 共享的匿名额度；遇到限流时会提示何时恢复。
+            - **安全加固。** 应用启动的 shell、MCP 服务器和终端不再继承它内部的 token 和环境变量（`npm install` 也不再跳过 devDependencies）；「用默认应用打开」会拒绝程序和安装包，U 盘和外接硬盘上的文件照常可以打开。
+            - **后台更稳。** 两个应用进程同时运行时，定时任务不会再被执行两次；会话刷新也不会再漏掉其他进程写入的超大条目。
 
             内置组件版本：pi 1.10.0、pi-web 0.15.0（含上游至 0.21.0 的修复）。
           releaseDraft: true
