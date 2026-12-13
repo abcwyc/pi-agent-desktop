@@ -5,15 +5,16 @@
 // carries none up front, and one language registers in about 1 ms. A language
 // registers the ones it builds on (tsx: jsx and typescript) into the same core
 // instance PrismLight renders with. Ported from upstream pi-web (#1861); the
-// fork adds the extra spellings in FENCE_ALIASES (issue #300).
+// fork adds the extra spellings in FENCE_ALIASES (issue #300), and the file
+// viewer names a file's language here too, from its path (fileLanguage, #307).
 
 import { refractor } from "refractor/core";
 import { PRISM_LANGUAGE_ALIASES, PRISM_LANGUAGE_MODULES } from "./prism-language-table";
 
 /**
- * Fence spellings and files-API language names Prism does not register itself,
- * mapped to a module of PRISM_LANGUAGE_MODULES. Prism's own aliases (sh, py, ts,
- * yml, …) are in PRISM_LANGUAGE_ALIASES and need no entry here.
+ * Fence spellings and file extensions Prism does not register itself, mapped to
+ * a module of PRISM_LANGUAGE_MODULES. Prism's own aliases (sh, py, ts, yml, …)
+ * are in PRISM_LANGUAGE_ALIASES and need no entry here.
  */
 const FENCE_ALIASES: Record<string, string> = {
   zsh: "bash",
@@ -60,6 +61,24 @@ const FENCE_ALIASES: Record<string, string> = {
   cfg: "ini",
   gnumakefile: "makefile",
   mk: "makefile",
+  // Extensions a fence may also be tagged with.
+  rs: "rust",
+  pl: "perl",
+  mm: "objectivec",
+  hh: "cpp",
+  hxx: "cpp",
+  vh: "verilog",
+  svh: "verilog",
+  // Synopsys/Xilinx timing and pin constraints are Tcl.
+  sdc: "tcl",
+  xdc: "tcl",
+  hrl: "erlang",
+  el: "lisp",
+  scm: "scheme",
+  fsx: "fsharp",
+  fish: "bash",
+  psm1: "powershell",
+  env: "bash",
 };
 
 /** Names that mean "no highlighting" rather than a language Prism lacks. */
@@ -122,4 +141,49 @@ export function loadPrismLanguage(lang: string | undefined): Promise<void> {
     loads.set(source, loading);
   }
   return loading;
+}
+
+/**
+ * Extensions whose files mean something other than the fence of that name, or
+ * that FileViewer treats specially. "html" and "markdown" turn on its Preview,
+ * so templates that are not pages take "markup".
+ */
+const FILE_EXTENSION_LANGUAGES: Record<string, string> = {
+  // Prism's "v" is the V language; a .v file is Verilog.
+  v: "verilog",
+  // Objective-C and MATLAB both use .m, and either grammar miscolors the other.
+  m: "text",
+  // nginx, Apache and tmux configs are not INI (a `conf` fence still is).
+  conf: "text",
+  html: "html", htm: "html", md: "markdown", mdx: "markdown", markdown: "markdown",
+  vue: "markup", svelte: "markup", astro: "markup",
+  // Prism files XML under markup; the viewer's status line says xml.
+  xml: "xml",
+};
+
+/** Whole file names (lowercased) that carry their language without an extension. */
+const FILE_NAME_LANGUAGES: Record<string, string> = {
+  dockerfile: "docker",
+  makefile: "makefile",
+  gnumakefile: "makefile",
+  "cmakelists.txt": "cmake",
+  ".env": "bash",
+};
+
+/**
+ * The language FileViewer shows a file in, from its path: a Prism module name
+ * (or "html", "markdown", "xml"), or "text". The files API sends no language,
+ * so this is the only table, and it reaches every language Prism ships.
+ */
+export function fileLanguage(filePath: string): string {
+  const base = (filePath.split(/[\\/]/).pop() ?? "").toLowerCase();
+  if (Object.hasOwn(FILE_NAME_LANGUAGES, base)) return FILE_NAME_LANGUAGES[base];
+  if (base.startsWith("dockerfile.")) return "docker";
+  if (base.startsWith(".env.")) return "bash";
+  const dot = base.lastIndexOf(".");
+  // A name without an extension is not a language, even one spelled like it.
+  if (dot < 0) return "text";
+  const ext = base.slice(dot + 1);
+  if (Object.hasOwn(FILE_EXTENSION_LANGUAGES, ext)) return FILE_EXTENSION_LANGUAGES[ext];
+  return moduleOf(prismLanguageName(ext)) ?? "text";
 }
