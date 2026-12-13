@@ -36,9 +36,9 @@ const textExtensions = extensionMap.properties
   .filter((ext) => ext !== "pdf" && ext !== "docx");
 assert.ok(textExtensions.includes("ts") && textExtensions.every(Boolean), "EXT_TO_LANGUAGE keys not read");
 
-async function languageOf(name) {
+async function languageOf(name, content = "x\n") {
   const filePath = path.join(root, name);
-  fs.writeFileSync(filePath, "x\n");
+  fs.writeFileSync(filePath, content);
   const segments = filePath.replace(/\\/g, "/").split("/").filter(Boolean);
   const response = await GET(
     new NextRequest("http://localhost/api/files/x?type=read"),
@@ -75,6 +75,21 @@ test("JSX gets its tags colored and an ambiguous extension stays plain", async (
   }
   assert.equal(await languageOf("analysis.R"), "r");
   assert.equal(await languageOf("plot.m"), "text");
+});
+
+test("hardware description files get their Prism grammar, regardless of extension case (#307)", async () => {
+  for (const name of ["counter.v", "defines.vh", "counter.SV", "defines.svh"]) {
+    const content = "module counter; endmodule\n";
+    const language = await languageOf(name, content);
+    assert.equal(language, "verilog", name);
+    assert.match(JSON.stringify(refractor.highlight(content, language)), /"className":\["token","keyword"\]\},"children":\[\{"type":"text","value":"module"/, name);
+  }
+  for (const name of ["counter.vhd", "counter.vhdl"]) {
+    const content = "entity counter is end entity;\n";
+    const language = await languageOf(name, content);
+    assert.equal(language, "vhdl", name);
+    assert.match(JSON.stringify(refractor.highlight(content, language)), /"className":\["token","keyword"\]\},"children":\[\{"type":"text","value":"entity"/, name);
+  }
 });
 
 test("a binary file without a preview answers binary, never its bytes as text (#1401)", async () => {
