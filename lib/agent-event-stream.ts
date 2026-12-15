@@ -151,6 +151,19 @@ export function countAgentEventStreams(): number {
   return activeStreamClosers.size;
 }
 
+/**
+ * The error this stream ends a response with on purpose (shutdown, a client too far behind).
+ * Named `AbortError` because that is the only name Next's `pipeToNodeResponse` treats as a
+ * normal end: it still destroys the socket with it (the destination writer's `abort`), but
+ * returns instead of rethrowing it as "failed to pipe response", which `onRequestError`
+ * would report as a server error although nothing failed.
+ */
+export function agentEventStreamClosedError(message: string): Error {
+  const error = new Error(message);
+  error.name = "AbortError";
+  return error;
+}
+
 function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
 }
@@ -202,7 +215,7 @@ export function createAgentEventStream(
         unsubscribe = null;
         if (abortHandler) req.signal.removeEventListener("abort", abortHandler);
         if (closeController === "error") {
-          try { controller.error(reason ?? new Error("pi-web server shutting down")); } catch { /* already closed */ }
+          try { controller.error(reason ?? agentEventStreamClosedError("pi-web server shutting down")); } catch { /* already closed */ }
         } else if (closeController) {
           try { controller.close(); } catch { /* stream already closed */ }
         }
@@ -241,7 +254,7 @@ export function createAgentEventStream(
           logBackpressure(sessionId, queuedBytes, backlogLimitBytes, droppedEvents, true);
           cleanup(
             "error",
-            new Error(`pi-web agent event stream closed: client backlog exceeded ${Math.round(backlogLimitBytes / 1024)} KB`),
+            agentEventStreamClosedError(`pi-web agent event stream closed: client backlog exceeded ${Math.round(backlogLimitBytes / 1024)} KB`),
           );
           return;
         }

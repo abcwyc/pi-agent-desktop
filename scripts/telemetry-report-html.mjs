@@ -181,7 +181,8 @@ function errorTable(errors) {
     <td class="num">${integer.format(error.times)}</td>
     <td><span class="tag">${error.source === "client" ? "页面" : "服务端"}</span></td>
     <td class="error-main">
-      <div><strong>${escapeHtml(error.kind)}</strong> ${escapeHtml(error.message)}</div>
+      <div><strong>${escapeHtml(error.kind)}</strong> ${escapeHtml(error.message.split("\n", 1)[0])}</div>
+      ${error.message.includes("\n") ? `<pre>${escapeHtml(error.message.slice(error.message.indexOf("\n") + 1))}</pre>` : ""}
       ${error.where ? `<div class="muted small">${escapeHtml(error.where)}</div>` : ""}
       ${error.stack ? `<details><summary>调用栈</summary><pre>${escapeHtml(error.stack)}</pre></details>` : ""}
     </td>
