@@ -1,0 +1,53 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { createJiti } from "jiti";
+
+const jiti = createJiti(import.meta.url, {
+  jsx: { runtime: "automatic" },
+  tsconfigPaths: true,
+});
+const { computeProjectMenuLayout } = await jiti.import("./ComposerProjectChip.tsx");
+
+test("clamps upward popover height to the space above the composer chip", () => {
+  // Terminal dock pushes the chip up into the upper half of the viewport.
+  const layout = computeProjectMenuLayout(
+    { top: 280, right: 420, bottom: 308, left: 260, width: 160 },
+    { width: 1440, height: 900 },
+    false,
+  );
+  assert.equal(layout.openAbove, true);
+  assert.equal(layout.maxHeight, 266);
+  assert.equal(layout.style.position, "fixed");
+  assert.equal(layout.style.bottom, 626);
+});
+
+test("flips below the chip when space above is too small and space below is larger", () => {
+  const layout = computeProjectMenuLayout(
+    { top: 140, right: 420, bottom: 168, left: 260, width: 160 },
+    { width: 1440, height: 900 },
+    false,
+  );
+  assert.equal(layout.openAbove, false);
+  assert.equal(layout.maxHeight, 420);
+  assert.equal(layout.style.top, 174);
+});
+
+test("never exceeds available viewport height when the window is compressed", () => {
+  const layout = computeProjectMenuLayout(
+    { top: 100, right: 320, bottom: 128, left: 160, width: 160 },
+    { width: 1000, height: 220 },
+    false,
+  );
+  assert.equal(layout.openAbove, true);
+  assert.ok(layout.maxHeight <= 86, `expected maxHeight <= 86, got ${layout.maxHeight}`);
+});
+
+test("uses full-width margins on mobile", () => {
+  const layout = computeProjectMenuLayout(
+    { top: 520, right: 180, bottom: 548, left: 16, width: 164 },
+    { width: 390, height: 700 },
+    true,
+  );
+  assert.equal(layout.style.left, 8);
+  assert.equal(layout.style.right, 8);
+});
