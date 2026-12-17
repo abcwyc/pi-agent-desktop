@@ -184,8 +184,8 @@ const SVG_OPEN_RE = /<svg\b[^>]*>/i;
  * (thumbnails) or as a file (download), where the page's variables do not
  * exist. SVG without kit use, and a self-closing `<svg/>`, are returned as is.
  */
-export function themeKitSvgSource(svg: string, kit: PreviewThemeKit): string {
-  if (!usesThemeKit(svg)) return svg;
+export function themeKitSvgSource(svg: string, kit: PreviewThemeKit, includeKit = usesThemeKit(svg)): string {
+  if (!includeKit) return svg;
   const open = SVG_OPEN_RE.exec(svg);
   if (!open || open[0].endsWith("/>")) return svg;
   const end = open.index + open[0].length;

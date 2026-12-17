@@ -16,6 +16,7 @@ import { copyText } from "@/lib/clipboard";
 import { ImagePreview } from "./ImagePreview";
 import { MermaidBlock, CodeBlock } from "./MermaidBlock";
 import { HtmlPreviewBlock } from "./HtmlPreviewBlock";
+import { InlineSvg, ReportDiagram } from "./InlineSvg";
 import { ChartBlock } from "./ChartBlock";
 import { CHART_FENCE_LANGS } from "@/lib/chart-spec";
 import { htmlPreviewKind } from "@/lib/html-preview";
@@ -269,6 +270,9 @@ function buildComponents(
           return <ChartBlock code={raw.replace(/\n$/, "")} isStreaming={isStreaming} fixable={assistantText} />;
         }
         const previewKind = htmlPreviewKind(lang, raw);
+        if (previewKind === "svg") {
+          return <InlineSvg code={raw.trim()} isStreaming={isStreaming} />;
+        }
         if (previewKind) {
           return (
             <HtmlPreviewBlock
@@ -396,6 +400,9 @@ export const MarkdownBody = memo(function MarkdownBody({ children, className, is
   return (
     <div className={["markdown-body", "markdown-bidi", className].filter(Boolean).join(" ")}>
       {body}
+      {artifacts && !isStreaming && cwd && onOpenFile && /\.html?\b/i.test(markdown) && (
+        <ReportDiagram markdown={markdown} cwd={cwd} />
+      )}
     </div>
   );
 });

@@ -5,6 +5,8 @@ import { useI18n } from "@/hooks/useI18n";
 import { shouldInlineArtifact, versionIndexOf, type ArtifactBlock, type ArtifactType } from "@/lib/artifacts";
 import { openArtifact, useActiveArtifactSession, useHasArtifactOpener, useSessionArtifact } from "@/lib/artifact-store";
 import { HtmlPreviewBlock } from "./HtmlPreviewBlock";
+import { InlineSvg } from "./InlineSvg";
+import { htmlPreviewKind } from "@/lib/html-preview";
 import { CodeBlock, MermaidBlock } from "./MermaidBlock";
 
 export const ARTIFACT_TYPE_LABEL: Record<ArtifactType, string> = {
@@ -49,6 +51,14 @@ export function ArtifactTypeIcon({ type, size = 16 }: { type: ArtifactType; size
  * runnable content becomes a card that opens the side panel.
  */
 export function ArtifactCard({ block, isStreaming }: { block: ArtifactBlock; isStreaming?: boolean }) {
+  // Images never mount the panel opener, even while their source is streaming.
+  if (block.type === "svg" || (block.type === "html" && htmlPreviewKind("html", block.content) === "svg")) {
+    return <InlineSvg code={block.content.trim()} title={block.title} isStreaming={isStreaming && !block.complete} />;
+  }
+  return <DocumentCard block={block} isStreaming={isStreaming} />;
+}
+
+function DocumentCard({ block, isStreaming }: { block: ArtifactBlock; isStreaming?: boolean }) {
   const { t } = useI18n();
   const sessionId = useActiveArtifactSession();
   const entry = useSessionArtifact(sessionId, block.identifier);
@@ -72,7 +82,7 @@ export function ArtifactCard({ block, isStreaming }: { block: ArtifactBlock; isS
       sawGeneratingRef.current = true;
       // A page is drawn in the panel while it is written, so its tab is staged
       // when the writing starts, not when it ends. Staging never opens a closed panel.
-      if (!stagedRef.current && (block.type === "html" || block.type === "svg")) {
+      if (!stagedRef.current && block.type === "html" && block.content.trim()) {
         stagedRef.current = true;
         openArtifact({ identifier: block.identifier, title: block.title, auto: true, reveal: false });
       }
@@ -93,9 +103,9 @@ export function ArtifactCard({ block, isStreaming }: { block: ArtifactBlock; isS
       title: block.title,
       ...(versionIndex >= 0 ? { version: versionIndex + 1 } : {}),
       auto: true,
-      reveal: false,
+      reveal: true,
     });
-  }, [generating, block.complete, block.type, block.identifier, block.title, versionIndex]);
+  }, [generating, block.complete, block.type, block.content, block.identifier, block.title, versionIndex]);
 
   useEffect(() => () => {
     if (readyTimerRef.current) clearTimeout(readyTimerRef.current);
@@ -157,7 +167,7 @@ function InlineArtifact({
       {t("artifacts.open")}
     </button>
   ) : undefined;
-  if (block.type === "html" || block.type === "svg" || block.type === "react") {
+  if (block.type === "html" || block.type === "react") {
     return <HtmlPreviewBlock code={block.content} lang={block.lang} kind={block.type} isStreaming={streaming} headerAction={action} />;
   }
   if (block.type === "mermaid") {

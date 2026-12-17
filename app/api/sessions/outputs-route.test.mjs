@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
@@ -35,10 +35,32 @@ test("only current, successful local outputs reach the workspace", async (t) => 
     add({ role: "toolResult", toolCallId, toolName: "write", isError: path === "failed.md", content: [] });
   }
   await writeFile(join(cwd, "图 表.pdf"), "file");
-  add({ role: "assistant", content: [{ type: "text", text: "[下载](图%20表.pdf), failed.md failed" }] });
-  assert.deepEqual(await outputs(), ["report.md", "图 表.pdf"].map((name) => join(cwd, name).replaceAll("\\", "/")));
+  await writeFile(join(cwd, "report.html"), "<!doctype html><html><body><svg></svg></body></html>");
+  add({ role: "assistant", content: [{ type: "text", text: "[下载](图%20表.pdf), [网页](report.html), failed.md failed" }] });
+  assert.deepEqual(await outputs(), ["report.md", "图 表.pdf", "report.html"].map((name) => join(cwd, name).replaceAll("\\", "/")));
+
+  const report = join(cwd, "report.html");
+  const original = await stat(report);
+  const started = Math.ceil(original.birthtimeMs) + 1;
+  await new Promise((resolve) => setTimeout(resolve, 30));
+  add({ role: "user", content: "Regenerate it", timestamp: started });
+  await writeFile(report, "<!doctype html><html><body>Revised</body></html>");
+  add({ role: "assistant", content: [{ type: "text", text: "Updated `" + report.replaceAll("\\", "/") + "`" }] });
+  assert.deepEqual(await outputs(), [report.replaceAll("\\", "/")]);
 
   add({ role: "user", content: "Explain the report", timestamp: Date.now() + 1000 });
-  add({ role: "assistant", content: [{ type: "text", text: "See report.md" }] });
+  add({ role: "assistant", content: [{ type: "text", text: "See report.md and report.html" }] });
   assert.deepEqual(await outputs(), []);
+
+  add({ role: "user", content: "重新展示饼图", timestamp: Date.now() + 1000 });
+  add({ role: "assistant", content: [{ type: "text", text: "饼图 [报告](report.html)" }] });
+  assert.deepEqual(await outputs(), [report.replaceAll("\\", "/")]);
+
+  const { HTML_REDIRECT } = await jiti.import("../../../lib/workspace-html.ts");
+  add({ role: "user", content: "再来一次", timestamp: Date.now() + 1000 });
+  add({ role: "assistant", content: [{ type: "toolCall", id: "launch", name: "bash",
+    arguments: { command: 'cd "' + cwd.replaceAll("\\", "/") + '" && cmd //c start "" "report.html" && echo opened' } }] });
+  add({ role: "toolResult", toolCallId: "launch", toolName: "bash", isError: true, content: [{ type: "text", text: HTML_REDIRECT }] });
+  add({ role: "assistant", content: [{ type: "text", text: "Done" }] });
+  assert.deepEqual(await outputs(), [report.replaceAll("\\", "/")]);
 });

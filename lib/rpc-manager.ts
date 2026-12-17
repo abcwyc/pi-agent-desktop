@@ -85,6 +85,7 @@ import { resolveShellTools } from "./powershell-settings";
 import { CHAT_ONLY_RESOURCE_LOADER_OPTIONS, contextFilesSystemPrompt } from "./chat-only";
 import { createExactSystemPromptExtension } from "./exact-system-prompt";
 import { createArtifactGuideExtension } from "./artifact-guide-extension";
+import { withoutNativeDiagramWindow } from "./inline-diagrams";
 import { createPiWebBuiltinExtensions, createSubagentCodemodeExtension, createSubagentMcpExtensions } from "./builtin-extensions";
 import type { McpHost } from "./mcp-host";
 import type { DebugMcpHost, DebugSessionLifecycle, DebugWrapperSnapshot } from "./debug-types";
@@ -4295,9 +4296,9 @@ async function startUnlockedRpcSession(
                 }),
               ],
               // An unlocked chat has every tool, so extensions that hand work to an agent may load too.
-              ...(chatUnlocked
-                ? {}
-                : { extensionsOverride: (base: LoadExtensionsResult) => withoutAgentDelegation(base, CHAT_DELEGATION_TOOL_NAMES) }),
+              extensionsOverride: (base: LoadExtensionsResult) => withoutNativeDiagramWindow(
+                chatUnlocked ? base : withoutAgentDelegation(base, CHAT_DELEGATION_TOOL_NAMES),
+              ),
             }
         : chatOnly
           ? {
@@ -4321,8 +4322,8 @@ async function startUnlockedRpcSession(
                 isBuiltInSubagentsEnabled,
               ),
             ],
-            extensionsOverride: (base) => preferUserPowerShellExtension(
-              preferUserBashExtension(preferPiWebSubagentExtension(base)),
+            extensionsOverride: (base) => withoutNativeDiagramWindow(
+              preferUserPowerShellExtension(preferUserBashExtension(preferPiWebSubagentExtension(base))),
             ),
           },
       ...(trustReloadOptions ? { resourceLoaderReloadOptions: trustReloadOptions } : {}),

@@ -30,6 +30,7 @@ const ScheduledView = dynamic(() => import("./scheduled/ScheduledView").then((m)
 const KnowledgeView = dynamic(() => import("./knowledge/KnowledgeView").then((m) => m.KnowledgeView), { ssr: false });
 import { openFileTab, saveFileViewerState } from "./file-tab-state";
 import { SettingsPanel } from "./SettingsPanel";
+import { AutoOpenArtifactsContext, useServerSwitch } from "./ServerSwitchSettingRow";
 import { keepDocumentTitle } from "@/lib/document-title";
 import { ProjectTrustDialog, type ProjectTrustFailure } from "./ProjectTrustDialog";
 import { BranchNavigator, hasSessionBranches } from "./BranchNavigator";
@@ -153,6 +154,7 @@ export function AppShell() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const [desktopMode] = useState(() => isTauriDesktop());
+  const autoOpenArtifacts = useServerSwitch(desktopMode ? "/api/artifacts/settings?setting=autoOpen" : null, false);
   const [persistedWorkspace] = useState(() => (
     desktopMode ? getPrefJson<PersistedWorkspace>(APP_PREF_KEYS.workspace) : null
   ));
@@ -1823,11 +1825,11 @@ export function AppShell() {
   // Only the foreground conversation's completion can reveal local files.
   // Cancel a pending lookup even when switching A → B → A.
   const outputRequest = useRef<AbortController | null>(null);
-  useEffect(() => () => outputRequest.current?.abort(), [selectedSession?.id, pageOpen, isMobile, sessionKey]);
+  useEffect(() => () => outputRequest.current?.abort(), [selectedSession?.id, pageOpen, isMobile, sessionKey, autoOpenArtifacts.enabled]);
   const handleConversationEnd = useCallback((end: AgentEndInfo) => {
     handleAgentEnd(end);
     outputRequest.current?.abort();
-    if (end.aborted || isMobile || pageOpen || !selectedSession || isHiddenRelation(selectedSession.relation)) return;
+    if (!autoOpenArtifacts.enabled || end.aborted || isMobile || pageOpen || !selectedSession || isHiddenRelation(selectedSession.relation)) return;
     const controller = new AbortController();
     outputRequest.current = controller;
     void fetch(`/api/sessions/${encodeURIComponent(selectedSession.id)}/outputs`, {
@@ -1839,7 +1841,7 @@ export function AppShell() {
         for (const path of paths) handleOpenLinkedFile(path);
       }
     }).catch(() => { /* The transcript's file links remain usable. */ });
-  }, [handleAgentEnd, handleOpenLinkedFile, isMobile, pageOpen, selectedSession]);
+  }, [autoOpenArtifacts.enabled, handleAgentEnd, handleOpenLinkedFile, isMobile, pageOpen, selectedSession]);
 
   const handleOpenTerminal = useCallback((cwd: string) => {
     if (isChatWorkspaceActive) return;
@@ -1875,11 +1877,11 @@ export function AppShell() {
   // would cover the reply that is still being read.
   useEffect(() => setArtifactOpener((request) => {
     if (isChatWorkspaceActive) return;
-    if (request.auto && isMobile) return;
+    if (request.auto && (!autoOpenArtifacts.enabled || isMobile || pageOpen || request.sessionId !== selectedSession?.id)) return;
     setArtifactTabs((tabs) => upsertArtifactTab(tabs, request, Date.now()));
     setActiveFileTabId(artifactTabId(request.sessionId, request.identifier));
     if (request.reveal !== false) setRightPanelOpen(true);
-  }), [isChatWorkspaceActive, isMobile]);
+  }), [autoOpenArtifacts.enabled, isChatWorkspaceActive, isMobile, pageOpen, selectedSession?.id]);
 
   const selectedSessionId = selectedSession?.id ?? null;
   // Read by the effect below without re-running it on every tab change.
@@ -3736,25 +3738,27 @@ export function AppShell() {
       </div>
     </div>
     {settingsSection && (
-      <SettingsPanel
-        cwd={projectTrustCwd}
-        sessionId={selectedSession?.id ?? null}
-        initialSection={settingsSection}
-        openAtHome={settingsOpenAtHome}
-        quoteSelectionEnabled={quoteSelectionEnabled}
-        onQuoteSelectionChange={handleQuoteSelectionChange}
-        soundEnabled={soundEnabled}
-        onSoundToggle={onSoundToggle}
-        onClose={() => {
-          setSettingsSection(null);
-          setSettingsOpenAtHome(false);
-          setModelsRefreshKey((key) => key + 1);
-        }}
-        onSessionReloaded={() => setSessionKey((key) => key + 1)}
-        projectTrust={projectTrust}
-        onOpenTrustDialog={openProjectTrustDialog}
-        onProjectTrustChanged={handleProjectTrustChanged}
-      />
+      <AutoOpenArtifactsContext.Provider value={autoOpenArtifacts}>
+        <SettingsPanel
+          cwd={projectTrustCwd}
+          sessionId={selectedSession?.id ?? null}
+          initialSection={settingsSection}
+          openAtHome={settingsOpenAtHome}
+          quoteSelectionEnabled={quoteSelectionEnabled}
+          onQuoteSelectionChange={handleQuoteSelectionChange}
+          soundEnabled={soundEnabled}
+          onSoundToggle={onSoundToggle}
+          onClose={() => {
+            setSettingsSection(null);
+            setSettingsOpenAtHome(false);
+            setModelsRefreshKey((key) => key + 1);
+          }}
+          onSessionReloaded={() => setSessionKey((key) => key + 1)}
+          projectTrust={projectTrust}
+          onOpenTrustDialog={openProjectTrustDialog}
+          onProjectTrustChanged={handleProjectTrustChanged}
+        />
+      </AutoOpenArtifactsContext.Provider>
     )}
     {/* After Settings, so it opens above it (z-index 1100 over 1000) when Settings › MCP asks for it. */}
     {projectTrustDialogOpen && projectTrustCwd && (
