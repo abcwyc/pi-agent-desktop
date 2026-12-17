@@ -2754,15 +2754,38 @@ html.dark .sidebar-view-switcher-thumb {
 }
 
 .project-picker-modal-shell {
-  width: min(420px, 100%);
+  width: min(440px, 100%);
   max-height: min(640px, calc(100vh - 48px));
-  background: var(--bg-panel);
+  background: var(--surface-elevated);
   border: var(--hairline) solid var(--border);
   border-radius: var(--radius-lg);
   box-shadow: var(--shadow-dialog);
   overflow: hidden;
   display: flex;
   flex-direction: column;
+}
+
+.project-picker-modal-title {
+  flex-shrink: 0;
+  padding: 12px 14px 10px;
+  font-weight: var(--fw-semibold);
+  font-size: var(--fs-body);
+  color: var(--text);
+  border-bottom: var(--hairline) solid var(--border);
+}
+
+.project-picker-panel {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-height: 0;
+  width: 100%;
+  max-width: 100%;
+  border: 0 !important;
+  border-radius: 0 !important;
+  background: transparent !important;
+  box-shadow: none !important;
+  animation: none !important;
 }
 .sidebar-session-list {
   padding: 0 0 6px !important;
