@@ -2481,20 +2481,23 @@ export function SessionSidebar({ selectedSessionId, onSelectSession, onNewSessio
       {continueChat && (
         <div className="project-picker-modal-overlay" role="dialog" aria-modal="true" aria-label={t("sidebar.continueInProject")} onClick={() => setContinueChat(null)}>
           <div className="project-picker-modal-shell" onClick={(e) => e.stopPropagation()}>
+            <div className="project-picker-modal-title">{t("sidebar.continueInProject")}</div>
             <ProjectPicker
               recentProjects={recentProjects}
               selectedCwd={null}
               selectedProject={null}
               homeDir={homeDir}
               onSelectCwd={(cwd) => void continueChatInProject(continueChat, cwd)}
-              variant="block"
+              onRequestClose={() => setContinueChat(null)}
+              variant="panel"
             />
           </div>
         </div>
       )}
       {projectPickerOpen && (
-        <div className="project-picker-modal-overlay" role="dialog" aria-modal="true" onClick={() => setProjectPickerOpen(false)}>
+        <div className="project-picker-modal-overlay" role="dialog" aria-modal="true" aria-label={t("sidebar.addProject")} onClick={() => setProjectPickerOpen(false)}>
           <div className="project-picker-modal-shell" onClick={(e) => e.stopPropagation()}>
+            <div className="project-picker-modal-title">{t("sidebar.addProject")}</div>
             <ProjectPicker
               recentProjects={recentProjects}
               selectedCwd={selectedCwdProp && !isChatCwd(selectedCwdProp) ? selectedCwdProp : null}
@@ -2504,7 +2507,8 @@ export function SessionSidebar({ selectedSessionId, onSelectSession, onNewSessio
                 activateProject(cwd);
                 setProjectPickerOpen(false);
               }}
-              variant="block"
+              onRequestClose={() => setProjectPickerOpen(false)}
+              variant="panel"
             />
           </div>
         </div>
