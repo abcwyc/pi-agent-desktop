@@ -63,4 +63,13 @@ test("only current, successful local outputs reach the workspace", async (t) => 
   add({ role: "toolResult", toolCallId: "launch", toolName: "bash", isError: true, content: [{ type: "text", text: HTML_REDIRECT }] });
   add({ role: "assistant", content: [{ type: "text", text: "Done" }] });
   assert.deepEqual(await outputs(), [report.replaceAll("\\", "/")]);
+
+  for (const isError of [true, false]) {
+    add({ role: "user", content: "Generate", timestamp: Date.now() + 1000 });
+    const id = isError ? "failed" : "generated";
+    add({ role: "assistant", content: [{ type: "toolCall", id, name: "bash",
+      arguments: { command: 'python build.py\ncmd //c start "" "report.html" && echo opened' } }] });
+    add({ role: "toolResult", toolCallId: id, toolName: "bash", isError, content: [{ type: "text", text: HTML_REDIRECT }] });
+    assert.deepEqual(await outputs(), isError ? [] : [report.replaceAll("\\", "/")]);
+  }
 });

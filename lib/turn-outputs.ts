@@ -49,8 +49,8 @@ export async function turnOutputs(messages: AgentMessage[], cwd: string) {
     const launch = workspaceHtmlLaunch(call.toolName, call.input, cwd);
     if (launch) {
       const result = results.get(call.toolCallId);
-      if (result && (!result.isError || result.content.some((part) => part.type === "text" && part.text.includes(HTML_REDIRECT)))) {
-        opened.add(launch);
+      if (result && (!result.isError || (!launch.remaining && result.content.some((part) => part.type === "text" && part.text.includes(HTML_REDIRECT))))) {
+        opened.add(launch.path);
       }
     }
     if (!(isWriteToolName(call.toolName) || isEditToolName(call.toolName))) continue;

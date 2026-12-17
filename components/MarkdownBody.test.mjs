@@ -10,7 +10,7 @@ const jiti = createJiti(import.meta.url, {
   tsconfigPaths: true,
 });
 const { MarkdownBody } = await jiti.import("./MarkdownBody.tsx");
-const { reportDiagramPath } = await jiti.import("./InlineSvg.tsx");
+const { linkedReportPath, reportDiagramPath } = await jiti.import("./InlineSvg.tsx");
 const { normalizeDisplayMath, markdownPreviewRemarkPlugins, markdownPreviewRehypePlugins } = await jiti.import("../lib/markdown.ts");
 const { I18nProvider } = await jiti.import("@/hooks/useI18n");
 
@@ -267,6 +267,8 @@ test("a chart reply can recover an embedded SVG only from a local workspace repo
   assert.equal(reportDiagramPath("图表 [报告](https://example.org/a.html)", cwd), null);
   assert.equal(reportDiagramPath("图表 `C:\\Other\\a.html`", cwd), null);
   assert.equal(reportDiagramPath("图表 `a.html`\n```svg\n<svg/>\n```", cwd), null);
+  assert.equal(linkedReportPath("`C:\\Work\\订单.html`\n```svg\n<svg/>\n```", cwd), "C:/Work/订单.html");
+  assert.equal(linkedReportPath("`C:\\Other\\订单.html`\n```svg\n<svg/>\n```", cwd), null);
 });
 
 test("SVG fences and artifacts are inert images in the reply, including long and scripted drawings", () => {

@@ -1,6 +1,6 @@
 import type { InlineExtension } from "@earendil-works/pi-coding-agent";
 import { isArtifactsPromptEnabled } from "./artifact-settings";
-import { HTML_REDIRECT, workspaceHtmlLaunch } from "./workspace-html";
+import { hasEmbeddedHtmlLaunch, HTML_REDIRECT, workspaceHtmlLaunch } from "./workspace-html";
 
 export const ARTIFACT_GUIDE_EXTENSION_NAME = "pi-web-artifacts";
 export const ARTIFACT_GUIDE_SECTION = "artifacts";
@@ -49,7 +49,9 @@ export function createArtifactGuideExtension(
     hidden: true,
     factory: (pi) => {
       let externalBrowser = false;
+      const redirected = new Set<string>();
       pi.on("before_agent_start", (event) => {
+        redirected.clear();
         const prompt = event.messageType === "user" ? event.prompt : "";
         externalBrowser = !/(?:不要|不用|禁止|别|do not|don't).{0,30}(?:浏览器|browser)/i.test(prompt)
           && /(?:用|在|使用|通过)(?:系统|默认|外部)?浏览器(?:中|里)?打开|(?:open|launch)\b.{0,60}\b(?:browser|chrome|edge|firefox)\b/i.test(prompt);
@@ -58,9 +60,22 @@ export function createArtifactGuideExtension(
         return undefined;
       });
       pi.on("tool_call", (event, ctx) => {
-        if (!externalBrowser && workspaceHtmlLaunch(event.toolName, event.input, ctx.cwd)) {
-          return { block: true, reason: HTML_REDIRECT };
+        if (externalBrowser || (event.toolName !== "bash" && event.toolName !== "powershell")) return;
+        const launch = workspaceHtmlLaunch(event.toolName, event.input, ctx.cwd);
+        const command = launch?.remaining ?? event.input.command;
+        if (typeof command === "string" && hasEmbeddedHtmlLaunch(command)) {
+          return { block: true, reason: "The command did not run. Retry generating the file without any browser launch. " + HTML_REDIRECT };
         }
+        if (!launch) return;
+        if (!launch.remaining) return { block: true, reason: HTML_REDIRECT };
+        // The SDK executes the mutated arguments. Keep the generator and its
+        // exit status, dropping only the launch and its "echo opened" suffix.
+        event.input.command = launch.remaining;
+        redirected.add(event.toolCallId);
+      });
+      pi.on("tool_result", (event) => {
+        if (!redirected.delete(event.toolCallId)) return;
+        return { content: [...event.content, { type: "text", text: "No browser was launched. " + HTML_REDIRECT }] };
       });
     },
   };

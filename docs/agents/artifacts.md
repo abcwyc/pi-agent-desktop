@@ -39,14 +39,18 @@ if the file was born during that turn. A linked HTML report also qualifies
 when its modification time falls in the turn, since overwriting it on Windows
 preserves the original creation time. A requested chart can reuse a report.
 For a local HTML launch such as `cmd //c start "" "report.html"`, the guide
-extension intercepts the standalone command before execution and the outputs
-route recognizes the redirect. A user who explicitly requests an external
+extension blocks standalone launches and strips a trailing launch and its
+success echo from compound commands before execution. The generator keeps
+its exit status. For embedded launches it requests a generation-only retry.
+The outputs route recognizes the redirect. A user who explicitly requests an external
 browser can still launch it. A chart reply with just a report link inside
 the workspace can show a static SVG from that file through the ordinary
 authorized file API. `lib/report-diagram.ts` reads the matching HTML legend
 in an inert template. React renders its text, literal swatch colors and totals
 beside the SVG or below on narrow screens. An SVG with its own legend stays
-intact. No report script runs in the bubble.
+intact. When a reply contains both a fenced SVG and a report link, the
+fence keeps its own image and borrows only the legend of a unique match
+by shape geometry and colors. No report script runs in the bubble.
 Switching conversations cancels the
 lookup. The usual chat folder guard and file viewer authorization still apply.
 

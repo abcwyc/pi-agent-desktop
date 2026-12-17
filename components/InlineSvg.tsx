@@ -13,9 +13,7 @@ import { CodeBlock } from "./MermaidBlock";
 
 // Older replies sometimes supplied only an HTML report. Show its static chart
 // through the same inert image path. Never mount the HTML or run its scripts.
-export function reportDiagramPath(markdown: string, cwd: string) {
-  if (!/(?:[饼餅柱条條线線泡点點环環形状狀][图圖]|图表|圖表|chart|diagram)/i.test(markdown)
-    || /(?:`{3,}|~{3,})|:::artifact|!\[/.test(markdown)) return null;
+export function linkedReportPath(markdown: string, cwd: string) {
   for (const match of markdown.matchAll(/`([^`\r\n]+\.html?)`|\]\(([^)\r\n]+\.html?)\)/gi)) {
     const path = resolveLocalFileHref(match[1] ?? match[2], cwd);
     if (path && isPathInside(path, cwd)) return path;
@@ -23,9 +21,14 @@ export function reportDiagramPath(markdown: string, cwd: string) {
   return null;
 }
 
-export function ReportDiagram({ markdown, cwd }: { markdown: string; cwd: string }) {
-  const path = reportDiagramPath(markdown, cwd);
-  const [image, setImage] = useState<ReportGraphic & { path: string }>();
+export function reportDiagramPath(markdown: string, cwd: string) {
+  if (!/(?:[饼餅柱条條线線泡点點环環形状狀][图圖]|图表|圖表|chart|diagram)/i.test(markdown)
+    || /(?:`{3,}|~{3,})|:::artifact|!\[/.test(markdown)) return null;
+  return linkedReportPath(markdown, cwd);
+}
+
+function useReportGraphic(path?: string | null, matchCode?: string) {
+  const [image, setImage] = useState<ReportGraphic & { path: string; matchCode?: string }>();
   useEffect(() => {
     if (!path) return;
     const controller = new AbortController();
@@ -34,12 +37,17 @@ export function ReportDiagram({ markdown, cwd }: { markdown: string; cwd: string
         if (!response.ok) return;
         const { content } = await response.json();
         if (typeof content !== "string" || controller.signal.aborted) return;
-        const graphic = extractReportGraphic(content);
-        if (graphic) setImage({ path, ...graphic });
+        const graphic = extractReportGraphic(content, matchCode);
+        if (graphic) setImage({ path, matchCode, ...graphic });
       }).catch(() => { /* Missing historical report: leave its original link alone. */ });
     return () => controller.abort();
-  }, [path]);
-  return image && image.path === path ? <InlineSvg code={image.code} legend={image.legend} /> : null;
+  }, [path, matchCode]);
+  return image && image.path === path && image.matchCode === matchCode ? image : null;
+}
+
+export function ReportDiagram({ markdown, cwd }: { markdown: string; cwd: string }) {
+  const image = useReportGraphic(reportDiagramPath(markdown, cwd));
+  return image ? <InlineSvg code={image.code} legend={image.legend} /> : null;
 }
 
 // A standalone image cannot inherit page variables. Even a simple .box + .t
@@ -49,9 +57,11 @@ function diagramSource(code: string) {
   return svgImageSource(themeKitSvgSource(code, defaultThemeKit("light"), kit));
 }
 
-export function InlineSvg({ code, title, isStreaming, legend }: {
-  code: string; title?: string; isStreaming?: boolean; legend?: ReportLegendRow[];
+export function InlineSvg({ code, title, isStreaming, legend: suppliedLegend, reportPath }: {
+  code: string; title?: string; isStreaming?: boolean; legend?: ReportLegendRow[]; reportPath?: string | null;
 }) {
+  const report = useReportGraphic(reportPath, code);
+  const legend = suppliedLegend ?? report?.legend;
   const { t } = useI18n();
   const [source, setSource] = useState(false);
   const [failed, setFailed] = useState<string>();

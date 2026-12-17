@@ -25,7 +25,17 @@ function legendRow(row: Element): ReportLegendRow[] {
   return [{ color, label: fields[0]!, value: fields.slice(1).join(" "), total: row.matches(".total, .summary, tfoot tr") }];
 }
 
-export function extractReportGraphic(html: string): ReportGraphic | null {
+// Fenced copies often omit report-only classes and titles and add width/height.
+// Match the actual marks instead, so a different report cannot label the chart.
+function marks(svg: Element) {
+  return JSON.stringify([...svg.querySelectorAll("path, circle, rect, polyline, polygon, line, ellipse")].map((shape) => [
+    shape.localName,
+    ...["d", "points", "x", "y", "width", "height", "cx", "cy", "r", "rx", "ry", "x1", "x2", "y1", "y2", "transform", "fill", "stroke"]
+      .map((key) => shape.getAttribute(key)?.trim().replace(/\s+/g, " ")),
+  ]));
+}
+
+export function extractReportGraphic(html: string, matchCode?: string): ReportGraphic | null {
   // Template contents stay inert, including remote images. No report node is
   // ever attached to the document, even temporarily.
   const template = document.createElement("template");
@@ -34,7 +44,17 @@ export function extractReportGraphic(html: string): ReportGraphic | null {
   for (const node of root.querySelectorAll("script, style, iframe, object, embed, noscript, [hidden]")) node.remove();
   const charts = [...root.querySelectorAll("svg[viewBox]")].filter((node) =>
     !node.closest(legendSelector) && !node.querySelector("foreignObject") && node.querySelector("path, circle, rect, polyline"));
-  const svg = charts[0];
+  let svg = charts[0];
+  if (matchCode !== undefined) {
+    const copy = document.createElement("template");
+    copy.innerHTML = matchCode;
+    const inline = copy.content.querySelector("svg");
+    if (!inline || inline.querySelector(legendSelector)) return null;
+    const signature = marks(inline);
+    const matches = charts.filter((chart) => marks(chart) === signature);
+    if (matches.length !== 1) return null;
+    svg = matches[0];
+  }
   if (!svg) return null;
   const code = new XMLSerializer().serializeToString(svg);
   if (svg.querySelector(legendSelector)) return { code, legend: [] };
@@ -42,7 +62,7 @@ export function extractReportGraphic(html: string): ReportGraphic | null {
   // Walk out from the figure, stopping before another chart's legend could
   // be mistaken for its own.
   for (let parent: ParentNode | null = svg.parentNode; parent; parent = parent.parentNode) {
-    if (charts.slice(1).some((other) => parent.contains(other))) break;
+    if (charts.some((other) => other !== svg && parent.contains(other))) break;
     const legend = parent.querySelector(legendSelector);
     if (!legend) continue;
     const items = legend.querySelectorAll("li, tr, .lg, .legend-item, .legend-row, .total, .summary");
