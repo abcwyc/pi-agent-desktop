@@ -24,6 +24,14 @@
 - **Continue in new chat** forks the source session at the shown version's entry (`fork_branch`, which also works for versions on other branches) and sends a prompt naming the artifact, title and version plus the user's request, through the same `pendingQuotePrompt` → `initialPrompt` path as "Ask in new chat". AppShell opens the fork from its own `/api/sessions/[id]` info, since the source is usually not the session on screen.
 
 ## Files the agent wrote (Artifacts page)
+
+On desktop, completion of the foreground conversation also opens local outputs
+in workspace file tabs. `GET /api/sessions/[id]/outputs` reads the last turn of
+the live branch. `lib/turn-outputs.ts` checks successful writes, edits and
+patches against the output rules. A reply alone can identify a command's output
+only if the file was born during that turn. Switching conversations cancels the
+lookup. The usual chat folder guard and file viewer authorization still apply.
+
 - The page lists two kinds (`OutputSummary`): `:::artifact` blocks, and **files** written or edited by the `write` / `edit` tools. Only calls whose `toolResult` exists and is not `isError` count (failed and interrupted calls are dropped).
 - **Files a command made** (bash, a python heredoc, `cp`) are found by what the conversation *said*, never by parsing the command: the index records deliverable paths (`isDeliverablePath`: html, md, pdf, office, csv, images, media) named in user text and in assistant text blocks (`IndexedMention`; not tool results, not thinking). Code spans, link targets and bare runs are extracted; a run that swallowed CJK prose resolves to nothing and drops out. A file with no write/edit is listed only when a reply named it, it is still on disk, and its birth time (`mtime` where there is none) falls between the naming session's `created` and the reply, with 5 min slack: a reply explaining an existing document does not list it.
 - **Outputs vs process files** (`lib/file-output-role.ts`, `classifyFileOutput`). The default view (empty type) shows artifacts and output files; process files only under `files:process` or `all`, with a "N process files not shown" line under the list. An output is a deliverable path that the user named (`requested`), a reply named (`mentioned`), or a `write` created outside any git work tree (`created`). Project work is not an output: a file under a dot folder (measured from the session cwd, else home, so a worktree under `.claude/worktrees/` still counts) or an existing repository file that was only edited, unless the user named it. Repository files a `write` created count only when a reply named them. Non-deliverables (code, config, scripts, data) are always process files.

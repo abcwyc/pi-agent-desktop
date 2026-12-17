@@ -561,7 +561,7 @@ function collectFileRecords(sessions: readonly SessionInfo[], files: Map<string,
 }
 
 /** Memoised per listing: whether a folder sits inside a git work tree. */
-function createRepoCheck(): (path: string) => boolean {
+export function createRepoCheck(): (path: string) => boolean {
   const known = new Map<string, boolean>();
   const check = (dir: string): boolean => {
     const cached = known.get(dir);

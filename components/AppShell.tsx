@@ -1820,6 +1820,27 @@ export function AppShell() {
     handleOpenFile(filePath, getFileName(filePath), { sourceSessionId: selectedSession?.id ?? null, target });
   }, [handleOpenFile, selectedSession?.id]);
 
+  // Only the foreground conversation's completion can reveal local files.
+  // Cancel a pending lookup even when switching A → B → A.
+  const outputRequest = useRef<AbortController | null>(null);
+  useEffect(() => () => outputRequest.current?.abort(), [selectedSession?.id, pageOpen, isMobile, sessionKey]);
+  const handleConversationEnd = useCallback((end: AgentEndInfo) => {
+    handleAgentEnd(end);
+    outputRequest.current?.abort();
+    if (end.aborted || isMobile || pageOpen || !selectedSession || isHiddenRelation(selectedSession.relation)) return;
+    const controller = new AbortController();
+    outputRequest.current = controller;
+    void fetch(`/api/sessions/${encodeURIComponent(selectedSession.id)}/outputs`, {
+      signal: controller.signal, cache: "no-store",
+    }).then(async (response) => {
+      if (!response.ok) return;
+      const paths: string[] = await response.json();
+      if (!controller.signal.aborted) {
+        for (const path of paths) handleOpenLinkedFile(path);
+      }
+    }).catch(() => { /* The transcript's file links remain usable. */ });
+  }, [handleAgentEnd, handleOpenLinkedFile, isMobile, pageOpen, selectedSession]);
+
   const handleOpenTerminal = useCallback((cwd: string) => {
     if (isChatWorkspaceActive) return;
     const existing = terminalTabs.find((tab) => tab.cwd === cwd);
@@ -3198,7 +3219,7 @@ export function AppShell() {
               sessionRunning={Boolean(selectedSession && runningSessionIds.has(selectedSession.id))}
               newSessionCwd={effectiveNewSessionCwd}
               newSessionDraftKey={newSessionDraftKey}
-              onAgentEnd={handleAgentEnd}
+              onAgentEnd={handleConversationEnd}
               onSessionEnded={handleSessionEnded}
               onAttentionNeeded={handleAttentionNeeded}
               onSessionCreated={handleSessionCreated}
