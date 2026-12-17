@@ -1,9 +1,53 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
+import { createJiti } from "jiti";
 
 const routeSource = readFileSync(new URL("./running/events/route.ts", import.meta.url), "utf8");
 const rpcManagerSource = readFileSync(new URL("../../../lib/rpc-manager.ts", import.meta.url), "utf8");
+
+test("sidebar SSE follows the process-wide lx login without disclosing the session", { timeout: 15000 }, async () => {
+  const jiti = createJiti(import.meta.url, { tsconfigPaths: true });
+  const { GET } = await jiti.import("./running/events/route.ts");
+  const { notifyRunningChange } = await jiti.import("../../../lib/rpc-manager.ts");
+  const key = Symbol.for("lingxi.pi.login.bridge.v1");
+  const previous = process[key];
+  const connect = async () => (await GET(new Request("http://localhost/api/agent/running/events"))).body.getReader();
+  async function readUsername(reader) {
+    const { value } = await reader.read();
+    const text = new TextDecoder().decode(value);
+    assert.doesNotMatch(text, /cookie|private-value/);
+    return JSON.parse(text.slice("data: ".length)).lxUsername;
+  }
+  delete process[key];
+  const reader = await connect();
+  try {
+    assert.equal(await readUsername(reader), null);
+    process[key] = { session: { username: "小林", cookie: "private-value" } };
+    notifyRunningChange();
+    assert.equal(await readUsername(reader), "小林");
+
+    const reconnected = await connect();
+    try {
+      assert.equal(await readUsername(reconnected), "小林");
+      // No change to running ids or list version, only the account changed.
+      process[key].session.username = "Alex";
+      notifyRunningChange();
+      assert.equal(await readUsername(reader), "Alex");
+      assert.equal(await readUsername(reconnected), "Alex");
+      process[key].session = undefined;
+      notifyRunningChange();
+      assert.equal(await readUsername(reader), null);
+      assert.equal(await readUsername(reconnected), null);
+    } finally {
+      await reconnected.cancel();
+    }
+  } finally {
+    await reader.cancel();
+    if (previous === undefined) delete process[key];
+    else process[key] = previous;
+  }
+});
 
 test("running SSE frames carry the session-list version and the session UI state revision for cross-window refresh", () => {
   assert.match(routeSource, /import \{ getSessionListVersion \} from "@\/lib\/session-reader"/);

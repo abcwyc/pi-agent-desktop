@@ -27,6 +27,7 @@ const FileViewer = dynamic(() => import("./FileViewer").then((m) => m.FileViewer
 const FileExplorer = dynamic(() => import("./FileExplorer").then((m) => m.FileExplorer), { ssr: false });
 const TasksView = dynamic(() => import("./tasks/TasksView").then((m) => m.TasksView), { ssr: false });
 const ScheduledView = dynamic(() => import("./scheduled/ScheduledView").then((m) => m.ScheduledView), { ssr: false });
+const KnowledgeView = dynamic(() => import("./knowledge/KnowledgeView").then((m) => m.KnowledgeView), { ssr: false });
 import { openFileTab, saveFileViewerState } from "./file-tab-state";
 import { SettingsPanel } from "./SettingsPanel";
 import { keepDocumentTitle } from "@/lib/document-title";
@@ -124,10 +125,10 @@ import { trackUsage } from "@/lib/telemetry/client";
 
 type SessionCopyField = "file" | "id" | "projectDir" | "gitBranch" | "gitWorktree";
 /** A page covering the chat area, named by `?view=`. */
-type WorkspaceView = "tasks" | "scheduled" | "artifacts" | null;
+type WorkspaceView = "tasks" | "scheduled" | "artifacts" | "knowledge" | null;
 
 function parseWorkspaceView(value: string | null | undefined): WorkspaceView {
-  return value === "tasks" || value === "scheduled" || value === "artifacts" ? value : null;
+  return value === "tasks" || value === "scheduled" || value === "artifacts" || value === "knowledge" ? value : null;
 }
 type AutoNameStatus =
   | { kind: "idle" }
@@ -215,6 +216,7 @@ export function AppShell() {
   const tasksOpen = workspaceView === "tasks";
   const scheduledOpen = workspaceView === "scheduled";
   const artifactsOpen = workspaceView === "artifacts";
+  const knowledgeOpen = workspaceView === "knowledge";
   const pageOpen = workspaceView !== null;
   // Read by restoreWorkspaceContext and handleSelectSession; those identities
   // must not change when a page opens.
@@ -967,13 +969,15 @@ export function AppShell() {
     // chat or a project.
     return resetPanel;
   }, [isChatWorkspaceActive, selectedChatSessionId]);
-  // True once the initial ?session= URL param has been resolved (or confirmed absent)
-  const [initialSessionRestored, setInitialSessionRestored] = useState<boolean>(() => !initialSessionId);
+  // SSR cannot see the desktop workspace. Keep both first renders pending
+  // until we have checked desktop and tab memory, even on an empty URL.
+  const [initialSessionRestored, setInitialSessionRestored] = useState(false);
   // sessionStorage is empty during SSR. Applying the tab's remembered session
   // in the useState initializer made the first client tree differ from the
   // server HTML (sidebar "select project" vs ""). Restore after mount instead.
   useLayoutEffect(() => {
     const next = withTabOpen(initialNavigation, getTabOpen());
+    if (!next.sessionId) setInitialSessionRestored(true);
     if (next === initialNavigation) return;
     setInitialNavigation(next);
     if (next.sessionId) setInitialSessionRestored(false);
@@ -1043,7 +1047,8 @@ export function AppShell() {
           setNewSessionWorkspaceKind("chat");
         }
         setInitialCwdStatus("ready");
-        if (!new URLSearchParams(window.location.search).get("cwd")) {
+        // Tab memory can restore a hidden draft behind a ?view= page.
+        if (!pageOpenRef.current && !new URLSearchParams(window.location.search).get("cwd")) {
           router.replace(`?cwd=${encodeURIComponent(data.cwd)}`, { scroll: false });
         }
       })
@@ -1520,9 +1525,10 @@ export function AppShell() {
     openWorkspaceView("scheduled");
   }, [openWorkspaceView]);
   const handleOpenArtifacts = useCallback(() => openWorkspaceView("artifacts"), [openWorkspaceView]);
+  const handleOpenKnowledge = useCallback(() => openWorkspaceView("knowledge"), [openWorkspaceView]);
 
   // Validated and allow-listed like any project pick, which /api/models needs for the new folder.
-  const handleBrowseScheduledFolder = useCallback(
+  const handleBrowseWorkspaceFolder = useCallback(
     () => selectProjectDirectoryNative(projectPickerStartCwd, ""),
     [projectPickerStartCwd],
   );
@@ -2162,6 +2168,8 @@ export function AppShell() {
     ? translate("scheduled.title")
     : artifactsOpen
       ? translate("artifacts.page.title")
+    : knowledgeOpen
+      ? translate("sidebar.knowledge")
     : selectedSession
       ? selectedSession.name || selectedSession.firstMessage || translate("appshell.untitledTask")
       : showChat
@@ -2235,6 +2243,8 @@ export function AppShell() {
         scheduledOpen={scheduledOpen}
         onOpenArtifacts={handleOpenArtifacts}
         artifactsOpen={artifactsOpen}
+        onOpenKnowledge={handleOpenKnowledge}
+        knowledgeOpen={knowledgeOpen}
         onChatWorkspaceCwdChange={setChatWorkspaceCwd}
       />
     </>
@@ -3278,7 +3288,7 @@ export function AppShell() {
             initialTaskId={scheduledFocus?.taskId}
             projectRoots={availableProjectRoots}
             defaultCwd={isChatWorkspaceActive ? null : selectedSession?.cwd ?? newSessionCwd ?? activeCwd}
-            onBrowseFolder={desktopMode ? handleBrowseScheduledFolder : undefined}
+            onBrowseFolder={desktopMode ? handleBrowseWorkspaceFolder : undefined}
             onOpenSession={async (sessionId) => {
               // handleOpenSession only logs a failure; this page has to tell the user.
               const known = sessionCatalog.some((s) => s.id === sessionId && !s.transient);
@@ -3289,6 +3299,13 @@ export function AppShell() {
               await handleOpenSession(sessionId);
               return true;
             }}
+          />
+        )}
+        {knowledgeOpen && (
+          <KnowledgeView
+            defaultCwd={projectTrustCwd}
+            onBrowseFolder={desktopMode ? handleBrowseWorkspaceFolder : undefined}
+            onOpenPlugins={projectTrustCwd ? () => openSettingsSection("plugins") : undefined}
           />
         )}
         {artifactsOpen && (

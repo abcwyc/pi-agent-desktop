@@ -180,6 +180,67 @@ Pinned and archived sessions and chats, pinned projects and archived projects ar
 - Migration (`lib/session-ui-legacy.ts`): the sidebar reads an older build's keys (`pi-web:pinned-sessions`, `pinned-chats`, `archived-sessions`, `archived-chats`, `pinned-projects`, `archived-projects`) at mount and shows them merged with the server state, so nothing flashes. Once the hook is `synced` it sends them (pins first, then archives, so a row that was both stays archived) and removes the keys only when every write landed; a failure leaves them for the next launch. Another origin's leftover keys migrate again when that origin is used, which can bring back a pin removed elsewhere; losing pins was the worse failure.
 - Other windows: the `/api/agent/running/events` frames carry `sessionUiStateRevision` for `noteRevision()`, and a window refetches when it becomes visible.
 
+## Knowledge bases
+
+Document processing is opt-in for new directory mirrors and existing private copies.
+The local-text mode reads Word, Excel, PowerPoint and PDF text without a model.
+Selecting a vision model also processes standalone raster images, DOCX/PPTX
+images and scanned or illustrated PDF pages. PDFium runs locally, one page
+at a time. Excel uses stored cell values. Legacy PPT extraction reads text
+atoms only, without reconstructing slide order or embedded images.
+The local knowledge route validates a configured image-input chat model before
+sending embedded images. Preview sends one image. A batch runs in the server
+process with a cancellable job in lib/knowledge-jobs.ts. The UI polls by job ID.
+lib/knowledge-vision.ts uses Mammoth with external access disabled and stores
+successful descriptions by prompt, model and image hash outside the indexed
+tree. Sync retries uncached images. Drain skipped binary and oversized
+entries between scanner visits so the diagnostic sample cap cannot drop files.
+Conversion accepts files up to 32 MiB. Generated Markdown must fit 10 MiB.
+Run `node --test lib/knowledge-vision.test.mjs lib/knowledge-documents.test.mjs`
+with synthetic fixtures.
+
+Vision sync also writes private JPEGs and maps line ranges to them by relative
+path and generated Markdown digest. Older indexes need a sync to create the maps.
+The local figure action checks the selected mirror, current file mapping and JPEG
+digest. The final answer shows up to two related figures. Sending them requires
+a session choice matching the current image-capable model. They are appended
+after user attachments and removed on edit, recall and rejected submissions.
+Already sent images remain in session history. Run `node e2e/knowledge-picker.mjs`
+to exercise the local and opt-in paths with synthetic data.
+
+The main composer remembers an optional knowledge base per draft/session in
+sessionStorage. KnowledgePicker transfers the selection when a draft becomes
+a session. Normal text submissions retrieve up to five excerpts through the
+local reference action before sending or queuing. The reference stays in the
+transcript but is excluded from chat folder writes and composer recall.
+Run `node e2e/knowledge-picker.mjs` for the isolated composer flow.
+
+The sidebar opens `?view=knowledge` over the chat. Keep the workspace page URL
+when restoring a draft in the background. Plugin installation, updates and
+enablement stay in Settings › Plugins, which requires an open project.
+
+`app/api/knowledge` accepts local requests only. `lib/knowledge.ts` loads the
+enabled global npm package from the Pi agent directory. It uses pi-knowledge
+0.16.4's daemon client because the extension's display output omits the IDs
+needed for updates and deletion. Recheck that internal interface on package
+upgrades. The daemon owns storage, profiles and model configuration. A local
+source must be inside an allowed root and cannot include credential stores.
+Only explicit web sources get the daemon's network source capability.
+
+On Windows the daemon checks access to the Node executable and data directories.
+Its Node ABI must match the native SQLite dependency installed with the plugin.
+For a directory that fails source ACL preflight, `lib/knowledge-copy.ts` reports
+the conflicting paths and accounts. Preview uses the package's directory scanner
+without copying files. Explicit creation places eligible files in the private
+profile under `pi-web-sources/<uuid>/content`. The sibling origin.json binds the
+original canonical folder and its filesystem identity to one knowledge base ID.
+Sync is manual. It stages changes, reuses unchanged private files, and restores
+the previous copy on update failure. Removal through the page cleans up this
+copy after daemon removal. No source ACL or global file root is changed by sync.
+Run `node --test lib/knowledge-copy.test.mjs` for the copy and rollback checks.
+Run `node --test app/api/knowledge/route.test.mjs` and `node e2e/knowledge.mjs`
+for isolated checks. Neither touches a real knowledge base.
+
 ## Plugins and skills
 - `/api/plugins` uses pi's `SettingsManager` + `DefaultPackageManager` for global/project package install, remove, update, enable, and disable. Disabling writes empty `extensions/skills/prompts/themes` arrays for that package entry.
 - `/api/skills` uses `DefaultResourceLoader` so settings paths, package skills, and project `.agents/skills` are listed the same way the runtime sees them.

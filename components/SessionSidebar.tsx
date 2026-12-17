@@ -122,6 +122,8 @@ interface Props {
   /** Opens the Artifacts page; the row under Scheduled is absent without it. */
   onOpenArtifacts?: () => void;
   artifactsOpen?: boolean;
+  onOpenKnowledge?: () => void;
+  knowledgeOpen?: boolean;
   onOpenTasks?: () => void;
   tasksOpen?: boolean;
 }
@@ -298,7 +300,7 @@ const NO_LEGACY_UI_FLAGS: LegacySessionUiFlags = {
   archivedProjectRoots: [],
 };
 
-export function SessionSidebar({ selectedSessionId, onSelectSession, onNewSession, initialSessionId, skipInitialProjectSelection, onInitialRestoreDone, refreshKey, onSessionDeleted, selectedCwd: selectedCwdProp, onCwdChange, onChatWorkspaceCwdChange, onProjectsChange, onBackgroundTaskDone, onRunningSessionIdsChange, onSessionsChange, headerControls, onOpenTerminal, onOpenScheduled, scheduledOpen = false, onOpenArtifacts, artifactsOpen = false, onOpenTasks, tasksOpen = false }: Props) {
+export function SessionSidebar({ selectedSessionId, onSelectSession, onNewSession, initialSessionId, skipInitialProjectSelection, onInitialRestoreDone, refreshKey, onSessionDeleted, selectedCwd: selectedCwdProp, onCwdChange, onChatWorkspaceCwdChange, onProjectsChange, onBackgroundTaskDone, onRunningSessionIdsChange, onSessionsChange, headerControls, onOpenTerminal, onOpenScheduled, scheduledOpen = false, onOpenArtifacts, artifactsOpen = false, onOpenKnowledge, knowledgeOpen = false, onOpenTasks, tasksOpen = false }: Props) {
   const { t } = useI18n();
   const [allSessions, setAllSessions] = useState<SessionInfo[]>([]);
   const [chatWorkspaceCwd, setChatWorkspaceCwd] = useState<string | null>(null);
@@ -551,6 +553,7 @@ export function SessionSidebar({ selectedSessionId, onSelectSession, onNewSessio
   // The chat whose conversation is being copied into a project (the picker is open for it).
   const [continueChat, setContinueChat] = useState<SessionInfo | null>(null);
   const [runningSessionIds, setRunningSessionIds] = useState<Set<string>>(() => new Set());
+  const [lxUsername, setLxUsername] = useState<string | null>(null);
   const [unreadSessionIds, setUnreadSessionIds] = useState<Set<string>>(() => loadUnreadSessionIds());
   const previousRunningSessionIdsRef = useRef<Set<string>>(new Set());
   const previousSuppressedCompletionSessionIdsRef = useRef<Set<string>>(new Set());
@@ -731,10 +734,17 @@ export function SessionSidebar({ selectedSessionId, onSelectSession, onNewSessio
       source = new EventSource("/api/agent/running/events");
       source.onmessage = async (e) => {
         try {
-          const data = JSON.parse(e.data) as { type?: string; runningSessionIds?: string[]; sessionListVersion?: number; sessionUiStateRevision?: number | null };
+          const data = JSON.parse(e.data) as {
+            type?: string;
+            runningSessionIds?: string[];
+            lxUsername?: string | null;
+            sessionListVersion?: number;
+            sessionUiStateRevision?: number | null;
+          };
           if (data.type === "running") {
             sseAuthoritativeRef.current = true;
             setRunningSessionIds(new Set(data.runningSessionIds ?? []));
+            setLxUsername(typeof data.lxUsername === "string" ? data.lxUsername : null);
             sessionUiRef.current.noteRevision(data.sessionUiStateRevision);
           }
           if (typeof data.sessionListVersion === "number"
@@ -2054,7 +2064,20 @@ export function SessionSidebar({ selectedSessionId, onSelectSession, onNewSessio
           </div>
         )}
 
-        {/* Row 1: New Session — full-width flat row, Claude Desktop style */}
+        {/* Reserve the row before the first SSE frame and after logout. */}
+        <div className="sidebar-lx-identity" title={lxUsername || undefined} aria-hidden={!lxUsername}>
+          {lxUsername ? (
+            <>
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
+                <circle cx="12" cy="8" r="4" />
+                <path d="M4 21v-1a6 6 0 0 1 6-6h4a6 6 0 0 1 6 6v1" />
+              </svg>
+              <span>{t("sidebar.lxAccount")}</span>
+              <bdi>{lxUsername}</bdi>
+            </>
+          ) : "\u00a0"}
+        </div>
+
         <button
           className="sidebar-header-row sidebar-new-row"
           onClick={() => handleNewSession()}
@@ -2081,6 +2104,20 @@ export function SessionSidebar({ selectedSessionId, onSelectSession, onNewSessio
         {onOpenTasks && <TasksSidebarRow active={tasksOpen} runningCount={runningSessionIds.size} onOpen={onOpenTasks} />}
         {onOpenScheduled && <ScheduledSidebarRow active={scheduledOpen} onOpen={onOpenScheduled} />}
         {onOpenArtifacts && <ArtifactsSidebarRow active={artifactsOpen} onOpen={onOpenArtifacts} />}
+        {onOpenKnowledge && (
+          <button
+            type="button"
+            className={`sidebar-header-row sidebar-scheduled-row sidebar-knowledge-row${knowledgeOpen ? " is-active" : ""}`}
+            onClick={onOpenKnowledge}
+            aria-current={knowledgeOpen ? "page" : undefined}
+            title={t("sidebar.knowledge")}
+          >
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <path d="M12 6C9 4 6 4 2 4v15c4 0 7 0 10 2 3-2 6-2 10-2V4c-4 0-7 0-10 2v15" />
+            </svg>
+            <span className="sidebar-scheduled-label">{t("sidebar.knowledge")}</span>
+          </button>
+        )}
       </div>
 {/* Session search — keeps the original sidebar search styling and
           narrows the project tree to matching titles / first messages. Enter is

@@ -2302,7 +2302,12 @@ export class AgentSessionWrapper {
         this.extensionStatuses.clear();
         this.resetExtensionWidgetsForReload();
         this.syncProjectTrust();
-        await this.inner.reload();
+        try {
+          await this.inner.reload();
+        } finally {
+          // Reload shuts down the old extensions, which may clear the lx login.
+          notifyRunningChange();
+        }
         this.reportReloadIssues();
         // pi rebuilds from the tools active before, then extensions adjust them as they start
         // again; carry that result so a tool one switched off during reload stays off.
@@ -3812,6 +3817,16 @@ export function subscribeRunningSessions(listener: (ids: string[]) => void): () 
   return () => { listeners.delete(listener); };
 }
 
+// lx shares one login across all sessions in this Pi process. Read just the
+// username at snapshot time. A failed re-login or owner shutdown clears the
+// session without emitting lx:logout, so caching lx:login events would go stale.
+const lxBridgeKey = Symbol.for("lingxi.pi.login.bridge.v1");
+export function getLxUsername(): string | null {
+  const host = process as NodeJS.Process & { [lxBridgeKey]?: { session?: { username?: unknown } } };
+  const username = host[lxBridgeKey]?.session?.username;
+  return typeof username === "string" ? username.trim() || null : null;
+}
+
 let lastRunningSnapshot = "";
 
 /**
@@ -3829,7 +3844,11 @@ export function notifyRunningChange(): void {
   const ids = getRunningRpcSessionIds();
   // List changes (including an unpersisted prompt appearing/disappearing)
   // must reach every window even when the running id set stays unchanged.
-  const snapshot = JSON.stringify({ ids: [...ids].sort(), version: getSessionListVersion() });
+  const snapshot = JSON.stringify({
+    ids: [...ids].sort(),
+    version: getSessionListVersion(),
+    lxUsername: getLxUsername(),
+  });
   if (snapshot === lastRunningSnapshot) return;
   lastRunningSnapshot = snapshot;
   for (const listener of listeners) {

@@ -40,6 +40,12 @@ test("all active-session transitions share one persistence effect", () => {
   );
 });
 
+test("restoring a draft behind the knowledge page preserves the view URL", () => {
+  assert.match(source, /value === "knowledge"/);
+  const restore = source.slice(source.indexOf('setInitialCwdStatus("ready")'), source.indexOf("setInitialCwdError(error"));
+  assert.match(restore, /if \(!pageOpenRef\.current && [^\n]+\) \{\s*router\.replace\(`\?cwd=/);
+});
+
 test("keeps chat scroll positions in page memory by session id", () => {
   assert.match(source, /useRef\(new Map<string, ChatScrollPosition>\(\)\)/);
   assert.match(source, /sessionScrollPositionsRef\.current\.set\(sessionId, position\)/);

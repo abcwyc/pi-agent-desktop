@@ -1084,6 +1084,7 @@ test("reference submission is single-flight and preserves newer drafts", async (
     const files = [{ id: "old", name: "old.txt", size: 3, text: "old" }];
     const state = {
       draftKey: "a", draftKeyRef: { current: "a" },
+      knowledge: null,
       submissionPendingRef: { current: false }, submissionGenerationRef: { current: 0 },
       attachmentClearVersionRef: { current: 0 }, valueRef: { current: "original" },
       attachedImagesRef: { current: images }, attachedFilesRef: { current: files },
