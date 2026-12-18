@@ -9,6 +9,7 @@ import { useNativeAppMenu } from "@/hooks/useNativeAppMenu";
 import { selectProjectDirectoryNative } from "./ProjectPicker";
 import { SessionSidebar } from "./SessionSidebar";
 import { ChatWindow } from "./ChatWindow";
+import { PhrasePicker } from "./Phrases";
 import { AppNoticeShelf } from "./AppNoticeShelf";
 import { appNotify, updateAppNotice } from "@/lib/notification-store";
 import { useMenuPlacement } from "@/hooks/useMenuPlacement";
@@ -2256,6 +2257,16 @@ export function AppShell() {
         onCwdChange={handleCwdChange}
         onProjectsChange={handleProjectsChange}
         headerControls={sidebarHeaderControls}
+        phrasePicker={<PhrasePicker
+          onManage={() => {
+            if (isMobile) setSidebarOpen(false);
+            openSettingsSection("phrases");
+          }}
+          onInsert={showChat && !pageOpen ? (text) => {
+            chatInputRef.current?.insertText(text);
+            if (isMobile) { setRightPanelOpen(false); setSidebarOpen(false); }
+          } : undefined}
+        />}
         onOpenTerminal={handleOpenTerminal}
         onBackgroundTaskDone={handleBackgroundTaskDone}
         onRunningSessionIdsChange={handleRunningSessionIdsChange}

@@ -178,6 +178,26 @@ try{
    await page.locator('.settings-phone-back').click();await home.waitFor();
   }
   await surface.locator('.settings-dialog-close').click();await surface.waitFor({state:'hidden'});
+  await page.goto(base+'/?phrases');
+  const phrases=page.locator('.phrase-settings'),box=page.locator('.chat-input-textarea').first();
+  const action=name=>phrases.getByRole('button',{name,exact:true}).click();
+  await action('新增常用语');
+  await phrases.getByLabel('标题').fill('Review');
+  await phrases.getByLabel('常用语正文').fill('Review this.\nList issues.');
+  await action('保存');
+  await page.reload();
+  await box.fill('Draft');
+  await page.locator('.phrase-trigger').click();
+  await page.getByRole('option',{name:'Review'}).waitFor();
+  await page.locator('.app-select-menu').screenshot({path:`test-results/ui-send/phrases-${theme}-${width}.png`});
+  await page.getByRole('option',{name:'Review'}).click();
+  await page.waitForFunction(()=>document.activeElement?.classList.contains('chat-input-textarea'));
+  assert.equal(await box.inputValue(),'Draft Review this.\nList issues.');
+  assert.ok(!await page.evaluate(()=>window.__sent));
+  await action('编辑');await phrases.getByLabel('标题').fill('Revised');await action('保存');
+  await phrases.getByText('Revised',{exact:true}).waitFor();
+  await action('删除');await action('确认删除');
+  await phrases.getByText('暂无常用语').waitFor();
   assert.deepEqual(errors,[]);results.push({theme,width,options:5,mcpOptions:labels.length,geometry,colors,ratios,toolGaps,states});await page.close();
  }
  await writeFile('test-results/ui-send/consistency-controls.json',JSON.stringify(results,null,2));

@@ -31,7 +31,7 @@ test("opens one settings panel from a single sidebar settings entry", () => {
 });
 
 test("keeps every requested configuration surface inside the settings panel", () => {
-  for (const section of ["general", "appearance", "models", "skills", "agents", "plugins", "mcp"]) {
+  for (const section of ["general", "appearance", "phrases", "models", "skills", "agents", "plugins", "mcp"]) {
     assert.match(panelSource, new RegExp(`id: "${section}"`));
   }
   for (const component of ["ModelsConfig", "SkillsConfig", "AgentsConfig", "PluginsConfig", "McpConfig"]) {
