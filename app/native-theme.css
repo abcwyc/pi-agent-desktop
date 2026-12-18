@@ -10676,6 +10676,50 @@ html.native-desktop :is(
   gap: 12px;
 }
 .settings-appearance-mode-row .settings-general-heading { margin: 0; }
+.settings-appearance .chat-bg-settings {
+  display: grid;
+  gap: 12px;
+  font-size: var(--fs-body);
+  container-type: inline-size;
+}
+.chat-bg-settings .settings-send-mode-options { max-width: 100%; }
+.chat-bg-preview {
+  display: grid;
+  place-items: center;
+  min-height: 88px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  color: var(--text);
+}
+.chat-bg-actions, .chat-bg-actions label {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.chat-bg-actions button { margin-inline-start: auto; }
+.chat-bg-actions button:first-child { margin-inline-start: 0; }
+.chat-bg-actions input[type="color"] {
+  padding: 2px;
+  width: 36px;
+  height: 28px;
+  background: var(--bg);
+  border-radius: 6px;
+  border: 1px solid var(--border);
+  cursor: pointer;
+}
+.chat-bg-slider {
+  display: grid;
+  align-items: center;
+  grid-template-columns: 6em minmax(0,1fr) 4em;
+  gap: 8px;
+}
+.chat-bg-slider input { width: 100%; min-width: 0; accent-color: var(--accent); }
+.chat-bg-slider span { text-align: end; font-variant-numeric: tabular-nums; }
+@container (max-width: 345px) {
+  .chat-bg-settings .settings-send-mode-options { display: grid; grid-template-columns: 1fr 1fr; width: 100%; }
+  .chat-bg-settings .settings-send-mode-option { padding-inline: 4px; }
+}
 .settings-appearance .settings-theme-options {
   display: flex;
   width: auto;

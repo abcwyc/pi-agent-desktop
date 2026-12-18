@@ -307,7 +307,10 @@ The topbar renders exactly ONE toolbar group (`app-topbar-actions`: history/bran
 终端说明与 Shell 工具一致，使用标题与选项之间的 `.settings-general-description`，不放进选项卡片。
 回归：`node e2e/fonts.mjs` 覆盖真实设置页、即时预览、保存/恢复、错误、菜单及按钮几何。
 
-外观页只提供明暗模式，没有背景选择；侧栏、窗口和设置外框是同一个中性纯色（`--canvas-background`），
+外观页的对话背景由 `ChatBackgroundSettings` 配置，支持默认、纯色、渐变色和本地图片。
+仅主 ChatWindow 使用背景，侧边对话保持主题底色。图片由浏览器缩放转码，桌面端通过
+本机接口单独保存在 `pi-web/chat-background.json`，网页版使用浏览器本地存储。
+恢复默认会清除所选图片。侧栏、窗口和设置外框保持中性纯色（`--canvas-background`），
 强调色用 CSS `AccentColor` 跟随系统。`THEME_INIT_SCRIPT` 先使用浏览器缓存避免刷新闪烁。相关回归：`node e2e/appearance.mjs`。
 
 ## 设置选项细节
