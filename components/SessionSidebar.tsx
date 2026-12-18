@@ -123,6 +123,8 @@ interface Props {
   onOpenArtifacts?: () => void;
   phrasePicker?: ReactNode;
   artifactsOpen?: boolean;
+  onOpenConnections?: () => void;
+  connectionsOpen?: boolean;
   onOpenKnowledge?: () => void;
   knowledgeOpen?: boolean;
   onOpenTasks?: () => void;
@@ -301,7 +303,7 @@ const NO_LEGACY_UI_FLAGS: LegacySessionUiFlags = {
   archivedProjectRoots: [],
 };
 
-export function SessionSidebar({ selectedSessionId, onSelectSession, onNewSession, initialSessionId, skipInitialProjectSelection, onInitialRestoreDone, refreshKey, onSessionDeleted, selectedCwd: selectedCwdProp, onCwdChange, onChatWorkspaceCwdChange, onProjectsChange, onBackgroundTaskDone, onRunningSessionIdsChange, onSessionsChange, headerControls, onOpenTerminal, onOpenScheduled, scheduledOpen = false, onOpenArtifacts, artifactsOpen = false, onOpenKnowledge, knowledgeOpen = false, onOpenTasks, tasksOpen = false, phrasePicker }: Props) {
+export function SessionSidebar({ selectedSessionId, onSelectSession, onNewSession, initialSessionId, skipInitialProjectSelection, onInitialRestoreDone, refreshKey, onSessionDeleted, selectedCwd: selectedCwdProp, onCwdChange, onChatWorkspaceCwdChange, onProjectsChange, onBackgroundTaskDone, onRunningSessionIdsChange, onSessionsChange, headerControls, onOpenTerminal, onOpenScheduled, scheduledOpen = false, onOpenArtifacts, artifactsOpen = false, onOpenConnections, connectionsOpen = false, onOpenKnowledge, knowledgeOpen = false, onOpenTasks, tasksOpen = false, phrasePicker }: Props) {
   const { t } = useI18n();
   const [allSessions, setAllSessions] = useState<SessionInfo[]>([]);
   const [chatWorkspaceCwd, setChatWorkspaceCwd] = useState<string | null>(null);
@@ -2118,6 +2120,20 @@ export function SessionSidebar({ selectedSessionId, onSelectSession, onNewSessio
               <path d="M12 6C9 4 6 4 2 4v15c4 0 7 0 10 2 3-2 6-2 10-2V4c-4 0-7 0-10 2v15" />
             </svg>
             <span className="sidebar-scheduled-label">{t("sidebar.knowledge")}</span>
+          </button>
+        )}
+        {onOpenConnections && (
+          <button
+            type="button"
+            className={`sidebar-header-row sidebar-scheduled-row sidebar-connections-row${connectionsOpen ? " is-active" : ""}`}
+            onClick={onOpenConnections}
+            aria-current={connectionsOpen ? "page" : undefined}
+            title={t("sidebar.connections")}
+          >
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7L12 5m2 6a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7L12 19" />
+            </svg>
+            <span className="sidebar-scheduled-label">{t("sidebar.connections")}</span>
           </button>
         )}
       </div>

@@ -8714,6 +8714,25 @@ span.linenumber {
 }
 
 /* Knowledge shares the workspace page shell and controls. */
+.connections-view { overflow-wrap: anywhere; font-size: var(--fs-body); }
+.connection-detail { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; min-width: 0; }
+.connection-detail .app-select-trigger { width: 100%; }
+.connection-target {
+  background: transparent;
+  border: 0;
+  font: inherit;
+  text-align: left;
+  color: var(--text);
+  cursor: pointer;
+  padding: 8px 0;
+  overflow-wrap: anywhere;
+}
+.connection-target:hover { text-decoration: underline; }
+.connections-view .scheduled-subtitle { max-width: none; }
+.connection-target small { display: block; color: var(--text-muted); margin-top: 4px; }
+.connection-qr { width: min(260px, 100%); margin: auto; background: white; border-radius: var(--radius-lg); }
+.connection-qr svg { display: block; width: 100%; }
+
 .knowledge-view {
   font-size: var(--fs-body);
   overflow-wrap: anywhere;

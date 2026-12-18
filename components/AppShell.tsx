@@ -28,6 +28,7 @@ const FileViewer = dynamic(() => import("./FileViewer").then((m) => m.FileViewer
 const FileExplorer = dynamic(() => import("./FileExplorer").then((m) => m.FileExplorer), { ssr: false });
 const TasksView = dynamic(() => import("./tasks/TasksView").then((m) => m.TasksView), { ssr: false });
 const ScheduledView = dynamic(() => import("./scheduled/ScheduledView").then((m) => m.ScheduledView), { ssr: false });
+const ConnectionsView = dynamic(() => import("./ConnectionsView").then((m) => m.ConnectionsView), { ssr: false });
 const KnowledgeView = dynamic(() => import("./knowledge/KnowledgeView").then((m) => m.KnowledgeView), { ssr: false });
 import { openFileTab, saveFileViewerState } from "./file-tab-state";
 import { SettingsPanel } from "./SettingsPanel";
@@ -127,10 +128,10 @@ import { trackUsage } from "@/lib/telemetry/client";
 
 type SessionCopyField = "file" | "id" | "projectDir" | "gitBranch" | "gitWorktree";
 /** A page covering the chat area, named by `?view=`. */
-type WorkspaceView = "tasks" | "scheduled" | "artifacts" | "knowledge" | null;
+type WorkspaceView = "tasks" | "scheduled" | "artifacts" | "knowledge" | "connections" | null;
 
 function parseWorkspaceView(value: string | null | undefined): WorkspaceView {
-  return value === "tasks" || value === "scheduled" || value === "artifacts" || value === "knowledge" ? value : null;
+  return value === "tasks" || value === "scheduled" || value === "artifacts" || value === "knowledge" || value === "connections" ? value : null;
 }
 type AutoNameStatus =
   | { kind: "idle" }
@@ -219,6 +220,7 @@ export function AppShell() {
   const tasksOpen = workspaceView === "tasks";
   const scheduledOpen = workspaceView === "scheduled";
   const artifactsOpen = workspaceView === "artifacts";
+  const connectionsOpen = workspaceView === "connections";
   const knowledgeOpen = workspaceView === "knowledge";
   const pageOpen = workspaceView !== null;
   // Read by restoreWorkspaceContext and handleSelectSession; those identities
@@ -1528,6 +1530,7 @@ export function AppShell() {
     openWorkspaceView("scheduled");
   }, [openWorkspaceView]);
   const handleOpenArtifacts = useCallback(() => openWorkspaceView("artifacts"), [openWorkspaceView]);
+  const handleOpenConnections = useCallback(() => openWorkspaceView("connections"), [openWorkspaceView]);
   const handleOpenKnowledge = useCallback(() => openWorkspaceView("knowledge"), [openWorkspaceView]);
 
   // Validated and allow-listed like any project pick, which /api/models needs for the new folder.
@@ -2192,6 +2195,8 @@ export function AppShell() {
     ? translate("scheduled.title")
     : artifactsOpen
       ? translate("artifacts.page.title")
+    : connectionsOpen
+      ? translate("sidebar.connections")
     : knowledgeOpen
       ? translate("sidebar.knowledge")
     : selectedSession
@@ -2277,6 +2282,8 @@ export function AppShell() {
         scheduledOpen={scheduledOpen}
         onOpenArtifacts={handleOpenArtifacts}
         artifactsOpen={artifactsOpen}
+        onOpenConnections={handleOpenConnections}
+        connectionsOpen={connectionsOpen}
         onOpenKnowledge={handleOpenKnowledge}
         knowledgeOpen={knowledgeOpen}
         onChatWorkspaceCwdChange={setChatWorkspaceCwd}
@@ -3333,6 +3340,16 @@ export function AppShell() {
               await handleOpenSession(sessionId);
               return true;
             }}
+          />
+        )}
+        {connectionsOpen && (
+          <ConnectionsView
+            projectRoots={!selectedSession && projectTrustCwd && !availableProjectRoots.includes(projectTrustCwd)
+              ? [projectTrustCwd, ...availableProjectRoots] : availableProjectRoots}
+            sessions={sessionsWithSelection}
+            onOpenPlugins={projectTrustCwd ? () => openSettingsSection("plugins") : undefined}
+            onSessionsChanged={() => setRefreshKey(k => k + 1)}
+            onOpenSession={(id) => void handleOpenSession(id)}
           />
         )}
         {knowledgeOpen && (

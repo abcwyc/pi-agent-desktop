@@ -1,3 +1,5 @@
+import { AsyncLocalStorage } from "node:async_hooks";
+import type { ExtensionRunner } from "@earendil-works/pi-coding-agent";
 import type { ThinkingLevel } from "@earendil-works/pi-agent-core";
 import { createAgentSessionFromServices, createAgentSessionServices, getAgentDir, initTheme, SessionManager, SettingsManager, Theme, type ModelRuntime } from "@earendil-works/pi-coding-agent";
 import { KeybindingsManager as TuiKeybindingsManager, TUI_KEYBINDINGS } from "@earendil-works/pi-tui";
@@ -25,6 +27,7 @@ import {
 } from "./project-command-env";
 import { cacheSessionPath, getLatestModelChange, getLatestResponseModel, getSessionListVersion, invalidateSessionListCache, invalidateSessionManagerCache, invalidateSessionPathCache, readLatestSessionEntryId, resolveSessionPath } from "./session-reader";
 import { computeLiveSessionTotalActiveMs } from "./session-timing";
+import { isWechatSource, runWechat, wechatStatus } from "./wechat-connection";
 import { getProjectTrustStatus, projectTrustReloadOptions } from "./project-trust";
 import { notifySessionEvent } from "./web-push";
 import type { AgentRunOutcome, AgentTaskSnapshot } from "./types";
@@ -477,7 +480,12 @@ const COUNTED_COMMAND_TYPES = new Set([
   "set_auto_compaction", "set_auto_retry",
 ]);
 
+// Only the WeChat command's ctx.newSession should move the bridge. Other
+// extensions can create sessions concurrently on the very same wrapper.
+const wechatNewSource = new AsyncLocalStorage<string>();
+
 export class AgentSessionWrapper {
+  wechatMoving = false;
   // A Set, not an array: an SSE stream unsubscribes from inside emit() when it
   // closes on session_shutdown, and splicing an array mid-iteration made the
   // next stream miss that same event.
@@ -623,7 +631,19 @@ export class AgentSessionWrapper {
       // A completion callback can submit a prompt whose async input/auth preflight
       // has not set isStreaming yet. Follow that promise as well as active runs.
       const duringCompaction = this.manualCompactionWork.size > 0 && !inner.isCompacting;
-      const operation = prompt(...args);
+      const [text, options] = args;
+      const command = typeof text === "string" && text.startsWith("/") ? text.trimEnd() : "";
+      let operation: Promise<void>;
+      if ((command === "/wechat-new" || (command === "/new" && options?.source === "rpc"))
+        && !options?.images?.length && this.wechatConnection()) {
+        const commands = (inner.extensionRunner as ExtensionRunner).getRegisteredCommands();
+        const next = commands.find(c => c.name === "wechat-new" && isWechatSource(c.sourceInfo.source));
+        operation = next && (command === "/new" || next.invocationName === "wechat-new")
+          ? wechatNewSource.run(this.sessionId, () => prompt(`/${next.invocationName}`, options))
+          : prompt(...args);
+      } else {
+        operation = prompt(...args);
+      }
       return duringCompaction ? this.trackManualCompactionWork(operation) : operation;
     };
   }
@@ -788,6 +808,32 @@ export class AgentSessionWrapper {
   /** A chat the user let use their computer. */
   private get chatUnlocked(): boolean {
     return this.policy.kind === "chat-unlocked";
+  }
+
+  private wechatLoginUrl?: string;
+  private wechatStopped = false;
+
+  async connectNewWechatSession() {
+    if (this.isChat()) throw new Error("WeChat requires a project");
+    const stamp = new Date().toLocaleString("sv-SE", { hour12: false });
+    this.inner.setSessionName(`【微信】${stamp}`);
+    // /new may already have restored the bot during session_start.
+    if (!this.wechatConnection()) await this.setWechatConnected(true);
+    invalidateSessionListCache();
+    notifyRunningChange();
+  }
+
+  async setWechatConnected(connected: boolean) {
+    await runWechat(this.inner.extensionRunner as ExtensionRunner, !connected);
+    if (connected !== Boolean(this.wechatConnection())) throw new Error("WeChat connection change failed");
+  }
+
+  wechatConnection() {
+    const text = this.extensionStatuses.get("wechat");
+    if (this.wechatLoginUrl && text === "⏳ Scan QR in WeChat…") {
+      return { phase: "scan", qr: this.wechatLoginUrl } as const;
+    }
+    return wechatStatus(text);
   }
 
   isChatOnly(): boolean {
@@ -1546,7 +1592,7 @@ export class AgentSessionWrapper {
       this.idleDeadlineAt = null;
       // A subagent run that waits for a slot (or its MCP servers) holds this SDK session and will
       // prompt it: disposing it now would leave that run on a dead session that records nothing (#1590).
-      if (!this.forceShutdownOnIdle && (this.isRunning() || getLiveSubagentStatus(this.sessionId) !== undefined || hasActiveSessionLivenessProvider({
+      if (!this.forceShutdownOnIdle && (this.isRunning() || this.wechatConnection() || getLiveSubagentStatus(this.sessionId) !== undefined || hasActiveSessionLivenessProvider({
         sessionId: this.sessionId,
         sessionFile: this.sessionFile || undefined,
       }))) {
@@ -1633,7 +1679,7 @@ export class AgentSessionWrapper {
    * disk yet is never a candidate: shutting it down would lose it.
    */
   idleCapCandidate(now: number = Date.now()): IdleSessionCandidate | null {
-    if (!this.isAlive() || this.isRunning() || this.forceShutdownOnIdle) return null;
+    if (!this.isAlive() || this.isRunning() || this.forceShutdownOnIdle || this.wechatConnection()) return null;
     if (this.listeners.size > 0 || this.pendingUiRequests.size > 0 || this.activeCustomUis.size > 0) return null;
     if (this.composerQueue.snapshot().length > 0) return null;
     if (now - this.lastUsedAt < IDLE_SESSION_CAP_GRACE_MS) return null;
@@ -3045,6 +3091,18 @@ export class AgentSessionWrapper {
       },
       onTerminalInput: () => () => {},
       setStatus: (key, text) => {
+        // Apply to both /wechat and automatic reconnects from session_start.
+        if (key === "wechat") {
+          const status = wechatStatus(text);
+          // An in-flight reply can finish after bot.stop(). Its status must
+          // not bring the old connection back into the list or keep it alive.
+          if (this.wechatStopped && status && status.phase !== "connecting" && status.phase !== "scan") return;
+          this.wechatStopped = !status;
+          this.wechatLoginUrl = status?.phase === "scan" ? status.qr : undefined;
+          if (status?.phase === "scan") {
+            text = "⏳ Scan QR in WeChat…";
+          }
+        }
         if (text === undefined) this.extensionStatuses.delete(key);
         else this.extensionStatuses.set(key, text);
         this.emit({
@@ -3138,7 +3196,25 @@ export class AgentSessionWrapper {
       inner: this.inner,
       cwd: this.cwd,
       emit: (event) => this.emit(event as unknown as AgentEvent),
-      startSession: startRpcSession,
+      startSession: async (id, file, cwd, options) => {
+        if (file || !cwd || wechatNewSource.getStore() !== this.sessionId) return startRpcSession(id, file, cwd, options);
+        // The CLI tears down the old runtime. Pi Web keeps it alive, so stop
+        // its poller explicitly after session_before_switch has allowed the move.
+        if (this.isChat() || this.wechatMoving || !this.wechatConnection()) throw new Error("WeChat is no longer available");
+        this.wechatMoving = true;
+        try {
+          await this.setWechatConnected(false);
+          const next = await startRpcSession(id, "", this.cwd, options);
+          const target = next.session;
+          await target.waitUntilReady();
+          await target.connectNewWechatSession();
+          return next;
+        } finally {
+          this.wechatMoving = false;
+          invalidateSessionListCache();
+          notifyRunningChange();
+        }
+      },
     });
     return {
       waitForIdle: async () => {
@@ -3744,7 +3820,9 @@ export function getRpcSessionInfos(options: { includeTransient?: boolean } = {})
 
     // An ensure_session call creates an idle, empty runtime while the composer
     // loads commands. Show submitted prompts even before the SDK records them.
-    if (!persisted && !options.includeTransient && (!session.isRunning() || (!firstUserMessage && !pendingPrompt))) continue;
+    // A connected chat is an explicit destination even before its first message.
+    if (!persisted && !options.includeTransient && !session.wechatConnection?.()
+      && (!session.isRunning() || (!firstUserMessage && !pendingPrompt))) continue;
 
     const created = header?.timestamp
       ?? entries[0]?.timestamp
