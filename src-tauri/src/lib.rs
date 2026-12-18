@@ -4,7 +4,7 @@ use std::{
     io::{self, Read, Write},
     net::{IpAddr, Ipv4Addr, SocketAddr, TcpListener, TcpStream},
     path::{Path, PathBuf},
-    process::{Child, Command, Stdio},
+    process::{Command, Stdio},
     sync::Mutex,
     thread,
     time::{Duration, Instant},
@@ -847,7 +847,7 @@ fn spawn_server_monitor(app: AppHandle, address: SocketAddr, instance_id: String
 
 #[cfg(feature = "custom-protocol")]
 fn wait_for_server(
-    child: &mut Child,
+    server: &DesktopServer,
     address: SocketAddr,
     expected_instance_id: &str,
     log_path: &Path,
@@ -858,7 +858,7 @@ fn wait_for_server(
     let mut attempts = 0_u32;
     let mut last_failure = String::from("no probe ran");
     while Instant::now() < deadline {
-        if let Some(status) = child.try_wait()? {
+        if let Some(status) = server.try_wait_child()? {
             return Err(io::Error::other(format!(
                 "Pi Agent server exited early with {status}; see {}",
                 log_path.display()
@@ -874,7 +874,7 @@ fn wait_for_server(
             Ok(()) => {
                 // Re-check after the HTTP handshake. A losing child can exit with
                 // EADDRINUSE while another process is answering on the same port.
-                if let Some(status) = child.try_wait()? {
+                if let Some(status) = server.try_wait_child()? {
                     return Err(io::Error::other(format!(
                         "Pi Agent server exited during startup with {status}; see {}",
                         log_path.display()
@@ -997,7 +997,7 @@ fn start_packaged_server(
     #[cfg(windows)]
     command.creation_flags(CREATE_NO_WINDOW);
 
-    let mut child = command.spawn()?;
+    let server = DesktopServer::spawn(&mut command)?;
 
     let address = SocketAddr::new(IpAddr::V4(Ipv4Addr::LOCALHOST), port);
     let timeout = if launched_at_login() {
@@ -1005,9 +1005,7 @@ fn start_packaged_server(
     } else {
         SERVER_START_TIMEOUT
     };
-    if let Err(error) =
-        wait_for_server(&mut child, address, desktop_instance_id, &log_path, timeout)
-    {
+    if let Err(error) = wait_for_server(&server, address, desktop_instance_id, &log_path, timeout) {
         desktop_log(
             app,
             &format!(
@@ -1015,13 +1013,11 @@ fn start_packaged_server(
                 server_log_tail(&log_path)
             ),
         );
-        let server = DesktopServer::running(child);
-        server.stop();
         return Err(error.into());
     }
 
     let url = format!("http://127.0.0.1:{port}").parse()?;
-    Ok((url, DesktopServer::running(child)))
+    Ok((url, server))
 }
 
 #[cfg(test)]

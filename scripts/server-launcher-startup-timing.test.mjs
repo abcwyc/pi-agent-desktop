@@ -52,3 +52,26 @@ test("the launcher logs the first request, its response and event-loop stalls", 
   // Only the first request is reported.
   assert.equal(log.match(/first request/g).length, 1);
 });
+
+test("Windows launcher waits for the host job before loading server.js", {
+  skip: process.platform !== "win32",
+}, async (t) => {
+  const dir = await mkdtemp(join(os.tmpdir(), "pi-launcher-job-"));
+  t.after(() => rm(dir, { recursive: true, force: true }));
+  const launcher = join(dir, "desktop-server.cjs");
+  await copyFile(join(rootDir, "desktop", "server-launcher.cjs"), launcher);
+  await writeFile(join(dir, "server.js"), "process.exit(process.env.PI_DESKTOP_WAIT_FOR_JOB ? 2 : 0);");
+  const start = (input) => spawnSync(process.execPath, [launcher], {
+    env: { ...process.env, PI_DESKTOP_WAIT_FOR_JOB: "1", PI_WEB_PARENT_PID: String(process.pid) },
+    input,
+    encoding: "utf8",
+    timeout: 10_000,
+  });
+
+  const disconnected = start(Buffer.alloc(0));
+  assert.equal(disconnected.status, 1, disconnected.stderr);
+  assert.doesNotMatch(disconnected.stderr, /launcher started/);
+  const ready = start(Buffer.from([1]));
+  assert.equal(ready.status, 0, ready.stderr);
+  assert.match(ready.stderr, /launcher started/);
+});
