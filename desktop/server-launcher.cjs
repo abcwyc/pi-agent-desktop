@@ -2,6 +2,15 @@
 
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 const fs = require("node:fs");
+
+// Wait for the Windows host to assign us to its kill-on-close job before
+// loading the server or starting subprocesses. EOF means the host went away.
+if (process.platform === "win32" && process.env.PI_DESKTOP_WAIT_FOR_JOB === "1") {
+  delete process.env.PI_DESKTOP_WAIT_FOR_JOB;
+  const ready = Buffer.alloc(1);
+  if (fs.readSync(0, ready, 0, 1, null) !== 1 || ready[0] !== 1) process.exit(1);
+}
+
 // eslint-disable-next-line @typescript-eslint/no-require-imports
 const path = require("node:path");
 
