@@ -2030,7 +2030,6 @@ export const ChatInput = forwardRef<ChatInputHandle, Props>(function ChatInput({
       compact,
       itemTypes: items.map((item) => item.type),
       text,
-      html,
       desktop: isTauriDesktop(),
     });
     if (route === "image-items") {
@@ -2045,8 +2044,8 @@ export const ChatInput = forwardRef<ChatInputHandle, Props>(function ChatInput({
     // WebKitGTK (Linux) delivers an empty clipboardData.items list on paste
     // even when the clipboard holds an image (WebKit bug 320303). Fall back to
     // the Tauri clipboard-manager readImage() only in the desktop shell, and
-    // only when the browser gave us neither items nor text: WebKitGTK also
-    // reports empty items for text another process wrote (#294).
+    // only when the browser gave us no plain text: WebKitGTK also reports empty
+    // items for text another process wrote (#294).
     if (route === "native-image") {
       e.preventDefault();
       void readClipboardImageFileNative()
