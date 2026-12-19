@@ -60,7 +60,10 @@ pub(crate) fn reason_name(reason: i32) -> &'static str {
     }
 }
 
-pub(crate) fn recovery_for(kind: i32) -> Recovery {
+pub(crate) fn recovery_for(kind: i32, ending: bool) -> Recovery {
+    if ending {
+        return Recovery::LogOnly;
+    }
     match kind {
         0 => Recovery::Rebuild,
         // The GPU process restarts on its own, but the composited surface it
@@ -108,23 +111,40 @@ pub(crate) fn remember_main_url(url: &Url) {
     }
 }
 
+// Query the session each time. A cancelled Windows shutdown must not leave
+// recovery disabled for the rest of the process lifetime.
+fn session_ending() -> bool {
+    #[cfg(windows)]
+    {
+        use windows_sys::Win32::UI::WindowsAndMessaging::{GetSystemMetrics, SM_SHUTTINGDOWN};
+        // SAFETY: this system metric takes no pointers or handles.
+        unsafe { GetSystemMetrics(SM_SHUTTINGDOWN) != 0 }
+    }
+    #[cfg(not(windows))]
+    false
+}
+
 /// True while the main window is being replaced; the run loop then keeps the
 /// app alive although no window exists.
 pub fn is_rebuilding_main_window() -> bool {
-    REBUILDING.load(Ordering::SeqCst)
+    REBUILDING.load(Ordering::SeqCst) && !session_ending()
 }
 
 /// Builds the replacement once the dead window is really gone (its label is
 /// only free after `Destroyed`). Built from a worker thread: on Windows,
 /// building a window inside an event handler deadlocks (wry#583).
 pub fn on_main_window_destroyed(app: &AppHandle) {
-    if !is_rebuilding_main_window() {
+    if !REBUILDING.load(Ordering::SeqCst) {
         return;
     }
     let app = app.clone();
     let _ = thread::Builder::new()
         .name("rebuild-main-window".into())
         .spawn(move || {
+            if session_ending() {
+                REBUILDING.store(false, Ordering::SeqCst);
+                return;
+            }
             let url = MAIN_URL.lock().ok().and_then(|slot| slot.clone());
             match url.map(|url| build_window(&app, url)) {
                 Some(Ok(_)) => {
@@ -146,7 +166,8 @@ pub fn on_main_window_destroyed(app: &AppHandle) {
 /// Logs one failure and starts the recovery its kind calls for.
 #[cfg_attr(not(windows), allow(dead_code))]
 pub(crate) fn handle_process_failure(app: &AppHandle, kind: i32, details: Option<(i32, i32)>) {
-    let recovery = recovery_for(kind);
+    let ending = session_ending();
+    let recovery = recovery_for(kind, ending);
     let mut line = format!("webview {} (kind {kind}", kind_name(kind));
     if let Some((reason, exit_code)) = details {
         line.push_str(&format!(
@@ -163,13 +184,14 @@ pub(crate) fn handle_process_failure(app: &AppHandle, kind: i32, details: Option
             .map(|mut budget| budget.try_spend(Instant::now()))
             .unwrap_or(false);
     let action = match (recovery, allowed) {
+        (Recovery::LogOnly, _) if ending => "skipping recovery during shutdown",
         (Recovery::LogOnly, _) => "no action",
         (_, false) => "not recovering: too many failures in the last minute",
         (Recovery::Reload, true) => "reloading the page",
         (Recovery::Rebuild, true) => "rebuilding the window",
     };
     desktop_log(app, &format!("{line}; {action}"));
-    if !allowed {
+    if !allowed || recovery == Recovery::LogOnly {
         return;
     }
 
@@ -177,6 +199,9 @@ pub(crate) fn handle_process_failure(app: &AppHandle, kind: i32, details: Option
     // event callback.
     let on_main = app.clone();
     let _ = app.run_on_main_thread(move || {
+        if session_ending() {
+            return;
+        }
         let Some(window) = on_main.get_webview_window(WINDOW_LABEL) else {
             return;
         };
@@ -270,14 +295,22 @@ mod tests {
 
     #[test]
     fn page_killing_failures_reload_and_a_dead_browser_rebuilds() {
-        assert_eq!(recovery_for(0), Recovery::Rebuild);
-        assert_eq!(recovery_for(1), Recovery::Reload);
-        assert_eq!(recovery_for(2), Recovery::Reload);
-        assert_eq!(recovery_for(6), Recovery::Reload);
+        assert_eq!(recovery_for(0, false), Recovery::Rebuild);
+        assert_eq!(recovery_for(1, false), Recovery::Reload);
+        assert_eq!(recovery_for(2, false), Recovery::Reload);
+        assert_eq!(recovery_for(6, false), Recovery::Reload);
         // An artifact iframe crashing leaves the page usable.
-        assert_eq!(recovery_for(3), Recovery::LogOnly);
-        assert_eq!(recovery_for(4), Recovery::LogOnly);
-        assert_eq!(recovery_for(-1), Recovery::LogOnly);
+        assert_eq!(recovery_for(3, false), Recovery::LogOnly);
+        assert_eq!(recovery_for(4, false), Recovery::LogOnly);
+        assert_eq!(recovery_for(-1, false), Recovery::LogOnly);
+    }
+
+    #[test]
+    fn shutdown_suppresses_recovery_only_while_the_session_is_ending() {
+        assert_eq!(recovery_for(0, true), Recovery::LogOnly);
+        assert_eq!(recovery_for(1, true), Recovery::LogOnly);
+        assert_eq!(recovery_for(0, false), Recovery::Rebuild);
+        assert_eq!(recovery_for(1, false), Recovery::Reload);
     }
 
     #[test]
