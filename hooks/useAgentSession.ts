@@ -140,7 +140,6 @@ type AgentStateResponse = {
   followUpMode?: string;
 };
 
-
 export interface QueuedMessages {
   steering: string[];
   followUp: string[];
