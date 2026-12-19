@@ -486,6 +486,7 @@ const wechatNewSource = new AsyncLocalStorage<string>();
 
 export class AgentSessionWrapper {
   wechatMoving = false;
+  feishuNewSession?: () => Promise<string>;
   // A Set, not an array: an SSE stream unsubscribes from inside emit() when it
   // closes on session_shutdown, and splicing an array mid-iteration made the
   // next stream miss that same event.
@@ -634,7 +635,11 @@ export class AgentSessionWrapper {
       const [text, options] = args;
       const command = typeof text === "string" && text.startsWith("/") ? text.trimEnd() : "";
       let operation: Promise<void>;
-      if ((command === "/wechat-new" || (command === "/new" && options?.source === "rpc"))
+      if (command === "/new" && options?.source === "rpc" && !options.images?.length && this.feishuNewSession) {
+        operation = this.feishuNewSession().then(sessionId => {
+          this.emit({ type: "session_replaced", sessionId } as AgentEvent);
+        });
+      } else if ((command === "/wechat-new" || (command === "/new" && options?.source === "rpc"))
         && !options?.images?.length && this.wechatConnection()) {
         const commands = (inner.extensionRunner as ExtensionRunner).getRegisteredCommands();
         const next = commands.find(c => c.name === "wechat-new" && isWechatSource(c.sourceInfo.source));
@@ -1592,7 +1597,7 @@ export class AgentSessionWrapper {
       this.idleDeadlineAt = null;
       // A subagent run that waits for a slot (or its MCP servers) holds this SDK session and will
       // prompt it: disposing it now would leave that run on a dead session that records nothing (#1590).
-      if (!this.forceShutdownOnIdle && (this.isRunning() || this.wechatConnection() || getLiveSubagentStatus(this.sessionId) !== undefined || hasActiveSessionLivenessProvider({
+      if (!this.forceShutdownOnIdle && (this.isRunning() || this.feishuNewSession || this.wechatConnection() || getLiveSubagentStatus(this.sessionId) !== undefined || hasActiveSessionLivenessProvider({
         sessionId: this.sessionId,
         sessionFile: this.sessionFile || undefined,
       }))) {
@@ -1679,7 +1684,7 @@ export class AgentSessionWrapper {
    * disk yet is never a candidate: shutting it down would lose it.
    */
   idleCapCandidate(now: number = Date.now()): IdleSessionCandidate | null {
-    if (!this.isAlive() || this.isRunning() || this.forceShutdownOnIdle || this.wechatConnection()) return null;
+    if (!this.isAlive() || this.isRunning() || this.forceShutdownOnIdle || this.feishuNewSession || this.wechatConnection()) return null;
     if (this.listeners.size > 0 || this.pendingUiRequests.size > 0 || this.activeCustomUis.size > 0) return null;
     if (this.composerQueue.snapshot().length > 0) return null;
     if (now - this.lastUsedAt < IDLE_SESSION_CAP_GRACE_MS) return null;
@@ -3821,7 +3826,7 @@ export function getRpcSessionInfos(options: { includeTransient?: boolean } = {})
     // An ensure_session call creates an idle, empty runtime while the composer
     // loads commands. Show submitted prompts even before the SDK records them.
     // A connected chat is an explicit destination even before its first message.
-    if (!persisted && !options.includeTransient && !session.wechatConnection?.()
+    if (!persisted && !options.includeTransient && !session.feishuNewSession && !session.wechatConnection?.()
       && (!session.isRunning() || (!firstUserMessage && !pendingPrompt))) continue;
 
     const created = header?.timestamp

@@ -8,6 +8,16 @@ const readText = async (...args) => (await readFile(...args)).replace(/\r\n/g, "
 
 const root = dirname(dirname(fileURLToPath(import.meta.url)));
 
+test("local desktop builds skip updater artifacts without changing release signing", async () => {
+  const { scripts } = JSON.parse(await readText(join(root, "package.json"), "utf8"));
+  const config = scripts["desktop:build"].match(/tauri build --config (\S+)/)?.[1];
+  assert.ok(config);
+  const local = JSON.parse(await readText(join(root, config), "utf8"));
+  const release = JSON.parse(await readText(join(root, "src-tauri", "tauri.conf.json"), "utf8"));
+  assert.deepEqual(local.bundle, { createUpdaterArtifacts: false });
+  assert.equal(release.bundle.createUpdaterArtifacts, true);
+});
+
 const componentUpdates = await readText(
   join(root, ".github", "workflows", "component-updates.yml"),
   "utf8",

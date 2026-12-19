@@ -1,10 +1,8 @@
 import { randomUUID } from "node:crypto";
-import { realpath, rm, stat } from "node:fs/promises";
+import { rm } from "node:fs/promises";
 import { homedir } from "node:os";
-import { isAbsolute, join, resolve } from "node:path";
-import { isChatWorkspacePath } from "@/lib/chat-workspace";
-import { getAllowedFileRoots, isExistingFilePathAllowed } from "@/lib/file-access";
-import { samePath } from "@/lib/paths";
+import { isAbsolute, join } from "node:path";
+import { connectionProject } from "@/lib/connection-project";
 import { isLocalRequest } from "@/lib/remote-access";
 import { hasJsonContentType, isApiRequestAllowed } from "@/lib/request-security";
 import { getLiveRpcSession, startRpcSession } from "@/lib/rpc-manager";
@@ -63,13 +61,8 @@ export async function POST(req: Request) {
     }
     if (body?.action !== "connect" || body.sessionId !== undefined ||
       typeof body.projectRoot !== "string" || !isAbsolute(body.projectRoot)) return error(400);
-    const cwd = resolve(body.projectRoot);
-    const roots = await getAllowedFileRoots();
-    // Require a known root, not just any readable descendant or a chat folder.
-    if (![...roots].some(root => samePath(root, cwd)) || !isExistingFilePathAllowed(cwd, roots)
-      || isChatWorkspacePath(cwd) || isChatWorkspacePath(await realpath(cwd)) || !(await stat(cwd)).isDirectory()) {
-      return error(403);
-    }
+    const cwd = await connectionProject(body.projectRoot);
+    if (!cwd) return error(403);
     if (activeConnections().length) return error(409);
     const { session } = await startRpcSession(`__new__${randomUUID()}`, "", cwd);
     await session.waitUntilReady();

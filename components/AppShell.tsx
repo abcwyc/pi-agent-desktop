@@ -8,6 +8,11 @@ import { useGlobalKeyboardShortcuts } from "@/hooks/useKeyboardShortcuts";
 import { useNativeAppMenu } from "@/hooks/useNativeAppMenu";
 import { selectProjectDirectoryNative } from "./ProjectPicker";
 import { SessionSidebar } from "./SessionSidebar";
+// Render sidebar destinations on the click itself. Only the selected view
+// mounts, so its data requests and polling still start on demand.
+import { ScheduledView } from "./scheduled/ScheduledView";
+import { ConnectionsView } from "./ConnectionsView";
+import { KnowledgeView } from "./knowledge/KnowledgeView";
 import { ChatWindow } from "./ChatWindow";
 import { PhrasePicker } from "./Phrases";
 import { AppNoticeShelf } from "./AppNoticeShelf";
@@ -27,9 +32,6 @@ import { LazyTerminalPanel as TerminalPanel, preloadTerminalPanel } from "./Lazy
 const FileViewer = dynamic(() => import("./FileViewer").then((m) => m.FileViewer), { ssr: false });
 const FileExplorer = dynamic(() => import("./FileExplorer").then((m) => m.FileExplorer), { ssr: false });
 const TasksView = dynamic(() => import("./tasks/TasksView").then((m) => m.TasksView), { ssr: false });
-const ScheduledView = dynamic(() => import("./scheduled/ScheduledView").then((m) => m.ScheduledView), { ssr: false });
-const ConnectionsView = dynamic(() => import("./ConnectionsView").then((m) => m.ConnectionsView), { ssr: false });
-const KnowledgeView = dynamic(() => import("./knowledge/KnowledgeView").then((m) => m.KnowledgeView), { ssr: false });
 import { openFileTab, saveFileViewerState } from "./file-tab-state";
 import { SettingsPanel } from "./SettingsPanel";
 import { AutoOpenArtifactsContext, useServerSwitch } from "./ServerSwitchSettingRow";
