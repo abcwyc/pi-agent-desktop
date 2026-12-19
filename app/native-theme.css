@@ -2774,7 +2774,8 @@ html.dark .sidebar-view-switcher-thumb {
   border-bottom: var(--hairline) solid var(--border);
 }
 
-.project-picker-panel {
+/* The shell is the frame. Two classes, to beat the .app-menu surface below. */
+.app-menu.project-picker-panel {
   display: flex;
   flex-direction: column;
   flex: 1;

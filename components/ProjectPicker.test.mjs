@@ -99,3 +99,9 @@ test("SessionSidebar modal hosts use the panel variant", async () => {
     assert.match(snippet, /variant="panel"/);
   }
 });
+
+test("the panel's frame reset outranks the shared .app-menu surface", async () => {
+  // Both are !important and .app-menu comes later, so one class alone loses.
+  const css = await readFile(new URL("../app/native-theme.css", import.meta.url), "utf8");
+  assert.match(css, /\.app-menu\.project-picker-panel \{[^}]*border: 0 !important;[^}]*box-shadow: none !important;/);
+});
