@@ -609,6 +609,14 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
     previousScrollTopRef.current = container.scrollTop;
   }, []);
 
+  // Explicit jump-to-latest attaches live follow immediately so streaming
+  // growth during the smooth scroll does not strand the viewport mid-page.
+  const resumeLiveFollow = useCallback(() => {
+    isNearBottomRef.current = true;
+    setShowScrollToBottom(false);
+    scrollToBottom("smooth");
+  }, [scrollToBottom]);
+
   // ── Render-phase session-switch bookkeeping ──
   // Save the departing session's scroll position now, while the DOM still
   // shows it: the message list is emptied in this same commit and the browser
@@ -3479,7 +3487,7 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
     cancelEdit: editEntryId ? cancelEdit : undefined,
     setNoticePaused: setPausedNoticeId,
     handleToolPresetChange, handleChatAccessRebuilt, handleThinkingLevelChange, handleSetDefaultModel, handleSetDefaultThinkingLevel, loadTools, loadSlashCommands, setActiveLeafId, setData, setMessages, loadContext,
-    scrollToBottom, scrollUserMsgToTop, scrollToMessage,
+    scrollToBottom, scrollUserMsgToTop, scrollToMessage, resumeLiveFollow,
     dispatch, setAgentRunning, setForkingEntryId,
     bashRunning, pendingBash, summarizationRetry,
     // Subscriptions
