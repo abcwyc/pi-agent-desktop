@@ -162,10 +162,63 @@ export function sanitizeErrorKind(value: unknown): string {
   return clip(cleaned || "Error", MAX_ERROR_KIND_LENGTH);
 }
 
+// React's development build (React 19) puts the element tree where server and
+// client disagreed after this link; a production build only gives error #418.
+const HYDRATION_MISMATCH_PATTERN = /^(Hydration failed because the server rendered (?:HTML|text) didn't match the client\.)/;
+const HYDRATION_DOC_LINK = "https://react.dev/link/hydration-mismatch";
+
+/**
+ * One line of React's hydration diff reduced to its shape: the `+`/`-` marker,
+ * the indentation, and element or prop names. Text and prop values (a session
+ * title, a path, a prompt) become placeholders, so only the app's own
+ * component and tag names are kept. A line names a prop only inside a tag that
+ * React spread over several lines (`inTag`): elsewhere `Acme: plan` is text.
+ */
+function outlineHydrationDiffLine(line: string, inTag: boolean): string {
+  const match = /^([+\->]?)(\s*)(.*)$/.exec(line);
+  const marker = match?.[1] || " ";
+  const indent = match?.[2] ?? "";
+  const body = (match?.[3] ?? "").trim();
+  const tag = /^<\/?([A-Za-z_$][\w.$:-]*)/.exec(body);
+  let shape: string;
+  if (tag) shape = `<${tag[1]}>`;
+  else if (body === "..." || body === ">" || body === "/>") shape = body;
+  else {
+    const prop = inTag ? /^([A-Za-z_$][\w$:-]*)(?:=|: )/.exec(body) : null;
+    shape = prop ? `${prop[1]}=…` : "<text>";
+  }
+  return `${marker}${indent}${shape}`;
+}
+
+function hydrationDiffOutline(text: string, context: SanitizeContext): string {
+  const at = text.indexOf(HYDRATION_DOC_LINK);
+  if (at < 0) return "";
+  let inTag = false;
+  return text.slice(at + HYDRATION_DOC_LINK.length)
+    .split(/\r?\n/)
+    .filter((line) => line.trim())
+    .map((line) => {
+      const body = line.replace(/^[+\->]?\s*/, "").trim();
+      // A tag line that stops after the name has its props on the lines below.
+      if (/^<[A-Za-z_$][\w.$:-]*$/.test(body)) inTag = true;
+      else if (body === "" || body === ">" || body === "/>" || body.startsWith("<")) inTag = false;
+      return sanitizeText(outlineHydrationDiffLine(line, inTag), context);
+    })
+    .join("\n");
+}
+
 export function sanitizeErrorMessage(value: unknown, context: SanitizeContext): string {
   const text = typeof value === "string" ? value : value == null ? "" : String(value);
   // Only the first line: later lines of a message are often a dump of input.
   const firstLine = text.split(/\r?\n/, 1)[0] ?? "";
+  // A hydration mismatch is the exception: its first line never says where,
+  // so its diff is kept as an outline (no text or prop values) in its place
+  // of React's list of usual causes.
+  const hydration = HYDRATION_MISMATCH_PATTERN.exec(firstLine);
+  if (hydration) {
+    const outline = hydrationDiffOutline(text, context);
+    if (outline) return clip(`${hydration[1]}\n${outline}`, MAX_ERROR_MESSAGE_LENGTH);
+  }
   return clip(sanitizeText(firstLine, context).trim(), MAX_ERROR_MESSAGE_LENGTH);
 }
 
