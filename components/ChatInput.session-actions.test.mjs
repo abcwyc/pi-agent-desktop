@@ -43,6 +43,11 @@ test("the session menu is not offered without an action to put in it", () => {
   assert.doesNotMatch(render({ onCompact() {}, isCompacting: true }), /aria-label="Session actions"/);
 });
 
+test("ChatWindow only offers Compact once a persisted session has messages", () => {
+  const chatWindowSource = readFileSync(new URL("./ChatWindow.tsx", import.meta.url), "utf8");
+  assert.match(chatWindowSource, /onCompact=\{session && messages\.length > 0 \? handleCompact : undefined\}/);
+});
+
 test("the retry banner can cancel a backoff", () => {
   const rpc = readFileSync(new URL("../lib/rpc-manager.ts", import.meta.url), "utf8");
   assert.match(rpc, /case "abort_retry"/);
