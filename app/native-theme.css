@@ -5341,6 +5341,8 @@ html.dark {
 }
 
 .chat-window {
+  container-type: inline-size;
+  --chat-column-padding: clamp(16px, 3cqw, 32px);
   background: var(--bg);
 }
 

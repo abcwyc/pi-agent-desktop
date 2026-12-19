@@ -58,14 +58,14 @@ test("the new-session screen has no header row above the composer", () => {
 });
 
 test("composer and message columns share one padding and one max width", () => {
-  const columnPadding = Number(/const CHAT_COLUMN_PADDING = (\d+);/.exec(source)?.[1]);
-  assert.ok(Number.isFinite(columnPadding), "CHAT_COLUMN_PADDING must be a number");
+  const columnPadding = /const CHAT_COLUMN_PADDING = "([^"]+)";/.exec(source)?.[1];
+  assert.equal(columnPadding, "var(--chat-column-padding, 16px)");
 
-  const composerPadding = Number(/padding: compact \? 0 : "0 (\d+)px 8px"/.exec(inputSource)?.[1]);
-  const widgetPadding = Number(/className="mb-2 w-full" style=\{\{ padding: "0 (\d+)px" \}\}/.exec(source)?.[1]);
+  const composerPadding = /padding: compact \? 0 : "0 ([^"]+) 8px"/.exec(inputSource)?.[1];
+  const widgetPadding = /className="mb-2 w-full" style=\{\{ padding: `0 \$\{CHAT_COLUMN_PADDING\}` \}\}/.test(source);
 
   assert.equal(composerPadding, columnPadding, "the composer fieldset must inset the column like the message list");
-  assert.equal(widgetPadding, columnPadding, "extension widgets must sit on the column axis");
+  assert.equal(widgetPadding, true, "extension widgets must sit on the column axis");
 
   const maxWidth = "var(--chat-content-max-width, 820px)";
   assert.equal(
