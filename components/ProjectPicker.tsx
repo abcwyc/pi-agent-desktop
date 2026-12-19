@@ -14,8 +14,13 @@ interface ProjectPickerProps {
   selectedProject: string | null;
   homeDir: string;
   onSelectCwd: (cwd: string) => void;
-  /** "block" fills its container (sidebar empty state); "inline" is a compact toolbar trigger. */
-  variant?: "block" | "inline";
+  /**
+   * "block" fills its container (sidebar empty state); "inline" is a compact
+   * toolbar trigger; "panel" renders the list statically for modal hosts whose
+   * overflow: hidden would clip an absolutely positioned popover.
+   */
+  variant?: "block" | "inline" | "panel";
+  onRequestClose?: () => void;
   disabled?: boolean;
 }
 
@@ -74,7 +79,7 @@ export async function selectProjectDirectoryNative(selectedCwd: string | null, h
   return data.cwd ?? path;
 }
 
-export function ProjectPicker({ recentProjects, selectedCwd, selectedProject, homeDir, onSelectCwd, variant = "block", disabled }: ProjectPickerProps) {
+export function ProjectPicker({ recentProjects, selectedCwd, selectedProject, homeDir, onSelectCwd, variant = "block", onRequestClose, disabled }: ProjectPickerProps) {
   const { t } = useI18n();
   const [dropdownOpen, setDropdownOpen] = useState(false);
   const [dropdownRect, setDropdownRect] = useState<{ top: number; left: number; width: number } | null>(null);
@@ -178,6 +183,174 @@ export function ProjectPicker({ recentProjects, selectedCwd, selectedProject, ho
   const trimmedFilter = projectFilter.trim();
   const showProjectFilter = shouldShowProjectFilter(recentProjects);
   const visibleProjects = selectVisibleProjects(recentProjects, selectedProject, projectFilter);
+  const isPanel = variant === "panel";
+
+  const pickerBody = (
+    <>
+      {showProjectFilter && (
+        <div style={{ padding: "6px 8px", borderBottom: "var(--hairline) solid var(--border)" }}>
+          <input
+            value={projectFilter}
+            onChange={(e) => setProjectFilter(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Escape" && !isImeComposing(e)) {
+                e.stopPropagation();
+                if (projectFilter) setProjectFilter("");
+                else if (isPanel) onRequestClose?.();
+                else closeDropdown();
+              }
+            }}
+            placeholder={t("sidebar.filterProjects")}
+            aria-label={t("sidebar.filterProjects")}
+            autoFocus
+            style={{
+              width: "100%",
+              fontSize: "var(--fs-micro)",
+              fontFamily: "var(--font-mono)",
+              padding: "5px 8px",
+              background: "var(--bg-panel)",
+              border: "var(--hairline) solid var(--border)",
+              borderRadius: "var(--radius-sm)",
+              color: "var(--text)",
+              outline: "none",
+            }}
+          />
+        </div>
+      )}
+      <div style={isPanel
+        ? { flex: 1, minHeight: 0, overflowY: "auto" }
+        : { maxHeight: "min(50vh, 380px)", overflowY: "auto" }}
+      >
+        {visibleProjects.map((project, index) => (
+          <button
+            key={project}
+            className="project-picker-option"
+            aria-current={project === selectedProject ? "true" : undefined}
+            onClick={() => {
+              onSelectCwd(project);
+              closeDropdown();
+            }}
+            style={{
+              display: "flex",
+              alignItems: "center",
+              gap: 7,
+              width: "100%",
+              padding: "8px 10px",
+              background: "none",
+              border: "none",
+              borderBottom: index < visibleProjects.length - 1 ? "1px solid var(--border)" : "none",
+              color: project === selectedProject ? "var(--text)" : "var(--text-muted)",
+              cursor: "pointer",
+              textAlign: "left",
+              fontSize: "var(--fs-micro)",
+              fontFamily: "var(--font-mono)",
+              overflow: "hidden",
+              textOverflow: "ellipsis",
+              whiteSpace: "nowrap",
+            }}
+            title={project}
+          >
+            <PathLabel text={displayCwd(project, homeDir)} style={{ flex: 1 }} />
+          </button>
+        ))}
+        {visibleProjects.length === 0 && trimmedFilter && (
+          <div style={{ padding: "8px 10px", fontSize: "var(--fs-micro)", color: "var(--text-dim)" }}>{t("sidebar.noMatchingProjects")}</div>
+        )}
+      </div>
+
+      {/* Default cwd shortcut */}
+      {!customPathOpen && (
+        <button
+          className="project-picker-option"
+          onClick={(e) => { e.stopPropagation(); void handleDefaultCwd(); }}
+          style={{
+            display: "flex",
+            alignItems: "center",
+            gap: 7,
+            width: "100%",
+            padding: "8px 10px",
+            background: "none",
+            border: "none",
+            borderTop: visibleProjects.length > 0 || trimmedFilter ? "1px solid var(--border)" : "none",
+            color: "var(--text-muted)",
+            cursor: "pointer",
+            textAlign: "left",
+            fontSize: "var(--fs-micro)",
+          }}
+        >
+          <svg width="12" height="12" viewBox="0 0 10 10" fill="none" stroke="currentColor" strokeWidth="1.1" strokeLinecap="round" strokeLinejoin="round" style={{ flexShrink: 0 }}>
+            <path d="M1 3A1 1 0 0 1 2 2H4L5 3.5H8.5a.5.5 0 0 1 .5.5v4a.5.5 0 0 1-.5.5h-7A.5.5 0 0 1 1 8V3Z" />
+          </svg>
+          <span>{t("sidebar.useDefaultDirectory")}</span>
+        </button>
+      )}
+
+      {/* Open a folder: native dialog on desktop, browsable picker on web */}
+      <button
+        className="project-picker-option"
+        onClick={(e) => {
+          e.stopPropagation();
+          void handleCustomPathClick();
+        }}
+        style={{
+          display: "flex",
+          alignItems: "center",
+          gap: 7,
+          width: "100%",
+          padding: "8px 10px",
+          background: "none",
+          border: "none",
+          borderTop: "var(--hairline) solid var(--border)",
+          color: "var(--text-muted)",
+          cursor: "pointer",
+          textAlign: "left",
+          fontSize: "var(--fs-micro)",
+        }}
+      >
+        <svg width="12" height="12" viewBox="0 0 10 10" fill="none" stroke="currentColor" strokeWidth="1.1" strokeLinecap="round" style={{ flexShrink: 0 }}>
+          <line x1="5" y1="1" x2="5" y2="9" />
+          <line x1="1" y1="5" x2="9" y2="5" />
+        </svg>
+        <span>{t("sidebar.openFolder")}</span>
+      </button>
+      {customPathError && isTauriDesktop() && (
+        <div
+          role="alert"
+          style={{
+            padding: "6px 10px 8px",
+            borderTop: "var(--hairline) solid var(--border)",
+            color: "var(--danger)",
+            fontSize: "var(--fs-micro)",
+            lineHeight: 1.35,
+            overflowWrap: "anywhere",
+          }}
+        >
+          {customPathError}
+        </div>
+      )}
+    </>
+  );
+
+  const directoryPicker = customPathOpen && !isTauriDesktop() ? (
+    <DirectoryPicker
+      busy={customPathValidating}
+      error={customPathError}
+      onCancel={() => {
+        setCustomPathOpen(false);
+        setCustomPathError(null);
+      }}
+      onSelect={(path) => void commitCustomPath(path)}
+    />
+  ) : null;
+
+  if (isPanel) {
+    return (
+      <div className="native-popover app-menu project-picker-panel">
+        {pickerBody}
+        {directoryPicker}
+      </div>
+    );
+  }
 
   const isInline = variant === "inline";
 
@@ -281,156 +454,10 @@ export function ProjectPicker({ recentProjects, selectedCwd, selectedProject, ho
       </button>
 
       <AnimatedDropdown className="native-popover app-menu" open={dropdownOpen} style={panelStyle}>
-        {showProjectFilter && (
-          <div style={{ padding: "6px 8px", borderBottom: "var(--hairline) solid var(--border)" }}>
-            <input
-              value={projectFilter}
-              onChange={(e) => setProjectFilter(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === "Escape" && !isImeComposing(e)) {
-                  e.stopPropagation();
-                  if (projectFilter) setProjectFilter("");
-                  else closeDropdown();
-                }
-              }}
-              placeholder={t("sidebar.filterProjects")}
-              aria-label={t("sidebar.filterProjects")}
-              autoFocus
-              style={{
-                width: "100%",
-                fontSize: "var(--fs-micro)",
-                fontFamily: "var(--font-mono)",
-                padding: "5px 8px",
-                background: "var(--bg-panel)",
-                border: "var(--hairline) solid var(--border)",
-                borderRadius: "var(--radius-sm)",
-                color: "var(--text)",
-                outline: "none",
-              }}
-            />
-          </div>
-        )}
-        <div style={{ maxHeight: "min(50vh, 380px)", overflowY: "auto" }}>
-          {visibleProjects.map((project, index) => (
-            <button
-              key={project}
-              className="project-picker-option"
-              aria-current={project === selectedProject ? "true" : undefined}
-              onClick={() => {
-                onSelectCwd(project);
-                closeDropdown();
-              }}
-              style={{
-                display: "flex",
-                alignItems: "center",
-                gap: 7,
-                width: "100%",
-                padding: "8px 10px",
-                background: "none",
-                border: "none",
-                borderBottom: index < visibleProjects.length - 1 ? "1px solid var(--border)" : "none",
-                color: project === selectedProject ? "var(--text)" : "var(--text-muted)",
-                cursor: "pointer",
-                textAlign: "left",
-                fontSize: "var(--fs-micro)",
-                fontFamily: "var(--font-mono)",
-                overflow: "hidden",
-                textOverflow: "ellipsis",
-                whiteSpace: "nowrap",
-              }}
-              title={project}
-            >
-              <PathLabel text={displayCwd(project, homeDir)} style={{ flex: 1 }} />
-            </button>
-          ))}
-          {visibleProjects.length === 0 && trimmedFilter && (
-            <div style={{ padding: "8px 10px", fontSize: "var(--fs-micro)", color: "var(--text-dim)" }}>{t("sidebar.noMatchingProjects")}</div>
-          )}
-        </div>
-
-        {/* Default cwd shortcut */}
-        {!customPathOpen && (
-          <button
-            className="project-picker-option"
-            onClick={(e) => { e.stopPropagation(); void handleDefaultCwd(); }}
-            style={{
-              display: "flex",
-              alignItems: "center",
-              gap: 7,
-              width: "100%",
-              padding: "8px 10px",
-              background: "none",
-              border: "none",
-              borderTop: visibleProjects.length > 0 || trimmedFilter ? "1px solid var(--border)" : "none",
-              color: "var(--text-muted)",
-              cursor: "pointer",
-              textAlign: "left",
-              fontSize: "var(--fs-micro)",
-            }}
-          >
-            <svg width="12" height="12" viewBox="0 0 10 10" fill="none" stroke="currentColor" strokeWidth="1.1" strokeLinecap="round" strokeLinejoin="round" style={{ flexShrink: 0 }}>
-              <path d="M1 3A1 1 0 0 1 2 2H4L5 3.5H8.5a.5.5 0 0 1 .5.5v4a.5.5 0 0 1-.5.5h-7A.5.5 0 0 1 1 8V3Z" />
-            </svg>
-            <span>{t("sidebar.useDefaultDirectory")}</span>
-          </button>
-        )}
-
-        {/* Open a folder: native dialog on desktop, browsable picker on web */}
-        <button
-          className="project-picker-option"
-          onClick={(e) => {
-            e.stopPropagation();
-            void handleCustomPathClick();
-          }}
-          style={{
-            display: "flex",
-            alignItems: "center",
-            gap: 7,
-            width: "100%",
-            padding: "8px 10px",
-            background: "none",
-            border: "none",
-            borderTop: "var(--hairline) solid var(--border)",
-            color: "var(--text-muted)",
-            cursor: "pointer",
-            textAlign: "left",
-            fontSize: "var(--fs-micro)",
-          }}
-        >
-          <svg width="12" height="12" viewBox="0 0 10 10" fill="none" stroke="currentColor" strokeWidth="1.1" strokeLinecap="round" style={{ flexShrink: 0 }}>
-            <line x1="5" y1="1" x2="5" y2="9" />
-            <line x1="1" y1="5" x2="9" y2="5" />
-          </svg>
-          <span>{t("sidebar.openFolder")}</span>
-        </button>
-        {customPathError && isTauriDesktop() && (
-          <div
-            role="alert"
-            style={{
-              padding: "6px 10px 8px",
-              borderTop: "var(--hairline) solid var(--border)",
-              color: "var(--danger)",
-              fontSize: "var(--fs-micro)",
-              lineHeight: 1.35,
-              overflowWrap: "anywhere",
-            }}
-          >
-            {customPathError}
-          </div>
-        )}
+        {pickerBody}
       </AnimatedDropdown>
 
-      {customPathOpen && !isTauriDesktop() && (
-        <DirectoryPicker
-          busy={customPathValidating}
-          error={customPathError}
-          onCancel={() => {
-            setCustomPathOpen(false);
-            setCustomPathError(null);
-          }}
-          onSelect={(path) => void commitCustomPath(path)}
-        />
-      )}
+      {directoryPicker}
     </div>
   );
 }
