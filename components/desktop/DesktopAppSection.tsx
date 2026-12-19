@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useContext, useEffect, useId, useState } from "react";
 
 import { APP_PREF_KEYS, getPrefBool, setPrefBool } from "@/lib/app-prefs";
 import {
@@ -13,6 +13,7 @@ import {
 } from "@/lib/desktop-native";
 import { useI18n } from "@/hooks/useI18n";
 import { ConfigButton, ConfigSwitch } from "@/components/SettingsUi";
+import { AutoOpenArtifactsContext } from "@/components/ServerSwitchSettingRow";
 
 import { useDesktopChrome } from "./useDesktopChrome";
 
@@ -34,6 +35,8 @@ function formatBytes(bytes: number): string {
 export function DesktopAppSection() {
   const { t } = useI18n();
   const { isDesktop } = useDesktopChrome();
+  const autoOpen = useContext(AutoOpenArtifactsContext);
+  const autoOpenHint = useId();
   const [closeQuits, setCloseQuits] = useState(() => getPrefBool(APP_PREF_KEYS.closeQuits, false));
   const [notifyOnComplete, setNotifyOnComplete] = useState(
     () => getPrefBool(APP_PREF_KEYS.notifyOnComplete, true),
@@ -126,6 +129,23 @@ export function DesktopAppSection() {
             }}
           />
         </div>
+        {autoOpen && (
+          <div className="settings-option">
+            <span className="settings-option-text">
+              <span className="settings-option-title">{t("appSettings.autoOpenArtifacts")}</span>
+              <span id={autoOpenHint} className="settings-option-hint" role="status">
+                {autoOpen.failed ? t("appSettings.autoOpenArtifactsError") : t("appSettings.autoOpenArtifactsHint")}
+              </span>
+            </span>
+            <ConfigSwitch
+              checked={autoOpen.enabled}
+              loading={autoOpen.loading}
+              label={t("appSettings.autoOpenArtifacts")}
+              describedBy={autoOpenHint}
+              onChange={autoOpen.update}
+            />
+          </div>
+        )}
         <div className="settings-option">
           <span className="settings-option-text">
             <span className="settings-option-title">{t("appSettings.clearCache")}</span>

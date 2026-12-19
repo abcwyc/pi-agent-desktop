@@ -1,6 +1,9 @@
 "use client";
 import { registerAbortHandler } from "@/hooks/useKeyboardShortcuts";
+import { useChatBackground } from "@/hooks/useChatBackground";
+import { chatBackgroundStyle } from "@/lib/chat-background";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { promoteKnowledgeChoice } from "./knowledge/KnowledgePicker";
 import { createPortal } from "react-dom";
 import type { UnavailableWorkspaceNotice } from "@/lib/workspace-availability";
 import type { AgentMessage, AssistantContentBlock, AssistantMessage, BashExecutionMessage, BlockingExtensionUiRequest, ExtensionUiRequest, LeafChangeOptions, SessionInfo, SessionTreeNode, SessionWorkspaceKind, ToolResultMessage } from "@/lib/types";
@@ -15,6 +18,7 @@ import { ConversationFind } from "./ConversationFind";
 import { extractTurnWrittenFiles, type WrittenFile } from "@/lib/turn-written-files";
 import { buildQuotedSelection } from "@/lib/quoted-selection";
 import { MessageView } from "./MessageView";
+import { KnowledgeFigures } from "./knowledge/KnowledgeFigures";
 import { ToolStepGroup } from "./ToolStepGroup";
 import { useProcessThinking } from "@/hooks/useProcessThinking";
 import { groupToolSteps, stepKind, summarizeToolSteps } from "@/lib/tool-step-groups";
@@ -301,6 +305,8 @@ function ProcessDetailsGroup({ messageCount, toolCallCount, defaultExpanded = fa
 export function ChatWindow({ session, workspaceKind, searchTarget, onSearchTargetHandled, initialScrollPosition, onScrollPositionChange, sessionRunning, newSessionCwd, newSessionDraftKey, onAgentEnd, onSessionEnded, onAttentionNeeded, onSessionCreated, onSessionForked, modelsRefreshKey, workspaceUnavailable, onRecheckWorkspace, chatInputRef, onBranchDataChange, onSystemPromptChange, onSystemToolsChange, onSystemInfoLoaderChange, onSessionStatsChange, onSessionStatsPanelOpen, onOpenSettings, onOpenModelsConfig, onContextUsageChange, onOpenFile, onOpenSession, panel = false, onSideSession, onSelectProject, projectOptions, onProjectChange, onProjectFilesImported, quoteSelectionEnabled = true, conversationNavigatorEnabled = true, initialPrompt, onInitialPromptConsumed, soundEnabled = true, playDoneSound = () => {}, unlockAudio }: Props) {
   const { t } = useI18n();
   const isMobile = useIsMobile();
+  const { background } = useChatBackground();
+  const canvasBackground = useMemo(() => panel ? undefined : chatBackgroundStyle(background), [panel, background]);
   const chatOnly = workspaceKind === "chat" || session?.workspaceKind === "chat";
   const messageRefs = useRef<Record<number, HTMLDivElement | null>>({});
   const completionNotificationsEnabled = !isHiddenRelation(session?.relation);
@@ -328,6 +334,10 @@ export function ChatWindow({ session, workspaceKind, searchTarget, onSearchTarge
     return position && !position.atBottom ? position : null;
   });
   const [restoreAnchorReady, setRestoreAnchorReady] = useState(false);
+  const promoteSession = useCallback((created: SessionInfo, draft: string) => {
+    promoteKnowledgeChoice(draft, created.id);
+    onSessionCreated?.(created, draft);
+  }, [onSessionCreated]);
 
   const {
     loading, error, messages, activeToolResults, entryIds, historyCursor, hasEarlierMessages, streamState,
@@ -357,7 +367,7 @@ export function ChatWindow({ session, workspaceKind, searchTarget, onSearchTarge
     handleToolPresetChange, handleChatAccessRebuilt, handleThinkingLevelChange, handleSetDefaultModel, handleSetDefaultThinkingLevel, loadSlashCommands, scrollUserMsgToTop,
     loadContext, activeLeafId, scrollToBottom, scrollToMessage,
   } = useAgentSession({
-    session, sessionRunning, newSessionCwd, newSessionDraftKey, onAgentEnd: wrappedOnAgentEnd, onSessionEnded, onAttentionNeeded, onSessionCreated, onSessionForked, onSideSession,
+    session, sessionRunning, newSessionCwd, newSessionDraftKey, onAgentEnd: wrappedOnAgentEnd, onSessionEnded, onAttentionNeeded, onSessionCreated: promoteSession, onSessionForked, onSideSession,
     chatWorkspace: chatOnly,
     modelsRefreshKey, chatInputRef, onBranchDataChange, onSystemPromptChange, onSystemToolsChange, onSystemInfoLoaderChange, onSessionStatsPanelOpen,
     onOpenSettings,
@@ -1266,6 +1276,7 @@ export function ChatWindow({ session, workspaceKind, searchTarget, onSearchTarge
       onAudioUnlock={unlockAudio}
       autoFocus={isNew}
       draftKey={session?.id ?? newSessionDraftKey ?? undefined}
+      knowledgeEnabled={!panel}
       cwd={chatOnly ? undefined : session?.cwd ?? newSessionCwd}
       projectPath={chatOnly ? undefined : session?.projectRoot ?? session?.cwd ?? newSessionCwd}
       onSelectProject={chatOnly ? undefined : onSelectProject}
@@ -1305,7 +1316,7 @@ export function ChatWindow({ session, workspaceKind, searchTarget, onSearchTarge
     <div
       className="chat-window chat-content relative flex h-full min-w-0 flex-col overflow-hidden"
       data-session-busy={sessionBusy ? "true" : undefined}
-      style={{ paddingBottom: "env(safe-area-inset-bottom)" }}
+      style={{ paddingBottom: "env(safe-area-inset-bottom)", background: canvasBackground }}
       onDragEnter={handleDragEnter}
       onDragOver={handleDragOver}
       onDragLeave={handleDragLeave}
@@ -1462,7 +1473,7 @@ export function ChatWindow({ session, workspaceKind, searchTarget, onSearchTarge
                 if (idx === lastUserIdx) { (lastUserMsgRef as { current: HTMLDivElement | null }).current = el; }
               };
 
-              const renderMessage = (idx: number, options: { attachRef?: boolean; keyPrefix?: string; messageOverride?: AgentMessage; showTimestamp?: boolean; writtenFiles?: WrittenFile[]; recoverTruncation?: boolean; keepModel?: boolean } = {}): ReactNode => {
+              const renderMessage = (idx: number, options: { attachRef?: boolean; keyPrefix?: string; messageOverride?: AgentMessage; showTimestamp?: boolean; writtenFiles?: WrittenFile[]; recoverTruncation?: boolean; keepModel?: boolean; question?: AgentMessage } = {}): ReactNode => {
                 const msg = options.messageOverride ?? messages[idx];
                 // C1: a side chat's hidden boundary message is drawn as the line where it starts.
                 if (msg.role === "custom" && msg.customType === SIDE_BOUNDARY_MESSAGE_TYPE) return <SideChatDivider key="side-chat-divider" />;
@@ -1532,6 +1543,7 @@ export function ChatWindow({ session, workspaceKind, searchTarget, onSearchTarge
                     data-conversation-turn={turnIndexByMessageIndex.get(idx)}
                     ref={options.attachRef === false ? undefined : attachVisibleRef(idx, currentRefIdx)}>
                     {view}
+                    {options.question && <KnowledgeFigures message={options.question} text={getUserInputText(options.question) ?? ""} />}
                   </div>
                 );
               };
@@ -1652,6 +1664,7 @@ export function ChatWindow({ session, workspaceKind, searchTarget, onSearchTarge
                   const writtenFiles = getTurnWrittenFiles(finalAssistant, messages.slice(userIdx + 1, finalAssistantIdx + 1), toolResultsMap, messageCwd);
                   rendered.push(renderMessage(finalAssistantIdx, {
                     messageOverride: finalAnswerMessage,
+                    question: hasAnchor ? messages[userIdx] : undefined,
                     keepModel: true,
                     writtenFiles,
                     recoverTruncation: endIdx === messages.length && !streamState.isStreaming && !hasAssistantAnswer(finalAnswerMessage),

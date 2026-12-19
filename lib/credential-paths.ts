@@ -46,8 +46,8 @@ function isUnder(target: string, base: string): boolean {
   return target === base || target.startsWith(base.endsWith(path.sep) ? base : base + path.sep);
 }
 
-/** Whether `target`, or the file a link at `target` points to, is a credential store. */
-export function isCredentialPath(target: string, home: string = userHome()): boolean {
+/** Recursive readers must also refuse ancestors of credential stores. */
+export function isCredentialPath(target: string, home: string = userHome(), recursive = false): boolean {
   const candidates = [comparable(target)];
   try {
     candidates.push(comparable(realpathSync.native(target)));
@@ -61,5 +61,8 @@ export function isCredentialPath(target: string, home: string = userHome()): boo
     // Unreadable home: the lexical form still applies.
   }
   return candidates.some((candidate) => homes.some((base) =>
-    CREDENTIAL_PATHS.some((entry) => isUnder(candidate, comparable(path.join(base, entry))))));
+    CREDENTIAL_PATHS.some((entry) => {
+      const store = comparable(path.join(base, entry));
+      return isUnder(candidate, store) || (recursive && isUnder(store, candidate));
+    })));
 }

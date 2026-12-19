@@ -16,11 +16,12 @@ type AppSelectProps = Omit<ComponentPropsWithoutRef<typeof Select.Trigger>, "chi
   options: readonly AppSelectOption[];
   "aria-label": string;
   name?: string;
-  placeholder?: string;
+  placeholder?: React.ReactNode;
+  onCloseAutoFocus?: ComponentPropsWithoutRef<typeof Select.Content>["onCloseAutoFocus"];
 };
 
 /** All form option pickers share the app menu surface and Radix's focus model. */
-export function AppSelect({ value, onValueChange, options, name, placeholder, className, disabled, ...props }: AppSelectProps) {
+export function AppSelect({ value, onValueChange, options, name, placeholder, className, disabled, onCloseAutoFocus, ...props }: AppSelectProps) {
   // Radix reserves an empty item value. Keep the public form value unchanged.
   const emptyId = useId();
   let emptyValue = `empty-${emptyId}`;
@@ -41,6 +42,7 @@ export function AppSelect({ value, onValueChange, options, name, placeholder, cl
         <Select.Content
           className="native-popover app-menu app-select-menu"
           position="popper"
+          onCloseAutoFocus={onCloseAutoFocus}
           sideOffset={6}
           collisionPadding={8}
           aria-label={props["aria-label"]}

@@ -1,5 +1,6 @@
 import { APP_PREF_KEYS, getPrefJson } from "./app-prefs";
 import { CHAT_ATTACHMENT_MAX_FILES, splitMessageForComposer } from "./chat-attachments";
+import { userImagesOnly } from "./knowledge-reference";
 import {
   MAX_ATTACHED_IMAGES,
   isBase64ImageWithinLimits,
@@ -203,7 +204,7 @@ export function restoreDraftSubmission(
   const split = splitMessageForComposer(text);
   const restored = mergeRestoredSubmissionDraft(
     split.text,
-    images,
+    images && userImagesOnly(text, images),
     current.value,
     current.images,
     [...(files ?? []), ...split.files],

@@ -180,6 +180,67 @@ Pinned and archived sessions and chats, pinned projects and archived projects ar
 - Migration (`lib/session-ui-legacy.ts`): the sidebar reads an older build's keys (`pi-web:pinned-sessions`, `pinned-chats`, `archived-sessions`, `archived-chats`, `pinned-projects`, `archived-projects`) at mount and shows them merged with the server state, so nothing flashes. Once the hook is `synced` it sends them (pins first, then archives, so a row that was both stays archived) and removes the keys only when every write landed; a failure leaves them for the next launch. Another origin's leftover keys migrate again when that origin is used, which can bring back a pin removed elsewhere; losing pins was the worse failure.
 - Other windows: the `/api/agent/running/events` frames carry `sessionUiStateRevision` for `noteRevision()`, and a window refetches when it becomes visible.
 
+## Knowledge bases
+
+Document processing is opt-in for new directory mirrors and existing private copies.
+The local-text mode reads Word, Excel, PowerPoint and PDF text without a model.
+Selecting a vision model also processes standalone raster images, DOCX/PPTX
+images and scanned or illustrated PDF pages. PDFium runs locally, one page
+at a time. Excel uses stored cell values. Legacy PPT extraction reads text
+atoms only, without reconstructing slide order or embedded images.
+The local knowledge route validates a configured image-input chat model before
+sending embedded images. Preview sends one image. A batch runs in the server
+process with a cancellable job in lib/knowledge-jobs.ts. The UI polls by job ID.
+lib/knowledge-vision.ts uses Mammoth with external access disabled and stores
+successful descriptions by prompt, model and image hash outside the indexed
+tree. Sync retries uncached images. Drain skipped binary and oversized
+entries between scanner visits so the diagnostic sample cap cannot drop files.
+Conversion accepts files up to 32 MiB. Generated Markdown must fit 10 MiB.
+Run `node --test lib/knowledge-vision.test.mjs lib/knowledge-documents.test.mjs`
+with synthetic fixtures.
+
+Vision sync also writes private JPEGs and maps line ranges to them by relative
+path and generated Markdown digest. Older indexes need a sync to create the maps.
+The local figure action checks the selected mirror, current file mapping and JPEG
+digest. The final answer shows up to two related figures. Sending them requires
+a session choice matching the current image-capable model. They are appended
+after user attachments and removed on edit, recall and rejected submissions.
+Already sent images remain in session history. Run `node e2e/knowledge-picker.mjs`
+to exercise the local and opt-in paths with synthetic data.
+
+The main composer remembers an optional knowledge base per draft/session in
+sessionStorage. KnowledgePicker transfers the selection when a draft becomes
+a session. Normal text submissions retrieve up to five excerpts through the
+local reference action before sending or queuing. The reference stays in the
+transcript but is excluded from chat folder writes and composer recall.
+Run `node e2e/knowledge-picker.mjs` for the isolated composer flow.
+
+The sidebar opens `?view=knowledge` over the chat. Keep the workspace page URL
+when restoring a draft in the background. Plugin installation, updates and
+enablement stay in Settings › Plugins, which requires an open project.
+
+`app/api/knowledge` accepts local requests only. `lib/knowledge.ts` loads the
+enabled global npm package from the Pi agent directory. It uses pi-knowledge
+0.16.4's daemon client because the extension's display output omits the IDs
+needed for updates and deletion. Recheck that internal interface on package
+upgrades. The daemon owns storage, profiles and model configuration. A local
+source must be inside an allowed root and cannot include credential stores.
+Only explicit web sources get the daemon's network source capability.
+
+On Windows the daemon checks access to the Node executable and data directories.
+Its Node ABI must match the native SQLite dependency installed with the plugin.
+For a directory that fails source ACL preflight, `lib/knowledge-copy.ts` reports
+the conflicting paths and accounts. Preview uses the package's directory scanner
+without copying files. Explicit creation places eligible files in the private
+profile under `pi-web-sources/<uuid>/content`. The sibling origin.json binds the
+original canonical folder and its filesystem identity to one knowledge base ID.
+Sync is manual. It stages changes, reuses unchanged private files, and restores
+the previous copy on update failure. Removal through the page cleans up this
+copy after daemon removal. No source ACL or global file root is changed by sync.
+Run `node --test lib/knowledge-copy.test.mjs` for the copy and rollback checks.
+Run `node --test app/api/knowledge/route.test.mjs` and `node e2e/knowledge.mjs`
+for isolated checks. Neither touches a real knowledge base.
+
 ## Plugins and skills
 - `/api/plugins` uses pi's `SettingsManager` + `DefaultPackageManager` for global/project package install, remove, update, enable, and disable. Disabling writes empty `extensions/skills/prompts/themes` arrays for that package entry.
 - `/api/skills` uses `DefaultResourceLoader` so settings paths, package skills, and project `.agents/skills` are listed the same way the runtime sees them.
@@ -192,7 +253,8 @@ Pinned and archived sessions and chats, pinned projects and archived projects ar
 
 ## Settings dialog: one tab per concern
 - The sidebar gear opens Settings directly through `openSettingsAtLastSection`, the same entry used by the keyboard shortcut. First use opens General; subsequent visits restore the last available section. Category navigation lives inside Settings; do not restore an intermediate section menu.
-- The settings sections are `general`, `appearance`, `models`, `skills`, `agents`, `plugins`, `mcp` (`SETTINGS_SECTION_VALUES`). Appearance is available without a project and owns mode, background and the custom stylesheet through `AppearanceSettings.tsx`. General keeps language, chat controls, product/version information and the self-hiding desktop window/tray switches (`components/desktop/DesktopAppSection.tsx`). Do not duplicate appearance controls in General or reintroduce the former Desktop tab. `components/AppUpdatesSection.tsx` owns the update check and its chips.
+- The settings sections are `general`, `appearance`, `phrases`, `models`, `skills`, `agents`, `plugins`, `mcp` (`SETTINGS_SECTION_VALUES`). Appearance is available without a project and owns mode, background and the custom stylesheet through `AppearanceSettings.tsx`. General keeps language, chat controls, product/version information and the self-hiding desktop window/tray switches (`components/desktop/DesktopAppSection.tsx`). Do not duplicate appearance controls in General or reintroduce the former Desktop tab. `components/AppUpdatesSection.tsx` owns the update check and its chips.
+- Saved phrases are shared across projects. `components/Phrases.tsx` uses `usePhrases` for both Settings and the sidebar. Desktop stores title and multiline text in the local-only `pi-web/phrases.json`, web in browser storage. A selection inserts only the text into the visible main composer via `insertText`. It never submits the draft.
 - Navigation (#227): on every desktop platform the sections are a pane on the left under the dialog's title, the content beside it (the header is `display: contents` on the surface's grid). Between 641px and 899px the pane is an icon rail (labels stay as `.settings-section-tab-label`, visually hidden, plus the `title` tooltip); at 640px and below the phone drill-down is unchanged. Windows keeps its Fluent accent bar and caption close, GNOME its round close. The list is one tab stop (`tabIndex` only on the selected row) and arrow keys / Home / End move within it. General's two columns are a container query on `.settings-section-host` (760px of section width), not a viewport breakpoint, since the pane takes 208px. Rules live in `app/native-theme.css`; `app/settings.css` stays upstream's.
 - A signed desktop update installs and relaunches the app, so `AppUpdatesSection` reports `busy` up to `SettingsPanel`, which keeps backdrop clicks and Escape from dismissing the dialog mid-upgrade. That is the reason for the `onBusyChange` prop; don't drop it when refactoring the panel.
 - `UpdateReminder` opens the panel at `general`, where the update status now lives. `components/fork-extractions.test.mjs` pins that the update/desktop code stays in those fork-owned files instead of being regrouped into `SettingsPanel.tsx`.
@@ -246,7 +308,10 @@ The topbar renders exactly ONE toolbar group (`app-topbar-actions`: history/bran
 终端说明与 Shell 工具一致，使用标题与选项之间的 `.settings-general-description`，不放进选项卡片。
 回归：`node e2e/fonts.mjs` 覆盖真实设置页、即时预览、保存/恢复、错误、菜单及按钮几何。
 
-外观页只提供明暗模式，没有背景选择；侧栏、窗口和设置外框是同一个中性纯色（`--canvas-background`），
+外观页的对话背景由 `ChatBackgroundSettings` 配置，支持默认、纯色、渐变色和本地图片。
+仅主 ChatWindow 使用背景，侧边对话保持主题底色。图片由浏览器缩放转码，桌面端通过
+本机接口单独保存在 `pi-web/chat-background.json`，网页版使用浏览器本地存储。
+恢复默认会清除所选图片。侧栏、窗口和设置外框保持中性纯色（`--canvas-background`），
 强调色用 CSS `AccentColor` 跟随系统。`THEME_INIT_SCRIPT` 先使用浏览器缓存避免刷新闪烁。相关回归：`node e2e/appearance.mjs`。
 
 ## 设置选项细节

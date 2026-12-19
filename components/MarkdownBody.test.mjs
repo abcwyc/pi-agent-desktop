@@ -10,6 +10,7 @@ const jiti = createJiti(import.meta.url, {
   tsconfigPaths: true,
 });
 const { MarkdownBody } = await jiti.import("./MarkdownBody.tsx");
+const { linkedReportPath, reportDiagramPath } = await jiti.import("./InlineSvg.tsx");
 const { normalizeDisplayMath, markdownPreviewRemarkPlugins, markdownPreviewRehypePlugins } = await jiti.import("../lib/markdown.ts");
 const { I18nProvider } = await jiti.import("@/hooks/useI18n");
 
@@ -257,6 +258,44 @@ test("keeps Mermaid source visible while the response is streaming", () => {
   assert.doesNotMatch(html, /mermaid-block-loading/);
   assert.match(html, />Preview</);
   assert.match(html, /A --&gt; B/);
+});
+
+test("a chart reply can recover an embedded SVG only from a local workspace report", () => {
+  const cwd = "C:\\Work";
+  assert.equal(reportDiagramPath("饼图\n`C:\\Work\\订单.html`", cwd), "C:/Work/订单.html");
+  assert.equal(reportDiagramPath("图表 [报告](a%20b.html)", cwd), "C:/Work/a b.html");
+  assert.equal(reportDiagramPath("图表 [报告](https://example.org/a.html)", cwd), null);
+  assert.equal(reportDiagramPath("图表 `C:\\Other\\a.html`", cwd), null);
+  assert.equal(reportDiagramPath("图表 `a.html`\n```svg\n<svg/>\n```", cwd), null);
+  assert.equal(linkedReportPath("`C:\\Work\\订单.html`\n```svg\n<svg/>\n```", cwd), "C:/Work/订单.html");
+  assert.equal(linkedReportPath("`C:\\Other\\订单.html`\n```svg\n<svg/>\n```", cwd), null);
+});
+
+test("SVG fences and artifacts are inert images in the reply, including long and scripted drawings", () => {
+  const svg = '<svg viewBox="0 0 300 80"><rect class="box" width="300" height="80"/><text class="t" x="10" y="40">图形</text><script>alert(1)</script></svg>';
+  for (const markdown of [
+    "```svg\n" + svg + "\n```",
+    "```xml\n" + svg + "\n```",
+    "```html\n" + svg + "\n```",
+    ':::artifact{identifier="map" type="svg" title="Map"}\n```svg\n' + svg.replace("</svg>", "<!--" + "x".repeat(25000) + "--></svg>") + "\n```\n:::",
+  ]) {
+    const html = renderMarkdown(markdown, { artifacts: true });
+    assert.doesNotMatch(html, /<iframe|<script|<svg|artifact-card/);
+    const src = html.match(/<img[^>]*src="data:image\/svg\+xml;charset=utf-8,([^"]+)"/)?.[1];
+    assert.ok(src);
+    const image = decodeURIComponent(src);
+    assert.match(image, /xmlns="http:\/\/www.w3.org\/2000\/svg"/);
+    assert.match(image, /pi-theme-kit/);
+    assert.match(image, /图形/);
+  }
+});
+
+test("a streaming SVG never opens a widget or decodes incomplete XML", () => {
+  const html = renderMarkdown("```svg\n<svg viewBox=\"0 0 100 100\"><rect", { artifacts: true, isStreaming: true });
+  assert.match(html, /inline-svg-pending/);
+  assert.doesNotMatch(html, /<iframe|<img/);
+  const ready = renderMarkdown("```svg\n<svg viewBox=\"0 0 100 100\"><rect/></svg>\n```\nMore", { artifacts: true, isStreaming: true });
+  assert.match(ready, /<img[^>]*src="data:image\/svg/);
 });
 
 test("previews complete HTML documents in a sandboxed frame", () => {

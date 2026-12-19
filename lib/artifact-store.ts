@@ -17,8 +17,7 @@ export interface ArtifactOpenRequest {
   /** Opened because a streamed artifact just finished, not by a click. */
   auto?: boolean;
   /**
-   * Bring the panel forward. Automatic completions stage the tab without
-   * stealing focus; user clicks reveal it.
+   * Bring the panel forward. A streaming page may stage its tab first.
    */
   reveal?: boolean;
 }

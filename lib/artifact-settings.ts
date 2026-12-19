@@ -34,6 +34,14 @@ export function isArtifactsPromptEnabled(settingsPath = getPiWebSettingsPath()):
   }
 }
 
+export function isAutoOpenArtifactsEnabled(settingsPath = getPiWebSettingsPath()): boolean {
+  try {
+    return readStored(settingsPath).autoOpenArtifacts === true;
+  } catch {
+    return false;
+  }
+}
+
 export function writeArtifactsPromptEnabled(enabled: boolean, settingsPath = getPiWebSettingsPath()): boolean {
   const stored = readStored(settingsPath);
   mkdirSync(dirname(settingsPath), { recursive: true });
