@@ -73,6 +73,10 @@ export function registerNodeInstrumentation(): void {
 const SDK_BACKGROUND_WORK_DELAY_MS = 3_000;
 
 function startSdkBackgroundWork(): void {
+  void import("@/lib/connection-restore")
+    .then(({ startConnectionRestore }) => startConnectionRestore())
+    .catch(() => console.error("[connections] could not start automatic reconnect"));
+
   // Scheduled tasks must fire without anyone having opened a page, and the
   // packaged app keeps this server alive while its window is hidden in the tray.
   // The scheduler's catch-up rules cover a slot that fell due in these seconds.

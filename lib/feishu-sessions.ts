@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { type AgentSessionWrapper, notifyRunningChange, startRpcSession } from "./rpc-manager";
 import { invalidateSessionListCache } from "./session-reader";
 import { serializeByKey } from "./key-serializer";
+import { resumeConnectionSession } from "./connection-project";
 
 type Reply = (text: string) => Promise<void>;
 type Image = { type: "image"; data: string; mimeType: string };
@@ -15,6 +16,7 @@ export class FeishuSessions {
   private peers = new Map<string, AgentSessionWrapper>();
   private runs = new Map<string, { session: AgentSessionWrapper; card: Card }>();
   private closed = false;
+  private save?: (peers: [string, string][]) => void;
   constructor(readonly cwd: string) {}
 
   list() {
@@ -30,28 +32,43 @@ export class FeishuSessions {
 
   close() {
     this.closed = true;
+    this.save = undefined;
     this.runs.clear();
     for (const session of this.peers.values()) session.feishuNewSession = undefined;
     this.peers.clear();
     this.publish();
   }
 
-  private ensure(key: string, replace = false) {
+  private checkpoint() {
+    this.save?.([...this.peers].map(([key, session]) => [key, session.sessionId]));
+  }
+
+  persistWith(save: (peers: [string, string][]) => void) {
+    this.save = save;
+    this.checkpoint();
+  }
+
+  private ensure(key: string, replace = false, savedId?: string) {
     return serializeByKey(changes, this.cwd, async () => {
       if (this.closed) throw new Error("Disconnected");
       // A message may have arrived as soon as the socket opened.
-      if (!key && this.peers.size) return this.peers.values().next().value!;
+      if (!savedId && !key && this.peers.size) return this.peers.values().next().value!;
       let previous = this.peers.get(key);
       if (!previous && key && this.peers.has("")) {
         previous = this.peers.get("");
         this.peers.delete("");
         this.peers.set(key, previous!);
+        this.checkpoint();
       }
       if (!replace && previous?.isAlive()) return previous;
-      const { session } = await startRpcSession(`__new__${randomUUID()}`, "", this.cwd);
+      const session = savedId ? await resumeConnectionSession(this.cwd, savedId)
+        : (await startRpcSession(`__new__${randomUUID()}`, "", this.cwd)).session;
       await session.waitUntilReady();
       if (this.closed || session.isChat()) throw new Error("Project unavailable");
-      session.inner.setSessionName(`【飞书】${new Date().toLocaleString("sv-SE", { hour12: false })}`);
+      if (!savedId) {
+        session.inner.setSessionName(`【飞书】${new Date().toLocaleString("sv-SE", { hour12: false })}`);
+        session.persistPendingSession();
+      }
       if (previous) {
         previous.feishuNewSession = undefined;
         // A desktop /new can arrive while the old reply is still streaming.
@@ -59,6 +76,7 @@ export class FeishuSessions {
         this.runs.delete(key);
       }
       this.peers.set(key, session);
+      this.checkpoint();
       session.feishuNewSession = async () => {
         const entry = [...this.peers].find(([, current]) => current === session);
         if (!entry) throw new Error("Disconnected");
@@ -69,7 +87,10 @@ export class FeishuSessions {
     });
   }
 
-  async open() { await this.ensure(""); }
+  async open(peers: [string, string][] = []) {
+    for (const [key, id] of peers) await this.ensure(key, false, id);
+    if (!peers.length) await this.ensure("");
+  }
 
   async newConversation(key: string, reply: Reply) {
     await this.ensure(key, true);

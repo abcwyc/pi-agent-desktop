@@ -17,7 +17,7 @@ export function wechatStatus(text?: string) {
   return { phase: "connected" } as const;
 }
 
-export type WechatConnection = NonNullable<ReturnType<typeof wechatStatus>> & { sessionId: string; chat: boolean };
+export type WechatConnection = NonNullable<ReturnType<typeof wechatStatus>> & { sessionId: string; chat: boolean; saved?: boolean };
 
 export function wechatCommand(runner: ExtensionRunner) {
   return runner.getRegisteredCommands().find(c => c.name === "wechat" && isWechatSource(c.sourceInfo.source));

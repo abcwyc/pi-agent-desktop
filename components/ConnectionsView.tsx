@@ -142,7 +142,7 @@ export function ConnectionsView({ projectRoots, sessions, onOpenPlugins, onOpenS
           {active?.map(c => <div className="connection-detail" key={c.sessionId}>
             {target(c)}
             <div className="knowledge-line">
-              <span role="status" className="knowledge-state" data-state={c.phase === "connected" ? "ready" : c.phase === "warning" ? "error" : ""}>{t(`connections.${c.phase}`)}</span>
+              <span role="status" className="knowledge-state" data-state={c.phase === "connected" ? "ready" : c.phase === "warning" ? "error" : ""}>{t(c.saved ? "connections.retrying" : `connections.${c.phase}`)}</span>
               {(c.phase === "connected" || c.phase === "warning") &&
                 <button className="scheduled-button scheduled-button--danger" disabled={busy} onClick={() => void perform("disconnect", c.sessionId)}>{t("connections.disconnect")}</button>}
             </div>
@@ -234,7 +234,7 @@ function FeishuPanel({ projects, refresh, onOpenSession, onSessionsChanged }: {
 
   const pluginAction = status?.plugin === "missing" ? "install" : status?.plugin === "disabled" ? "enable" : null;
   const phase = status?.phase;
-  const active = phase === "connected" || phase === "connecting" || phase === "scan" || phase === "warning";
+  const active = status?.saved || phase === "connected" || phase === "connecting" || phase === "scan" || phase === "warning";
 
   async function perform(action: string, form?: FormData) {
     setPending("submit");
@@ -266,10 +266,11 @@ function FeishuPanel({ projects, refresh, onOpenSession, onSessionsChanged }: {
     {status && error !== "local" && (active ? <>
       <div className="knowledge-line">
         <span role="status" className="knowledge-state" data-state={phase === "connected" ? "ready" : phase === "warning" ? "error" : ""}>
-          {t(phase === "scan" ? "feishu.scan" : `connections.${phase}`)}
+          {t(phase === "scan" ? "feishu.scan" : phase === "occupied" ? "feishu.occupied"
+            : status.saved && (phase === "warning" || phase === "failed") ? "connections.retrying" : `connections.${phase}`)}
         </span>
         <button className="scheduled-button scheduled-button--danger" disabled={busy} onClick={() => void perform("disconnect")}>
-          {t(phase === "scan" || phase === "connecting" ? "scheduled.cancel" : "connections.disconnect")}
+          {t(!status.saved && (phase === "scan" || phase === "connecting") ? "scheduled.cancel" : "connections.disconnect")}
         </button>
       </div>
       {status.qr && <ScanCode url={status.qr} />}

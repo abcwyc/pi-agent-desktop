@@ -28,6 +28,7 @@ import {
 import { cacheSessionPath, getLatestModelChange, getLatestResponseModel, getSessionListVersion, invalidateSessionListCache, invalidateSessionManagerCache, invalidateSessionPathCache, readLatestSessionEntryId, resolveSessionPath } from "./session-reader";
 import { computeLiveSessionTotalActiveMs } from "./session-timing";
 import { isWechatSource, runWechat, wechatStatus } from "./wechat-connection";
+import { saveConnection } from "./connection-store";
 import { getProjectTrustStatus, projectTrustReloadOptions } from "./project-trust";
 import { notifySessionEvent } from "./web-push";
 import type { AgentRunOutcome, AgentTaskSnapshot } from "./types";
@@ -818,12 +819,14 @@ export class AgentSessionWrapper {
   private wechatLoginUrl?: string;
   private wechatStopped = false;
 
-  async connectNewWechatSession() {
+  async connectNewWechatSession(resume = false) {
     if (this.isChat()) throw new Error("WeChat requires a project");
     const stamp = new Date().toLocaleString("sv-SE", { hour12: false });
-    this.inner.setSessionName(`【微信】${stamp}`);
+    if (!resume) this.inner.setSessionName(`【微信】${stamp}`);
     // /new may already have restored the bot during session_start.
     if (!this.wechatConnection()) await this.setWechatConnected(true);
+    this.persistPendingSession();
+    saveConnection("wechat", { cwd: this.cwd, sessionId: this.sessionId });
     invalidateSessionListCache();
     notifyRunningChange();
   }
@@ -1610,7 +1613,7 @@ export class AgentSessionWrapper {
     }, timeoutMs);
   }
 
-  private persistBashOnlySession(): void {
+  persistPendingSession(): void {
     const manager = this.inner.sessionManager;
     const sessionFile = manager.getSessionFile();
     if (!sessionFile || existsSync(sessionFile)) return;
@@ -1626,7 +1629,7 @@ export class AgentSessionWrapper {
     writeFileSync(sessionFile, content, { encoding: "utf8", flag: "wx" });
 
     // Pi delays the first flush until a user or assistant message exists.
-    // A leading shell command is neither, so mark this SDK manager as
+    // A leading shell command or an empty connected session is neither, so mark this SDK manager as
     // flushed after writing its own generated entries.
     (manager as unknown as { flushed: boolean }).flushed = true;
     cacheSessionPath(this.inner.sessionId, sessionFile);
@@ -2425,7 +2428,7 @@ export class AgentSessionWrapper {
         notifyRunningChange();
         try {
           const result = await execution;
-          this.persistBashOnlySession();
+          this.persistPendingSession();
           return result;
         } finally {
           this.resetIdleTimer();

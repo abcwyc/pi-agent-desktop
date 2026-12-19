@@ -6,8 +6,9 @@ import { getGlobalSettingsPath, readGlobalSettings } from "./global-settings-fil
 import { serializeByKey } from "./key-serializer";
 import { FEISHU_SOURCE, type FeishuStatus } from "./feishu-connection";
 import { FeishuSessions } from "./feishu-sessions";
+import { connectionProject } from "./connection-project";
+import { forgetConnection, saveConnection, savedConnection, type FeishuCredentials } from "./connection-store";
 
-type Credentials = { appId: string; appSecret: string; domain: "lark" | "feishu" };
 type Message = { messageId: string; senderOpenId: string; chatId: string };
 interface Transport {
   start(): Promise<void>;
@@ -57,10 +58,12 @@ async function installation(): Promise<Pick<FeishuStatus, "plugin" | "version"> 
 export async function feishuStatus(): Promise<FeishuStatus> {
   const { plugin, version } = await installation();
   const bridge = globalThis.__piFeishuBridge;
-  const phase = bridge?.phase ?? "offline";
+  const saved = savedConnection("feishu");
+  const phase = bridge?.phase ?? (saved ? "warning" : "offline");
   const state = bridge?.transport?.wsClient?.getConnectionStatus?.().state;
   return {
-    plugin, version, project: bridge?.sessions.cwd, sessions: bridge?.sessions.list() ?? [],
+    plugin, version, project: bridge?.sessions.cwd ?? saved?.cwd, sessions: bridge?.sessions.list() ?? [],
+    saved: !!saved,
     phase: phase !== "connected" || !state || state === "connected" ? phase
       : state === "connecting" ? "connecting" : "warning",
     qr: phase === "scan" ? bridge?.qr : undefined,
@@ -86,7 +89,7 @@ async function release(bridge: Bridge) {
 // Use the installed extension's shared transport, message parser, CardKit handler
 // and gateway lock. Its CLI daemon owns separate sessions and cannot attach to
 // the desktop registry. Never import code from a selected project.
-async function open(bridge: Bridge, root: string, credentials?: Credentials) {
+async function open(bridge: Bridge, root: string, credentials?: FeishuCredentials, peers?: [string, string][]) {
   const load = (file: string) => import(/* webpackIgnore: true */ /* turbopackIgnore: true */ pathToFileURL(join(root, "lib", "feishu", file + ".js")).href);
   const [transportModule, handlerModule, messages, locks, cards, config] = await Promise.all(
     ["transport", "message-handler", "messages", "gateway-lock", "card-actions", "config"].map(load),
@@ -125,6 +128,8 @@ async function open(bridge: Bridge, root: string, credentials?: Credentials) {
   }
   bridge.lock = acquired.handle as Lock;
   signal.throwIfAborted();
+  if (peers) await bridge.sessions.open(peers);
+  signal.throwIfAborted();
   const current = () => signal.aborted ? undefined : bridge.transport;
   const handler = new handlerModule.FeishuMessageHandler(bridge.sessions, current);
   const action = cards.createCardActionHandler(bridge.sessions, current);
@@ -152,7 +157,7 @@ async function open(bridge: Bridge, root: string, credentials?: Credentials) {
     }
   }
   signal.throwIfAborted();
-  await bridge.sessions.open();
+  if (!peers) await bridge.sessions.open();
   signal.throwIfAborted();
   bridge.lock.setOnLost(async () => {
     await release(bridge);
@@ -161,18 +166,29 @@ async function open(bridge: Bridge, root: string, credentials?: Credentials) {
   await bridge.lock.update("connected");
   signal.throwIfAborted();
   bridge.lock.startHeartbeat();
+  const login = credentials;
+  bridge.sessions.persistWith(peers => saveConnection("feishu", { cwd: bridge.sessions.cwd, credentials: login, peers }));
   bridge.phase = "connected";
 }
 
-export function startFeishu(cwd: string, credentials?: Credentials) {
+// No cwd means a background restore. Read the binding inside the same queue as
+// explicit disconnect, so a stale retry cannot resurrect a removed account.
+export function startFeishu(cwd?: string, credentials?: FeishuCredentials) {
   return serializeByKey(management, "bridge", async () => {
     const previous = globalThis.__piFeishuBridge;
     if (previous && previous.phase !== "failed" && previous.phase !== "occupied") return false;
+    const saved = savedConnection("feishu");
+    if (cwd !== undefined && saved) return false;
+    if (cwd === undefined) {
+      if (!saved || !await connectionProject(saved.cwd)) return false;
+      cwd = saved.cwd;
+      credentials = saved.credentials;
+    }
     const { root } = await installation();
     if (!root) return false;
     const bridge: Bridge = { sessions: new FeishuSessions(cwd), phase: "connecting", controller: new AbortController() };
     globalThis.__piFeishuBridge = bridge;
-    void open(bridge, root, credentials).catch(async () => {
+    void open(bridge, root, credentials, saved?.peers).catch(async () => {
       await release(bridge).catch(() => {});
       bridge.phase = "failed";
     });
@@ -180,9 +196,10 @@ export function startFeishu(cwd: string, credentials?: Credentials) {
   });
 }
 
-export function stopFeishu() {
+export function stopFeishu(disconnect = false) {
   return serializeByKey(management, "bridge", async () => {
     const bridge = globalThis.__piFeishuBridge;
+    if (disconnect) forgetConnection("feishu");
     if (!bridge) return;
     await release(bridge);
     globalThis.__piFeishuBridge = undefined;

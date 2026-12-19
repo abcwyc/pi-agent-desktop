@@ -4,6 +4,7 @@ export type FeishuStatus = {
   plugin: "missing" | "disabled" | "installed";
   version?: string;
   project?: string;
+  saved?: boolean;
   qr?: string;
   sessions: { id: string; name?: string }[];
 };

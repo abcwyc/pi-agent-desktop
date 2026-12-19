@@ -22,7 +22,7 @@ export async function POST(req: Request) {
   try {
     const body = await req.json().catch(() => null);
     if (body?.action === "disconnect") {
-      await stopFeishu();
+      await stopFeishu(true);
       return Response.json({ success: true });
     }
     if (body?.action !== "connect" || typeof body.projectRoot !== "string" || body.sessionId !== undefined) return failure(400);

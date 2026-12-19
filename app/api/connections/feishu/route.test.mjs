@@ -31,8 +31,9 @@ test("Feishu isolates project sessions, transfers /new and cancels sign-in", asy
   writeFileSync(join(pkg, "package.json"), JSON.stringify({ name, type: "module", version: "1.1.1", pi: { extensions: ["./index.ts"] } }));
   writeFileSync(join(pkg, "index.ts"), "export default function () {}");
   writeFileSync(join(sdk, "index.js"), `
-    exports.registerApp = ({signal,onQRCodeReady}) => new Promise((_,reject) => {
+    exports.registerApp = ({signal,onQRCodeReady}) => new Promise((resolve,reject) => {
       onQRCodeReady({url:"https://example.org/scan"});
+      globalThis.confirmFeishuTest = () => resolve({client_id:"cli_scan",client_secret:"test-secret"});
       signal.addEventListener("abort",()=>reject(new Error("Cancelled")));
     });`);
   const stub = (file, source) => writeFileSync(join(lib, file + ".js"), source);
@@ -164,9 +165,44 @@ test("Feishu isolates project sessions, transfers /new and cancels sign-in", asy
   }
   const socket = transport.wsClient;
   socket.close = () => { socket.closed = true; };
-  await disconnect();
+  const { stopFeishu } = await jiti.import("../../../../lib/feishu-bridge.ts");
+  const { restoreConnections } = await jiti.import("../../../../lib/connection-restore.ts");
+  await stopFeishu();
   assert.ok(socket.closed);
   assert.equal(lookup(third).feishuNewSession, undefined);
+  await lookup(third).shutdown();
+  await lookup(other).shutdown();
+  assert.equal((await status()).saved, true);
+  await Promise.all([restoreConnections(), restoreConnections()]);
+  const resumed = await wait("connected");
+  assert.deepEqual(resumed.sessions, [third, other]);
+  assert.equal(globalThis.__piFeishuBridge.transport.config.appSecret, "test-secret");
+  await lookup(third).inner.prompt("/new", {source:"rpc"});
+  assert.notEqual((await status()).sessions[0].id, third.id);
+  await disconnect();
+  await restoreConnections();
   assert.equal(globalThis.__piFeishuBridge, undefined);
+  assert.equal((await status()).phase, "offline");
+
+  assert.equal((await send(connect)).status, 202);
+  await wait("scan");
+  globalThis.confirmFeishuTest();
+  delete globalThis.confirmFeishuTest;
+  const scanned = await wait("connected");
+  await stopFeishu();
+  await lookup(scanned.sessions[0]).shutdown();
+  globalThis.feishuCliConfigured = true;
+  try {
+    await restoreConnections();
+    assert.equal((await wait("occupied")).saved, true);
+  } finally {
+    delete globalThis.feishuCliConfigured;
+  }
+  await restoreConnections();
+  assert.deepEqual((await wait("connected")).sessions, scanned.sessions);
+  assert.equal(globalThis.__piFeishuBridge.transport.config.appId, "cli_scan");
+  await stopFeishu();
+  await disconnect();
+  await restoreConnections();
   assert.equal((await status()).phase, "offline");
 });

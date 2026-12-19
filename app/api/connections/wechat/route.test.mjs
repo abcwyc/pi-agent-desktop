@@ -130,8 +130,20 @@ test("WeChat requires a project, creates a named session and transfers /new with
   assert.equal(restored.cwd, project);
   assert.equal(source.wechatConnection(), null);
   assert.equal(readFileSync(credentials, "utf8"), "second login");
+  globalThis.autoWechatTest = false;
+  const { restoreConnections } = await jiti.import("../../../../lib/connection-restore.ts");
+  await restored.shutdown();
+  // Cold starts have neither transient grants nor a stale pre-login catalogue.
+  globalThis.__piAdditionalAllowedRoots.clear();
+  globalThis.__piAllowedRootsCache = undefined;
+  globalThis.__piSessionListCache = undefined;
+  globalThis.__piSessionPathCache = undefined;
+  await Promise.all([restoreConnections(), restoreConnections()]);
+  assert.equal((await current()).sessionId, restored.sessionId);
   assert.equal((await send("disconnect", restored.sessionId)).status, 200);
   assert.equal(existsSync(credentials), false);
+  await restoreConnections();
+  assert.equal(globalThis.__piSessions.get(restored.sessionId).wechatConnection(), null);
 
   globalThis.autoWechatTest = false;
   const missing = await (await send("connect", undefined, project)).json();
