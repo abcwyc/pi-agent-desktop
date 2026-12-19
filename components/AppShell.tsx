@@ -5,6 +5,7 @@ import { createPortal } from "react-dom";
 import { useRouter, useSearchParams } from "next/navigation";
 import dynamic from "next/dynamic";
 import { useGlobalKeyboardShortcuts } from "@/hooks/useKeyboardShortcuts";
+import { useEditHistoryShortcut } from "@/hooks/useEditHistoryShortcut";
 import { useNativeAppMenu } from "@/hooks/useNativeAppMenu";
 import { selectProjectDirectoryNative } from "./ProjectPicker";
 import { SessionSidebar } from "./SessionSidebar";
@@ -1411,6 +1412,7 @@ export function AppShell() {
   useNativeAppMenu(handleNativeMenuAction);
 
   // Global keyboard shortcuts (handles Esc, Ctrl+Alt+N etc.)
+  useEditHistoryShortcut();
   useGlobalKeyboardShortcuts({
     onNewSession: settingsSection || shortcutHelpOpen
       ? undefined
