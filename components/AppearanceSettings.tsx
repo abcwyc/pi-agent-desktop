@@ -8,6 +8,7 @@ import { isTauriDesktop, openPathNative } from "@/lib/desktop-native";
 import { ConfigButton } from "./SettingsUi";
 import { ThemeIcon } from "./ThemeIcon";
 import { FontSettings } from "./FontSettings";
+import { ChatBackgroundSettings } from "./ChatBackgroundSettings";
 
 export function AppearanceSettings() {
   const { t } = useI18n();
@@ -50,6 +51,7 @@ export function AppearanceSettings() {
         </div>
       </section>
 
+      <ChatBackgroundSettings />
       <FontSettings />
 
       <section className="settings-general-section">

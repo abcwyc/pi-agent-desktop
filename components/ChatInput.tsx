@@ -44,6 +44,8 @@ import { useChatAppearance } from "@/hooks/useChatAppearance";
 import type { ToolPreset } from "@/lib/tool-presets";
 import { SelectorRow } from "./SelectorRow";
 import { ModelSelector } from "./ModelSelector";
+import { userImagesOnly } from "@/lib/knowledge-reference";
+import { KnowledgeImageOption, KnowledgePicker, retrieveKnowledge, useKnowledgeChoice } from "./knowledge/KnowledgePicker";
 import {
   composeMessageWithAttachedFiles,
   createPastedTextAttachment,
@@ -167,6 +169,7 @@ interface Props {
   onBuiltinCommand?: (message: string) => Promise<BuiltinSlashCommandResult>;
   onAudioUnlock?: () => void;
   draftKey?: string;
+  knowledgeEnabled?: boolean;
   /** Session working directory — enables the @ file autocomplete menu */
   cwd?: string | null;
   /** The hidden model-only chat workspace: images only, no file/shell mentions. */
@@ -597,7 +600,7 @@ export function getUserMessageText(message: UserMessage): string {
 
 export function getUserMessageDraftImages(message: UserMessage): ChatDraftImage[] {
   if (typeof message.content === "string") return [];
-  return message.content.flatMap((block) => {
+  return userImagesOnly(getUserMessageText(message), message.content.flatMap((block) => {
     if (block.type !== "image") return [];
 
     // Support both the current nested image format and older flat pi-ai entries.
@@ -608,7 +611,7 @@ export function getUserMessageDraftImages(message: UserMessage): ChatDraftImage[
 
     const image = { data, mimeType };
     return isBase64ImageWithinLimits(image) ? [image] : [];
-  });
+  }));
 }
 
 function revokeImagePreview(image: AttachedImage): void {
@@ -851,7 +854,7 @@ export const ChatInput = forwardRef<ChatInputHandle, Props>(function ChatInput({
   onBuiltinCommand,
   onAudioUnlock,
   onPromptWithStreamingBehavior,
-  draftKey,
+  draftKey, knowledgeEnabled,
   cwd,
   chatOnly = false,
   chatAccess = null,
@@ -1133,6 +1136,7 @@ export const ChatInput = forwardRef<ChatInputHandle, Props>(function ChatInput({
     restoreSubmission(text: string, images?: ChatDraftImage[], targetDraftKey?: string) {
       // A queued or rejected message carries its files as markup; they return as attachments.
       const { text: typedText, files: submittedFiles } = splitMessageForComposer(text);
+      if (images) images = userImagesOnly(text, images);
       if (!typedText.trim() && !images?.length && !submittedFiles.length) return;
 
       // clearInput is queued before the submission handler runs. Compose with
@@ -1472,6 +1476,14 @@ export const ChatInput = forwardRef<ChatInputHandle, Props>(function ChatInput({
   }, [attachedImages.length, clearInput, onBuiltinCommand]);
 
   const submissionPendingRef = useRef(false);
+  const knowledgeKey = knowledgeEnabled && !compact ? draftKey : undefined;
+  const knowledge = useKnowledgeChoice(knowledgeKey);
+  const imageTarget = model && !isAutoModelSelection && !modelSwitching &&
+    modelList?.some(m => m.provider === model.provider && m.id === model.modelId && m.input?.includes("image"))
+    ? model.provider + "/" + model.modelId : undefined;
+  const imageTargetRef = useRef(imageTarget);
+  useLayoutEffect(() => { imageTargetRef.current = imageTarget; }, [imageTarget]);
+  const [retrieving, setRetrieving] = useState(false);
   const submissionGenerationRef = useRef(0);
   useEffect(() => () => {
     submissionGenerationRef.current += 1;
@@ -1495,6 +1507,23 @@ export const ChatInput = forwardRef<ChatInputHandle, Props>(function ChatInput({
     const targets = new Map(sessionMentionTargetsRef.current);
     try {
       const resolved = await resolveSessionReferences(msg, targets);
+      let reference;
+      if (knowledge && msg && !/^[!\/]/.test(msg)) {
+        setRetrieving(true);
+        try {
+          const slots = imageTarget && knowledge.sendTo === imageTarget ? MAX_ATTACHED_IMAGES - images.length : 0;
+          reference = await retrieveKnowledge(knowledge.id, msg, slots, images.length);
+          if (reference.images.length && imageTargetRef.current !== imageTarget) throw new Error("modelChanged");
+        } catch (error) {
+          if (generation === submissionGenerationRef.current && clearVersion === attachmentClearVersionRef.current) {
+            setPasteNotice({ draftKey, message: t(error instanceof Error && error.message === "gone"
+              ? "knowledge.error.gone" : "knowledge.retrievalFailed") });
+          }
+          return;
+        } finally {
+          setRetrieving(false);
+        }
+      }
       if (generation !== submissionGenerationRef.current
         || draftKeyRef.current !== draftKey
         || clearVersion !== attachmentClearVersionRef.current) return;
@@ -1502,12 +1531,13 @@ export const ChatInput = forwardRef<ChatInputHandle, Props>(function ChatInput({
         && attachedFilesRef.current === files;
       // Queue handlers can synchronously restore a rejected submission.
       if (clearBeforeSubmit && unchanged()) clearInput();
-      submit(composeMessageWithAttachedFiles(resolved, files), images.length ? images : undefined);
+      const outgoing = reference?.images.length ? [...images, ...reference.images] : images;
+      submit(composeMessageWithAttachedFiles(resolved, reference ? [...files, reference] : files), outgoing.length ? outgoing : undefined);
       if (!clearBeforeSubmit && unchanged()) clearInput();
     } finally {
       if (generation === submissionGenerationRef.current) submissionPendingRef.current = false;
     }
-  }, [draftKey, clearInput, sessionMentionTargetsRef]);
+  }, [draftKey, clearInput, sessionMentionTargetsRef, knowledge, imageTarget, t]);
 
   const handleSend = useCallback(async () => {
     const msg = value.trim();
@@ -1728,7 +1758,7 @@ export const ChatInput = forwardRef<ChatInputHandle, Props>(function ChatInput({
     const current = ta ? ta.value : value;
     if (!canRestoreUserMessage(current, attachedImagesRef.current.length + attachedFilesRef.current.length, pendingImageCountRef.current)) return;
     const { text: restoredText, files: restoredFiles } = splitMessageForComposer(entry.text);
-    const restoredImages = draftImagesToAttachedImages(entry.images);
+    const restoredImages = draftImagesToAttachedImages(userImagesOnly(entry.text, entry.images));
     attachmentClearVersionRef.current += 1;
     valueRef.current = restoredText;
     attachedImagesRef.current = restoredImages;
@@ -3108,6 +3138,9 @@ export const ChatInput = forwardRef<ChatInputHandle, Props>(function ChatInput({
           </div>
         )}
 
+        {retrieving && <div className="scheduled-hint" role="status">{t("knowledge.retrieving")}</div>}
+        {knowledgeKey && knowledge?.vision && <KnowledgeImageOption identity={knowledgeKey} target={imageTarget} disabled={retrieving} />}
+        {knowledgeKey && isCompact && <KnowledgePicker identity={knowledgeKey} disabled={retrieving} />}
         {/* Bottom bar: left | center (context) | right */}
         {!compact && <div className="chat-composer-controls" style={{
           marginTop: 6,
@@ -3155,6 +3188,7 @@ export const ChatInput = forwardRef<ChatInputHandle, Props>(function ChatInput({
                 → {routedModelName}{routedModel.thinkingLevel && !isNarrow ? ` • ${routedModel.thinkingLevel}` : ""}
               </span>
             )}
+            {knowledgeKey && !isCompact && <KnowledgePicker identity={knowledgeKey} disabled={retrieving} />}
             <ContextUsageRing contextUsage={contextUsage} sessionStats={sessionStats} onOpenStats={onSessionStatsPanelOpen} />
           </div>
 

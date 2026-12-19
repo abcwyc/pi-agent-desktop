@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useId, useState } from "react";
+import { createContext, useEffect, useId, useState } from "react";
 import { ConfigSwitch } from "./SettingsUi";
 
 /**
@@ -8,29 +8,14 @@ import { ConfigSwitch } from "./SettingsUi";
  * `endpoint` reads `{ enabled }`, PUT writes it. Optimistic, rolled back with
  * `failedHint` shown when the save fails.
  */
-export function ServerSwitchSettingRow({
-  endpoint,
-  label,
-  hint,
-  failedHint,
-  defaultEnabled,
-  className,
-}: {
-  endpoint: string;
-  label: string;
-  hint: string;
-  failedHint: string;
-  /** Shown while loading, and what a response without a boolean means. */
-  defaultEnabled: boolean;
-  className?: string;
-}) {
-  const hintId = useId();
+export function useServerSwitch(endpoint: string | null, defaultEnabled: boolean) {
   const [enabled, setEnabled] = useState<boolean | null>(null);
   const [saving, setSaving] = useState(false);
   const [failed, setFailed] = useState(false);
   const read = (data: { enabled?: unknown }) => (typeof data.enabled === "boolean" ? data.enabled : defaultEnabled);
 
   useEffect(() => {
+    if (!endpoint) return;
     let cancelled = false;
     fetch(endpoint)
       .then((response) => (response.ok ? response.json() : Promise.reject(new Error(`HTTP ${response.status}`))))
@@ -47,6 +32,7 @@ export function ServerSwitchSettingRow({
   }, [endpoint]);
 
   const update = (next: boolean) => {
+    if (!endpoint) return;
     const previous = enabled;
     setEnabled(next);
     setSaving(true);
@@ -65,6 +51,28 @@ export function ServerSwitchSettingRow({
       .finally(() => setSaving(false));
   };
 
+  return { enabled: enabled ?? defaultEnabled, loading: (enabled === null && !failed) || saving, failed, update };
+}
+
+export const AutoOpenArtifactsContext = createContext<ReturnType<typeof useServerSwitch> | null>(null);
+
+export function ServerSwitchSettingRow({
+  endpoint,
+  label,
+  hint,
+  failedHint,
+  defaultEnabled,
+  className,
+}: {
+  endpoint: string;
+  label: string;
+  hint: string;
+  failedHint: string;
+  defaultEnabled: boolean;
+  className?: string;
+}) {
+  const hintId = useId();
+  const { enabled, loading, failed, update } = useServerSwitch(endpoint, defaultEnabled);
   return (
     <div className={`settings-chat-option settings-chat-switch-option artifacts-setting-row${className ? ` ${className}` : ""}`}>
       <span className="artifacts-setting-text">
@@ -74,8 +82,8 @@ export function ServerSwitchSettingRow({
         </span>
       </span>
       <ConfigSwitch
-        checked={enabled ?? defaultEnabled}
-        loading={enabled === null || saving}
+        checked={enabled}
+        loading={loading}
         label={label}
         describedBy={hintId}
         onChange={update}

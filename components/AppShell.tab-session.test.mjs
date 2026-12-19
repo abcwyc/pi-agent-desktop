@@ -1,8 +1,38 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import test from "node:test";
+import vm from "node:vm";
+import { resolveInitialNavigation } from "../lib/workspace-state.ts";
+import { withTabOpen } from "../lib/initial-navigation.ts";
 
 const source = await readFile(new URL("./AppShell.tsx", import.meta.url), "utf8");
+
+test("empty URL hydrates identically before checking desktop and tab sessions", () => {
+  const start = source.indexOf("  const [initialSessionRestored, setInitialSessionRestored]");
+  const end = source.indexOf("  }, [initialNavigation]);", start);
+  assert.ok(start >= 0 && end > start);
+  const restore = source.slice(start, end + "  }, [initialNavigation]);".length);
+  const placeholder = source.match(/const showPlaceholder = (.*);/)[1];
+  function render(workspace, tab) {
+    const initialNavigation = resolveInitialNavigation(new URLSearchParams(), workspace);
+    let layout;
+    let ready;
+    const first = vm.runInNewContext(restore + "\n" + placeholder, {
+      initialNavigation, initialSessionId: initialNavigation.sessionId, showChat: false,
+      useState(value) {
+        ready = typeof value === "function" ? value() : value;
+        return [ready, next => { ready = next; }];
+      },
+      useLayoutEffect(effect) { layout = effect; },
+      withTabOpen, getTabOpen: () => tab, setInitialNavigation() {},
+    });
+    layout();
+    return [first, ready];
+  }
+  assert.deepEqual(render(null, null), [false, true]);
+  assert.deepEqual(render({ sessionId: "remembered" }, null), [false, false]);
+  assert.deepEqual(render(null, { kind: "session", sessionId: "tab" }), [false, false]);
+});
 
 test("first paint does not read tab sessionStorage", () => {
   // The fork initializes navigation through its workspace-aware wrapper

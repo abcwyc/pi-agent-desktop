@@ -25,6 +25,7 @@ import { TurnWrittenFiles } from "./TurnWrittenFiles";
 import type { WrittenFile } from "@/lib/turn-written-files";
 import { skillExpansionToCommand } from "@/lib/slash-display";
 import { splitAttachedFiles } from "@/lib/chat-attachments";
+import { userImagesOnly } from "@/lib/knowledge-reference";
 import { userImageDisplayText } from "@/lib/user-image-display";
 import { AttachedFileList } from "./AttachedFileList";
 import { SavedFileCard, isSavedFileInfo } from "./SavedFileCard";
@@ -419,9 +420,10 @@ function UserMessageView({ message, cwd, onOpenFile, entryId, onFork, forking, o
     ? replaceUserMessageText(message, commandText ?? content)
     : message;
 
-  const imageBlocksNode = imageBlocks.length > 0 && (
+  const visibleImages = userImagesOnly(content, imageBlocks);
+  const imageBlocksNode = visibleImages.length > 0 && (
     <div style={{ display: "flex", gap: 6, flexWrap: "wrap", marginBottom: content ? 8 : 0 }}>
-      {imageBlocks.map((img, i) => {
+      {visibleImages.map((img, i) => {
         const src = imageSource(img);
         return (
           <ImagePreview key={i} src={src}>

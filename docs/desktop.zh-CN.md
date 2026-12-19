@@ -25,6 +25,8 @@ npm install
 npm run desktop:build
 ```
 
+本地构建使用 `src-tauri/tauri.local.conf.json`，只生成供手动安装的应用和安装包，无需设置 `TAURI_SIGNING_PRIVATE_KEY`。正式发布仍通过 [发布工作流](../.github/workflows/release.yml) 生成并签名自动更新包。
+
 构建脚本会：
 
 1. 在 `.next-desktop/` 生成隔离的 Next.js standalone build。

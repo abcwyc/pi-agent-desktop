@@ -5,6 +5,7 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, unlinkSync } from "fs
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from "path";
 import { parseFrontmatter } from "./frontmatter";
 import { parseNpmSource } from "./npm-source";
+import { withoutNativeDiagramWindow } from "./inline-diagrams";
 import { writePrivateFileAtomicSync } from "./atomic-file";
 import { isExistingPathWithinRoots } from "./path-security";
 import { getProjectTrustStatus } from "./project-trust";
@@ -1007,11 +1008,12 @@ export function subagentExtensionLoaderOptions(
   resources: { loadExtensions: boolean; extensions?: readonly string[]; mcp?: boolean },
   packageRoots?: () => readonly SubagentPackageRoot[],
 ) {
+  const scope = resources.extensions && scopeSubagentExtensions(resources.extensions, packageRoots);
   return {
     noExtensions: !resources.loadExtensions,
     ...(resources.mcp ? { additionalExtensionPaths: [...SUBAGENT_MCP_EXTENSION_PATHS] } : {}),
-    ...(resources.loadExtensions && resources.extensions !== undefined
-      ? { extensionsOverride: scopeSubagentExtensions(resources.extensions, packageRoots) }
+    ...(resources.loadExtensions
+      ? { extensionsOverride: (base: LoadExtensionsResult) => withoutNativeDiagramWindow(scope ? scope(base) : base) }
       : {}),
   };
 }

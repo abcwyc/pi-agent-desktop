@@ -16,6 +16,7 @@ import { copyText } from "@/lib/clipboard";
 import { ImagePreview } from "./ImagePreview";
 import { MermaidBlock, CodeBlock } from "./MermaidBlock";
 import { HtmlPreviewBlock } from "./HtmlPreviewBlock";
+import { InlineSvg, linkedReportPath, ReportDiagram } from "./InlineSvg";
 import { ChartBlock } from "./ChartBlock";
 import { CHART_FENCE_LANGS } from "@/lib/chart-spec";
 import { htmlPreviewKind } from "@/lib/html-preview";
@@ -244,6 +245,7 @@ function buildComponents(
   fenceFiles: Map<number, string>,
   onNavigateLink?: (href: string) => void,
   assistantText?: boolean,
+  reportPath?: string | null,
 ): Components {
   return {
     code({ className, children, node, ...props }) {
@@ -269,6 +271,9 @@ function buildComponents(
           return <ChartBlock code={raw.replace(/\n$/, "")} isStreaming={isStreaming} fixable={assistantText} />;
         }
         const previewKind = htmlPreviewKind(lang, raw);
+        if (previewKind === "svg") {
+          return <InlineSvg code={raw.trim()} isStreaming={isStreaming} reportPath={reportPath} />;
+        }
         if (previewKind) {
           return (
             <HtmlPreviewBlock
@@ -376,9 +381,10 @@ export const MarkdownBody = memo(function MarkdownBody({ children, className, is
     () => (trackFences ? fenceFilePaths(normalizedMarkdown, cwd) : NO_FENCE_FILES),
     [normalizedMarkdown, cwd, trackFences],
   );
+  const reportPath = artifacts && trackFences && cwd && /<svg\b/i.test(markdown) ? linkedReportPath(markdown, cwd) : null;
   const components = useMemo(
-    () => buildComponents(isStreaming, cwd, onOpenFile, fenceFiles, onNavigateLink, artifacts),
-    [isStreaming, cwd, onOpenFile, fenceFiles, onNavigateLink, artifacts],
+    () => buildComponents(isStreaming, cwd, onOpenFile, fenceFiles, onNavigateLink, artifacts, reportPath),
+    [isStreaming, cwd, onOpenFile, fenceFiles, onNavigateLink, artifacts, reportPath],
   );
   // Reuse the element when a new network delta has not published a snapshot.
   const body = useMemo(() => (
@@ -396,6 +402,9 @@ export const MarkdownBody = memo(function MarkdownBody({ children, className, is
   return (
     <div className={["markdown-body", "markdown-bidi", className].filter(Boolean).join(" ")}>
       {body}
+      {artifacts && !isStreaming && cwd && onOpenFile && /\.html?\b/i.test(markdown) && (
+        <ReportDiagram markdown={markdown} cwd={cwd} />
+      )}
     </div>
   );
 });

@@ -23,15 +23,38 @@ const serve=async(req,res)=>{
 const server=createServer(serve);
 await new Promise(r=>server.listen(0,'127.0.0.1',r));
 const url='http://127.0.0.1:'+server.address().port;
-const browser=await chromium.launch();
+const browser=await chromium.launch({channel:process.env.E2E_BROWSER_CHANNEL});
 try{
   for(const theme of ['light','dark'])for(const width of [1464,1280,1024,800,640,390,320]){
     const page=await browser.newPage({viewport:{width,height:820},colorScheme:theme,reducedMotion:'reduce'});
     const errors=[];page.on('pageerror',e=>errors.push(e.message));
     await page.addInitScript(theme=>{localStorage.setItem('pi-theme',theme);localStorage.setItem('pi-locale','en');},theme);
     await page.goto(url);await page.locator('.settings-font-section').waitFor();
-    // Appearance offers colour mode only: no background washes, one flat neutral canvas.
-    assert.equal(await page.locator('input[name="background"]').count(),0,'Background choices were removed');
+    // Chat backgrounds never change the shared window or settings canvas.
+    const group=page.locator('.chat-bg-settings');
+    const choose=mode=>group.locator('input[value="'+mode+'"]').locator('..').click();
+    const preview=group.locator('.chat-bg-preview');
+    assert.equal(await group.getByRole('radio').count(),4);
+    await choose('solid');
+    await group.locator('input[type=color]').fill('#ff5500');
+    assert.match(await preview.evaluate(el=>getComputedStyle(el).backgroundImage),/255, 85, 0/);
+    await choose('gradient');
+    await group.locator('input[type=range]').first().press('ArrowRight');
+    assert.match(await preview.evaluate(el=>getComputedStyle(el).backgroundImage),/136deg/);
+    assert.equal(await group.evaluate(el=>el.scrollWidth<=el.clientWidth),true);
+    if(width===1280||width===320) {
+      await group.screenshot({path:`${out}/gradient-${theme}-${width}.png`});
+      await page.reload();await preview.waitFor();
+      assert.match(await preview.evaluate(el=>getComputedStyle(el).backgroundImage),/136deg/);
+      const pick=page.waitForEvent('filechooser');
+      await choose('image');
+      await (await pick).setFiles(`${out}/gradient-${theme}-${width}.png`);
+      await page.waitForFunction(()=>document.querySelector('.chat-bg-preview')?.style.background.includes('data:image/'));
+      await page.reload();await preview.waitFor();
+      assert.ok(await preview.evaluate(el=>el.style.background.includes('data:image/')));
+      await group.getByRole('button',{name:'Reset'}).click();
+    } else await choose('default');
+    assert.equal(await preview.count(),0);
     assert.equal(await page.locator('html').getAttribute('data-background'),null,'No background attribute is set');
     const canvas=await page.locator('.settings-dialog-surface').evaluate(el=>{const cs=getComputedStyle(el);return {image:cs.backgroundImage,color:cs.backgroundColor};});
     assert.equal(canvas.image,'none','The canvas must be a flat colour, not a gradient');
@@ -46,5 +69,5 @@ try{
     assert.deepEqual(errors,[]);await page.close();
   }
   await writeFile(out+'/results.json',JSON.stringify({themes:['light','dark'],widths:[1464,1280,1024,800,640,390,320]},null,2));
-  console.log('PASS: colour mode only, flat neutral canvas, light/dark, desktop and narrow widths');
+  console.log('PASS: chat backgrounds, image import, restore, neutral settings, light/dark, desktop and narrow widths');
 }finally{await browser.close();await new Promise(r=>server.close(r));}

@@ -7,6 +7,7 @@ import {ChatInput} from '../components/ChatInput';
 import {ProjectContextMenuPanel} from '../components/ProjectContextMenu';
 import {ProjectViewMenu} from '../components/ProjectViewMenu';
 import {SettingsPanel} from '../components/SettingsPanel';
+import {PhrasePicker,PhraseSettings} from '../components/Phrases';
 import {I18nProvider,useI18n} from '../hooks/useI18n';
 function ProjectMenuFixture({kind}){
  const ref=useRef(null),{t}=useI18n(),[branch,setBranch]=useState(''),[mode,setMode]=useState('grouped'),[open,setOpen]=useState(true);
@@ -20,6 +21,7 @@ function ProjectMenuFixture({kind}){
   onCreateWorktree={()=>{window.__createdBranch=branch;}} onClose={()=>setOpen(false)}/>;
 }
 function Gallery(){
+ const input=useRef(null);
  const [value,setValue]=useState('medium'),[path,setPath]=useState('D:/project-a'),[panel,setPanel]=useState('form'),[exposure,setExposure]=useState('codemode'),[defaultThinking,setDefaultThinking]=useState('high'),[thinking,setThinking]=useState('high');
  window.__values=()=>({value,path,exposure});
  const server={name:'github',scope:'global',sourcePath:'D:/test/.pi/agent/mcp.json',configKey:'key',enabled:true,validated:true,envNames:[],headerNames:[],usesOAuth:false,commandFields:[],variableReferences:[],masked:false,transport:'http',exposure,url:'https://example.com/mcp'};
@@ -27,6 +29,11 @@ function Gallery(){
  return <I18nProvider><div style={{padding:20,maxWidth:1000,margin:'auto'}}>
  <nav style={{display:'flex',gap:8,flexWrap:'wrap',marginBottom:20}}><button onClick={()=>setPanel('form')}>Form controls</button><button onClick={()=>setPanel('mcp')}>MCP controls</button><button onClick={()=>setPanel('menus')}>Menus</button><button onClick={()=>setPanel('settings')}>Settings geometry</button>{['view','worktrees','new-worktree'].map(kind=><button key={kind} onClick={()=>setPanel('project-'+kind)}>{'Project '+kind}</button>)}</nav>
  {panel==='settings'&&<SettingsPanel cwd={null} sessionId={null} initialSection="general" onClose={()=>setPanel('form')} onSessionReloaded={()=>{}} quoteSelectionEnabled onQuoteSelectionChange={()=>{}} soundEnabled={false} onSoundToggle={()=>{}}/>}
+ {location.search==='?phrases'&&<div style={{maxWidth:540}}>
+  <PhrasePicker onManage={()=>{}} onInsert={text=>input.current.insertText(text)}/>
+  <ChatInput ref={input} isStreaming={false} onSend={()=>{window.__sent=true}} onAbort={()=>{}}/>
+  <PhraseSettings/>
+ </div>}
  {panel.startsWith('project-')?<ProjectMenuFixture key={panel} kind={panel.slice(8)}/>:panel==='menus'?<>
   <div style={{height:380}} />
   <ChatInput isStreaming={false} onSend={()=>{}} onAbort={()=>{}} onToolPresetChange={()=>{}}

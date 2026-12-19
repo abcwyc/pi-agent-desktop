@@ -98,6 +98,13 @@ Every session the user opens starts a wrapper that the 10-minute idle timer keep
 ## Running-state and cross-window propagation
 `notifyRunningChange()` fires on `agent_start` as well as `agent_end` (idle → running was never pushed, so other windows' sidebars missed starts), and every `/api/agent/running/events` frame carries `sessionListVersion` — the sidebar refetches the list when the version moves. `session_info_changed` (renames from any window/extension) invalidates the list cache *and* broadcasts a running frame, because that frame is the version's only delivery channel; the running set itself is unchanged.
 
+The optional lx extension shares a login across sessions in the Pi process.
+The sidebar reads `lxUsername` (a string or `null`) from each running frame,
+including the initial snapshot after reconnect. Only the username from the
+extension's `lingxi.pi.login.bridge.v1` state crosses the wire. A failed
+re-login or shutdown of the owning session can clear it without an
+`lx:logout` event, so the broadcast comparison includes the current username.
+
 ## Session automation surface (0.86)
 `get_state` reports `autoCompactionEnabled`, `autoRetryEnabled`, `steeringMode`, `followUpMode`; the composer's gear popover toggles them through `set_auto_compaction` / `set_auto_retry` / `set_steering_mode` / `set_follow_up_mode`, and `abort_retry` backs the "Cancel retry" link in the retry banner. `useAgentSession.automation` mirrors the four values inside `syncLiveModel` — every get_state path updates them automatically; a new session shows no gear until a wrapper exists (values null). Thinking levels come from `getSupportedThinkingLevels` per model; do not reintroduce a manual DeepSeek xhigh clamp — 0.86 `setThinkingLevel` clamps to `getAvailableThinkingLevels()` itself and a manual `state.thinkingLevel` write bypasses the append/emit path.
 

@@ -8,6 +8,8 @@
 export const APP_PREF_KEYS = {
   theme: "pi-theme",
   fonts: "pi-fonts",
+  chatBackground: "pi-chat-background",
+  phrases: "pi-phrases",
   locale: "pi-locale",
   soundEnabled: "pi-sound-enabled",
   quoteSelectionEnabled: "pi-quote-selection-enabled",

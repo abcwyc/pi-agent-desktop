@@ -44,6 +44,13 @@ test("streams running sessions and reconnects after visibility or network change
   assert.match(source, /source\?\.close\(\)/);
 });
 
+test("the lx account reserves a blank row immediately above New Session when signed out", () => {
+  assert.match(source, /setLxUsername\(typeof data\.lxUsername === "string" \? data\.lxUsername : null\)/);
+  const header = source.slice(source.indexOf('<div className="sidebar-lx-identity"'), source.indexOf("<TasksSidebarRow"));
+  assert.match(header, /aria-hidden=\{!lxUsername\}>\s*\{lxUsername \? \([\s\S]*?<bdi>\{lxUsername\}<\/bdi>/);
+  assert.match(header, /\) : "\\u00a0"\}\s*<\/div>\s*<button\s+className="sidebar-header-row sidebar-new-row"/);
+});
+
 test("re-adding an archived project restores it to the list", () => {
   assert.match(source, /const activateProject = useCallback\(\(cwd: string\) => \{\s*restoreProjectRoot\(projectRootFor\(cwd\) \?\? cwd\);/);
   // The add-project dialog is the only picker left in the sidebar.

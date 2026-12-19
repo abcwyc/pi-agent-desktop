@@ -10,6 +10,13 @@
 export const CHAT_ATTACHMENT_MAX_FILE_BYTES = 256 * 1024;
 export const CHAT_ATTACHMENT_MAX_TOTAL_BYTES = 512 * 1024;
 export const CHAT_ATTACHMENT_MAX_FILES = 5;
+
+// A retrieval snapshot belongs to the submitted turn only. Recalling a
+// question must retrieve again with the current selection, even after edits.
+export const KNOWLEDGE_HEADER = "[pi-knowledge reference v1]";
+export function isKnowledgeReference(file: { name: string; text: string }) {
+  return file.name.startsWith("pi-knowledge · ") && file.text.startsWith(KNOWLEDGE_HEADER + "\n");
+}
 /** A Word file is unzipped on the server, so its own size is capped separately from its text. */
 export const CHAT_ATTACHMENT_EXTRACT_MAX_BYTES = 10 * 1024 * 1024;
 
@@ -265,7 +272,7 @@ export function splitMessageForComposer(content: string): { text: string; files:
   const { text, files } = splitAttachedFiles(content);
   return {
     text,
-    files: files.map((file) => ({
+    files: files.filter(file => !isKnowledgeReference(file)).map((file) => ({
       id: `restored-${Date.now().toString(36)}-${(restoredFileCounter += 1)}`,
       name: file.name,
       size: new TextEncoder().encode(file.text).length,

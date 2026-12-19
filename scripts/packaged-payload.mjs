@@ -76,6 +76,11 @@ export const PAYLOAD_ALLOWED = [
     path: /(^|\/)node_modules\/@img\/sharp-libvips-darwin-(arm64|x64)\/lib\/[^/]+\.dylib$/,
     reason: "sharp's prebuilt macOS libvips statically links a TLS/PEM parser whose `-----BEGIN … PRIVATE KEY-----` marker strings are in the binary (no key body follows them)",
   },
+  {
+    rule: "private-key",
+    path: /(^|\/)Pi Agent Server\.app\/Contents\/MacOS\/node$/,
+    reason: "Node.js binary statically links an OpenSSL PEM parser; the -----BEGIN … PRIVATE KEY----- markers are string constants with no key body",
+  },
 ];
 
 /** `-----BEGIN … PRIVATE KEY-----` followed by real key material, never allowed. */

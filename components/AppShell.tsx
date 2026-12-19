@@ -8,7 +8,13 @@ import { useGlobalKeyboardShortcuts } from "@/hooks/useKeyboardShortcuts";
 import { useNativeAppMenu } from "@/hooks/useNativeAppMenu";
 import { selectProjectDirectoryNative } from "./ProjectPicker";
 import { SessionSidebar } from "./SessionSidebar";
+// Render sidebar destinations on the click itself. Only the selected view
+// mounts, so its data requests and polling still start on demand.
+import { ScheduledView } from "./scheduled/ScheduledView";
+import { ConnectionsView } from "./ConnectionsView";
+import { KnowledgeView } from "./knowledge/KnowledgeView";
 import { ChatWindow } from "./ChatWindow";
+import { PhrasePicker } from "./Phrases";
 import { AppNoticeShelf } from "./AppNoticeShelf";
 import { appNotify, updateAppNotice } from "@/lib/notification-store";
 import { useMenuPlacement } from "@/hooks/useMenuPlacement";
@@ -26,9 +32,9 @@ import { LazyTerminalPanel as TerminalPanel, preloadTerminalPanel } from "./Lazy
 const FileViewer = dynamic(() => import("./FileViewer").then((m) => m.FileViewer), { ssr: false });
 const FileExplorer = dynamic(() => import("./FileExplorer").then((m) => m.FileExplorer), { ssr: false });
 const TasksView = dynamic(() => import("./tasks/TasksView").then((m) => m.TasksView), { ssr: false });
-const ScheduledView = dynamic(() => import("./scheduled/ScheduledView").then((m) => m.ScheduledView), { ssr: false });
 import { openFileTab, saveFileViewerState } from "./file-tab-state";
 import { SettingsPanel } from "./SettingsPanel";
+import { AutoOpenArtifactsContext, useServerSwitch } from "./ServerSwitchSettingRow";
 import { keepDocumentTitle } from "@/lib/document-title";
 import { ProjectTrustDialog, type ProjectTrustFailure } from "./ProjectTrustDialog";
 import { BranchNavigator, hasSessionBranches } from "./BranchNavigator";
@@ -124,10 +130,10 @@ import { trackUsage } from "@/lib/telemetry/client";
 
 type SessionCopyField = "file" | "id" | "projectDir" | "gitBranch" | "gitWorktree";
 /** A page covering the chat area, named by `?view=`. */
-type WorkspaceView = "tasks" | "scheduled" | "artifacts" | null;
+type WorkspaceView = "tasks" | "scheduled" | "artifacts" | "knowledge" | "connections" | null;
 
 function parseWorkspaceView(value: string | null | undefined): WorkspaceView {
-  return value === "tasks" || value === "scheduled" || value === "artifacts" ? value : null;
+  return value === "tasks" || value === "scheduled" || value === "artifacts" || value === "knowledge" || value === "connections" ? value : null;
 }
 type AutoNameStatus =
   | { kind: "idle" }
@@ -152,6 +158,7 @@ export function AppShell() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const [desktopMode] = useState(() => isTauriDesktop());
+  const autoOpenArtifacts = useServerSwitch(desktopMode ? "/api/artifacts/settings?setting=autoOpen" : null, false);
   const [persistedWorkspace] = useState(() => (
     desktopMode ? getPrefJson<PersistedWorkspace>(APP_PREF_KEYS.workspace) : null
   ));
@@ -215,6 +222,8 @@ export function AppShell() {
   const tasksOpen = workspaceView === "tasks";
   const scheduledOpen = workspaceView === "scheduled";
   const artifactsOpen = workspaceView === "artifacts";
+  const connectionsOpen = workspaceView === "connections";
+  const knowledgeOpen = workspaceView === "knowledge";
   const pageOpen = workspaceView !== null;
   // Read by restoreWorkspaceContext and handleSelectSession; those identities
   // must not change when a page opens.
@@ -967,13 +976,15 @@ export function AppShell() {
     // chat or a project.
     return resetPanel;
   }, [isChatWorkspaceActive, selectedChatSessionId]);
-  // True once the initial ?session= URL param has been resolved (or confirmed absent)
-  const [initialSessionRestored, setInitialSessionRestored] = useState<boolean>(() => !initialSessionId);
+  // SSR cannot see the desktop workspace. Keep both first renders pending
+  // until we have checked desktop and tab memory, even on an empty URL.
+  const [initialSessionRestored, setInitialSessionRestored] = useState(false);
   // sessionStorage is empty during SSR. Applying the tab's remembered session
   // in the useState initializer made the first client tree differ from the
   // server HTML (sidebar "select project" vs ""). Restore after mount instead.
   useLayoutEffect(() => {
     const next = withTabOpen(initialNavigation, getTabOpen());
+    if (!next.sessionId) setInitialSessionRestored(true);
     if (next === initialNavigation) return;
     setInitialNavigation(next);
     if (next.sessionId) setInitialSessionRestored(false);
@@ -1043,7 +1054,8 @@ export function AppShell() {
           setNewSessionWorkspaceKind("chat");
         }
         setInitialCwdStatus("ready");
-        if (!new URLSearchParams(window.location.search).get("cwd")) {
+        // Tab memory can restore a hidden draft behind a ?view= page.
+        if (!pageOpenRef.current && !new URLSearchParams(window.location.search).get("cwd")) {
           router.replace(`?cwd=${encodeURIComponent(data.cwd)}`, { scroll: false });
         }
       })
@@ -1520,9 +1532,11 @@ export function AppShell() {
     openWorkspaceView("scheduled");
   }, [openWorkspaceView]);
   const handleOpenArtifacts = useCallback(() => openWorkspaceView("artifacts"), [openWorkspaceView]);
+  const handleOpenConnections = useCallback(() => openWorkspaceView("connections"), [openWorkspaceView]);
+  const handleOpenKnowledge = useCallback(() => openWorkspaceView("knowledge"), [openWorkspaceView]);
 
   // Validated and allow-listed like any project pick, which /api/models needs for the new folder.
-  const handleBrowseScheduledFolder = useCallback(
+  const handleBrowseWorkspaceFolder = useCallback(
     () => selectProjectDirectoryNative(projectPickerStartCwd, ""),
     [projectPickerStartCwd],
   );
@@ -1814,6 +1828,27 @@ export function AppShell() {
     handleOpenFile(filePath, getFileName(filePath), { sourceSessionId: selectedSession?.id ?? null, target });
   }, [handleOpenFile, selectedSession?.id]);
 
+  // Only the foreground conversation's completion can reveal local files.
+  // Cancel a pending lookup even when switching A → B → A.
+  const outputRequest = useRef<AbortController | null>(null);
+  useEffect(() => () => outputRequest.current?.abort(), [selectedSession?.id, pageOpen, isMobile, sessionKey, autoOpenArtifacts.enabled]);
+  const handleConversationEnd = useCallback((end: AgentEndInfo) => {
+    handleAgentEnd(end);
+    outputRequest.current?.abort();
+    if (!autoOpenArtifacts.enabled || end.aborted || isMobile || pageOpen || !selectedSession || isHiddenRelation(selectedSession.relation)) return;
+    const controller = new AbortController();
+    outputRequest.current = controller;
+    void fetch(`/api/sessions/${encodeURIComponent(selectedSession.id)}/outputs`, {
+      signal: controller.signal, cache: "no-store",
+    }).then(async (response) => {
+      if (!response.ok) return;
+      const paths: string[] = await response.json();
+      if (!controller.signal.aborted) {
+        for (const path of paths) handleOpenLinkedFile(path);
+      }
+    }).catch(() => { /* The transcript's file links remain usable. */ });
+  }, [autoOpenArtifacts.enabled, handleAgentEnd, handleOpenLinkedFile, isMobile, pageOpen, selectedSession]);
+
   const handleOpenTerminal = useCallback((cwd: string) => {
     if (isChatWorkspaceActive) return;
     const existing = terminalTabs.find((tab) => tab.cwd === cwd);
@@ -1848,11 +1883,11 @@ export function AppShell() {
   // would cover the reply that is still being read.
   useEffect(() => setArtifactOpener((request) => {
     if (isChatWorkspaceActive) return;
-    if (request.auto && isMobile) return;
+    if (request.auto && (!autoOpenArtifacts.enabled || isMobile || pageOpen || request.sessionId !== selectedSession?.id)) return;
     setArtifactTabs((tabs) => upsertArtifactTab(tabs, request, Date.now()));
     setActiveFileTabId(artifactTabId(request.sessionId, request.identifier));
     if (request.reveal !== false) setRightPanelOpen(true);
-  }), [isChatWorkspaceActive, isMobile]);
+  }), [autoOpenArtifacts.enabled, isChatWorkspaceActive, isMobile, pageOpen, selectedSession?.id]);
 
   const selectedSessionId = selectedSession?.id ?? null;
   // Read by the effect below without re-running it on every tab change.
@@ -2162,6 +2197,10 @@ export function AppShell() {
     ? translate("scheduled.title")
     : artifactsOpen
       ? translate("artifacts.page.title")
+    : connectionsOpen
+      ? translate("sidebar.connections")
+    : knowledgeOpen
+      ? translate("sidebar.knowledge")
     : selectedSession
       ? selectedSession.name || selectedSession.firstMessage || translate("appshell.untitledTask")
       : showChat
@@ -2225,6 +2264,16 @@ export function AppShell() {
         onCwdChange={handleCwdChange}
         onProjectsChange={handleProjectsChange}
         headerControls={sidebarHeaderControls}
+        phrasePicker={<PhrasePicker
+          onManage={() => {
+            if (isMobile) setSidebarOpen(false);
+            openSettingsSection("phrases");
+          }}
+          onInsert={showChat && !pageOpen ? (text) => {
+            chatInputRef.current?.insertText(text);
+            if (isMobile) { setRightPanelOpen(false); setSidebarOpen(false); }
+          } : undefined}
+        />}
         onOpenTerminal={handleOpenTerminal}
         onBackgroundTaskDone={handleBackgroundTaskDone}
         onRunningSessionIdsChange={handleRunningSessionIdsChange}
@@ -2235,6 +2284,10 @@ export function AppShell() {
         scheduledOpen={scheduledOpen}
         onOpenArtifacts={handleOpenArtifacts}
         artifactsOpen={artifactsOpen}
+        onOpenConnections={handleOpenConnections}
+        connectionsOpen={connectionsOpen}
+        onOpenKnowledge={handleOpenKnowledge}
+        knowledgeOpen={knowledgeOpen}
         onChatWorkspaceCwdChange={setChatWorkspaceCwd}
       />
     </>
@@ -3188,7 +3241,7 @@ export function AppShell() {
               sessionRunning={Boolean(selectedSession && runningSessionIds.has(selectedSession.id))}
               newSessionCwd={effectiveNewSessionCwd}
               newSessionDraftKey={newSessionDraftKey}
-              onAgentEnd={handleAgentEnd}
+              onAgentEnd={handleConversationEnd}
               onSessionEnded={handleSessionEnded}
               onAttentionNeeded={handleAttentionNeeded}
               onSessionCreated={handleSessionCreated}
@@ -3278,7 +3331,7 @@ export function AppShell() {
             initialTaskId={scheduledFocus?.taskId}
             projectRoots={availableProjectRoots}
             defaultCwd={isChatWorkspaceActive ? null : selectedSession?.cwd ?? newSessionCwd ?? activeCwd}
-            onBrowseFolder={desktopMode ? handleBrowseScheduledFolder : undefined}
+            onBrowseFolder={desktopMode ? handleBrowseWorkspaceFolder : undefined}
             onOpenSession={async (sessionId) => {
               // handleOpenSession only logs a failure; this page has to tell the user.
               const known = sessionCatalog.some((s) => s.id === sessionId && !s.transient);
@@ -3289,6 +3342,23 @@ export function AppShell() {
               await handleOpenSession(sessionId);
               return true;
             }}
+          />
+        )}
+        {connectionsOpen && (
+          <ConnectionsView
+            projectRoots={!selectedSession && projectTrustCwd && !availableProjectRoots.includes(projectTrustCwd)
+              ? [projectTrustCwd, ...availableProjectRoots] : availableProjectRoots}
+            sessions={sessionsWithSelection}
+            onOpenPlugins={projectTrustCwd ? () => openSettingsSection("plugins") : undefined}
+            onSessionsChanged={() => setRefreshKey(k => k + 1)}
+            onOpenSession={(id) => void handleOpenSession(id)}
+          />
+        )}
+        {knowledgeOpen && (
+          <KnowledgeView
+            defaultCwd={projectTrustCwd}
+            onBrowseFolder={desktopMode ? handleBrowseWorkspaceFolder : undefined}
+            onOpenPlugins={projectTrustCwd ? () => openSettingsSection("plugins") : undefined}
           />
         )}
         {artifactsOpen && (
@@ -3698,25 +3768,27 @@ export function AppShell() {
       </div>
     </div>
     {settingsSection && (
-      <SettingsPanel
-        cwd={projectTrustCwd}
-        sessionId={selectedSession?.id ?? null}
-        initialSection={settingsSection}
-        openAtHome={settingsOpenAtHome}
-        quoteSelectionEnabled={quoteSelectionEnabled}
-        onQuoteSelectionChange={handleQuoteSelectionChange}
-        soundEnabled={soundEnabled}
-        onSoundToggle={onSoundToggle}
-        onClose={() => {
-          setSettingsSection(null);
-          setSettingsOpenAtHome(false);
-          setModelsRefreshKey((key) => key + 1);
-        }}
-        onSessionReloaded={() => setSessionKey((key) => key + 1)}
-        projectTrust={projectTrust}
-        onOpenTrustDialog={openProjectTrustDialog}
-        onProjectTrustChanged={handleProjectTrustChanged}
-      />
+      <AutoOpenArtifactsContext.Provider value={autoOpenArtifacts}>
+        <SettingsPanel
+          cwd={projectTrustCwd}
+          sessionId={selectedSession?.id ?? null}
+          initialSection={settingsSection}
+          openAtHome={settingsOpenAtHome}
+          quoteSelectionEnabled={quoteSelectionEnabled}
+          onQuoteSelectionChange={handleQuoteSelectionChange}
+          soundEnabled={soundEnabled}
+          onSoundToggle={onSoundToggle}
+          onClose={() => {
+            setSettingsSection(null);
+            setSettingsOpenAtHome(false);
+            setModelsRefreshKey((key) => key + 1);
+          }}
+          onSessionReloaded={() => setSessionKey((key) => key + 1)}
+          projectTrust={projectTrust}
+          onOpenTrustDialog={openProjectTrustDialog}
+          onProjectTrustChanged={handleProjectTrustChanged}
+        />
+      </AutoOpenArtifactsContext.Provider>
     )}
     {/* After Settings, so it opens above it (z-index 1100 over 1000) when Settings › MCP asks for it. */}
     {projectTrustDialogOpen && projectTrustCwd && (
