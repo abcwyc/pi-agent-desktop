@@ -5,10 +5,72 @@
 // ChatInput (upstream-owned) keeps the open state and ref (its outside-click
 // handler closes every composer menu) and mounts this.
 
-import type { Dispatch, RefObject, SetStateAction } from "react";
+import { useEffect, useRef, useState, type CSSProperties, type Dispatch, type RefObject, type SetStateAction } from "react";
 import { canUseNativeMenu, menuPointBelow, showNativeMenu } from "@/lib/desktop-menu";
 import { getProjectDisplayName } from "@/lib/project-display";
 import { useI18n } from "@/hooks/useI18n";
+import { useIsMobile } from "@/hooks/useIsMobile";
+import { SelectorRow } from "./SelectorRow";
+
+export interface PopoverAnchorRect {
+  top: number;
+  right: number;
+  bottom: number;
+  left: number;
+  width: number;
+}
+
+const POPOVER_GAP = 6;
+const POPOVER_MARGIN = 8;
+const POPOVER_MAX_HEIGHT = 420;
+const POPOVER_MIN_UPWARD_SPACE = 220;
+
+/**
+ * Computes fixed popover geometry clamped to the visible viewport, matching
+ * ModelSelector's placement and maxHeight rules so the list stays inside the
+ * viewport even when a terminal dock or short window compresses the composer.
+ */
+export function computeProjectMenuLayout(
+  anchorRect: PopoverAnchorRect,
+  viewport: { width: number; height: number },
+  isMobile: boolean,
+): { openAbove: boolean; maxHeight: number; style: CSSProperties } {
+  const spaceAbove = Math.max(0, anchorRect.top - POPOVER_MARGIN - POPOVER_GAP);
+  const spaceBelow = Math.max(0, viewport.height - anchorRect.bottom - POPOVER_MARGIN - POPOVER_GAP);
+  const openAbove = spaceAbove >= spaceBelow || spaceAbove >= POPOVER_MIN_UPWARD_SPACE;
+  const available = openAbove ? spaceAbove : spaceBelow;
+  const maxHeight = Math.min(available, Math.max(120, Math.min(viewport.height * 0.6, POPOVER_MAX_HEIGHT)));
+  const verticalPosition: CSSProperties = openAbove
+    ? { bottom: viewport.height - anchorRect.top + POPOVER_GAP }
+    : { top: anchorRect.bottom + POPOVER_GAP };
+  const horizontalPosition: CSSProperties = isMobile
+    ? { left: POPOVER_MARGIN, right: POPOVER_MARGIN, maxWidth: `calc(100vw - ${POPOVER_MARGIN * 2}px)` }
+    : {
+        left: anchorRect.left,
+        width: "max-content",
+        minWidth: Math.max(anchorRect.width, 220),
+        maxWidth: Math.min(360, Math.max(anchorRect.width, viewport.width - anchorRect.left - POPOVER_MARGIN)),
+      };
+
+  return {
+    openAbove,
+    maxHeight,
+    style: {
+      position: "fixed",
+      ...verticalPosition,
+      ...horizontalPosition,
+      zIndex: 500,
+      display: "flex",
+      flexDirection: "column",
+      maxHeight,
+      overflow: "hidden",
+      border: "var(--hairline) solid var(--border)",
+      borderRadius: "var(--radius-md)",
+      background: "var(--bg)",
+      boxShadow: "var(--shadow-popover)",
+    },
+  };
+}
 
 export function getProjectLabel(
   projectPath: string | null | undefined,
@@ -36,15 +98,46 @@ export function ComposerProjectChip({
   menuRef, open, onOpenChange, label, projectPath, maxWidth, projectOptions, onProjectChange, onSelectProject,
 }: ComposerProjectChipProps) {
   const { t } = useI18n();
+  const isMobile = useIsMobile();
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const [anchorRect, setAnchorRect] = useState<PopoverAnchorRect | null>(null);
+  const [viewport, setViewport] = useState<{ width: number; height: number } | null>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    const syncGeometry = () => {
+      const rect = triggerRef.current?.getBoundingClientRect();
+      if (rect) {
+        setAnchorRect({ top: rect.top, right: rect.right, bottom: rect.bottom, left: rect.left, width: rect.width });
+      }
+      setViewport({
+        width: window.visualViewport?.width ?? window.innerWidth,
+        height: window.visualViewport?.height ?? window.innerHeight,
+      });
+    };
+    syncGeometry();
+    window.addEventListener("resize", syncGeometry);
+    window.visualViewport?.addEventListener("resize", syncGeometry);
+    return () => {
+      window.removeEventListener("resize", syncGeometry);
+      window.visualViewport?.removeEventListener("resize", syncGeometry);
+    };
+  }, [open]);
+
+  const popoverLayout = open && anchorRect && viewport
+    ? computeProjectMenuLayout(anchorRect, viewport, isMobile)
+    : null;
+
   return (
     <div ref={menuRef} style={{ position: "relative", flexShrink: 0 }}>
       <button
+        ref={triggerRef}
         type="button"
         className="chat-project-context"
         style={{ maxWidth }}
         title={`${t("chat.switchProject")} · ${t("chat.currentProject", { path: projectPath ?? label })}`}
         aria-label={t("chat.currentProject", { path: projectPath ?? label })}
-        aria-haspopup={projectOptions.length > 0 && onProjectChange ? "menu" : undefined}
+        aria-haspopup={projectOptions.length > 0 && onProjectChange ? "listbox" : undefined}
         aria-expanded={projectOptions.length > 0 && onProjectChange ? open : undefined}
         onClick={(event) => {
           if (projectOptions.length > 0 && onProjectChange) {
@@ -62,6 +155,12 @@ export function ComposerProjectChip({
               ).then((shown) => { if (!shown) onOpenChange(true); });
               return;
             }
+            const rect = event.currentTarget.getBoundingClientRect();
+            setAnchorRect({ top: rect.top, right: rect.right, bottom: rect.bottom, left: rect.left, width: rect.width });
+            setViewport({
+              width: window.visualViewport?.width ?? window.innerWidth,
+              height: window.visualViewport?.height ?? window.innerHeight,
+            });
             onOpenChange((isOpen) => !isOpen);
           } else onSelectProject?.();
         }}
@@ -72,65 +171,34 @@ export function ComposerProjectChip({
         </svg>
         <span>{label}</span>
       </button>
-      {open && projectOptions.length > 0 && onProjectChange && (
+      {popoverLayout && projectOptions.length > 0 && onProjectChange && (
         <div
           className="native-popover app-menu"
-          role="menu"
-          style={{
-            position: "absolute",
-            left: 0,
-            bottom: "calc(100% + 6px)",
-            zIndex: 500,
-            minWidth: 220,
-            maxWidth: 320,
-            maxHeight: "min(60vh, 420px)",
-            overflowY: "auto",
-            padding: 5,
-          }}
+          role="listbox"
+          aria-label={t("chat.switchProject")}
+          style={popoverLayout.style}
         >
-          {projectOptions.map((projectRoot) => {
-            const optionLabel = getProjectLabel(projectRoot, projectOptions) ?? projectRoot;
-            const isCurrent = projectRoot === projectPath;
-            return (
-              <button
-                key={projectRoot}
-                type="button"
-                role="menuitem"
-                aria-current={isCurrent ? "true" : undefined}
-                onClick={() => {
-                  onOpenChange(false);
-                  if (!isCurrent) onProjectChange(projectRoot);
-                }}
-                style={{
-                  display: "flex",
-                  alignItems: "center",
-                  gap: 8,
-                  width: "100%",
-                  minWidth: 0,
-                  padding: "7px 9px",
-                  border: 0,
-                  borderRadius: "var(--radius-sm)",
-                  background: isCurrent ? "var(--bg-selected)" : "transparent",
-                  color: isCurrent ? "var(--text)" : "var(--text-muted)",
-                  cursor: "pointer",
-                  textAlign: "left",
-                  fontSize: "var(--fs-caption)",
-                }}
-                onMouseEnter={(e) => {
-                  if (!isCurrent) e.currentTarget.style.background = "var(--bg-hover)";
-                }}
-                onMouseLeave={(e) => {
-                  if (!isCurrent) e.currentTarget.style.background = "transparent";
-                }}
-                title={projectRoot}
-              >
-                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                  <path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z" />
-                </svg>
-                <span style={{ minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{optionLabel}</span>
-              </button>
-            );
-          })}
+          <div className="app-menu-list">
+            {projectOptions.map((projectRoot) => {
+              const optionLabel = getProjectLabel(projectRoot, projectOptions) ?? projectRoot;
+              const isCurrent = projectRoot === projectPath;
+              return (
+                <SelectorRow
+                  key={projectRoot}
+                  active={isCurrent}
+                  onSelect={() => {
+                    onOpenChange(false);
+                    if (!isCurrent) onProjectChange(projectRoot);
+                  }}
+                >
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" style={{ flexShrink: 0 }}>
+                    <path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z" />
+                  </svg>
+                  <span title={projectRoot} style={{ minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{optionLabel}</span>
+                </SelectorRow>
+              );
+            })}
+          </div>
         </div>
       )}
     </div>
