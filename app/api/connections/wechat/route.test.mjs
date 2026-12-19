@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 import { createJiti } from "jiti";
@@ -21,6 +21,12 @@ test("WeChat requires a project, creates a named session and transfers /new with
   });
 
   // Exercise the SDK package loader and actual session policy without contacting WeChat.
+  assert.equal(homedir(), home, "credential tests must use the isolated OS home");
+  const storage = join(home, ".wechatbot");
+  mkdirSync(storage);
+  const credentials = join(storage, "credentials.json");
+  const other = join(storage, "cursor.json");
+  writeFileSync(other, "cursor");
   const pkg = join(agent, "npm", "node_modules", "@wechatbot", "pi-agent");
   mkdirSync(pkg, { recursive: true });
   writeFileSync(join(agent, "settings.json"), JSON.stringify({ packages: ["npm:@wechatbot/pi-agent"] }));
@@ -70,8 +76,13 @@ test("WeChat requires a project, creates a named session and transfers /new with
   const response = await send("connect", undefined, project);
   assert.equal(response.status, 200);
   const { sessionId } = await response.json();
+  writeFileSync(credentials, "first login");
+  assert.equal((await send("disconnect", "stale")).status, 409);
+  assert.equal(readFileSync(credentials, "utf8"), "first login");
   assert.equal((await send("connect", undefined, project)).status, 409);
   assert.equal((await send("disconnect", sessionId)).status, 200);
+  assert.equal(existsSync(credentials), false);
+  assert.equal(readFileSync(other, "utf8"), "cursor");
   const next = await (await send("connect", undefined, project)).json();
   assert.ok(next.sessionId);
   assert.notEqual(next.sessionId, sessionId);
@@ -89,10 +100,12 @@ test("WeChat requires a project, creates a named session and transfers /new with
     return session;
   };
   const old = await current();
+  writeFileSync(credentials, "second login");
   // The SDK flushes an empty session only on its first message.
   old.inner.sessionManager.appendMessage({ role: "user", content: "hello", timestamp: Date.now() });
   // This is the command the plugin dispatches for a /new received over WeChat.
   await old.inner.sendUserMessage("/wechat-new", { expandPromptTemplates: true });
+  assert.equal(readFileSync(credentials, "utf8"), "second login");
   const replacement = await current();
   assert.equal(old.wechatConnection(), null);
   assert.equal(old.isAlive(), true);
@@ -102,6 +115,7 @@ test("WeChat requires a project, creates a named session and transfers /new with
   assert.equal(replacement.cwd, old.cwd);
   assert.notEqual(replacement.sessionId, next.sessionId);
   await replacement.inner.prompt("/new", { source: "rpc" });
+  assert.equal(readFileSync(credentials, "utf8"), "second login");
   assert.equal(replacement.wechatConnection(), null);
   const source = await current();
   assert.notEqual(source.sessionId, replacement.sessionId);
@@ -115,5 +129,18 @@ test("WeChat requires a project, creates a named session and transfers /new with
   assert.notEqual(restored.sessionId, source.sessionId);
   assert.equal(restored.cwd, project);
   assert.equal(source.wechatConnection(), null);
+  assert.equal(readFileSync(credentials, "utf8"), "second login");
   assert.equal((await send("disconnect", restored.sessionId)).status, 200);
+  assert.equal(existsSync(credentials), false);
+
+  globalThis.autoWechatTest = false;
+  const missing = await (await send("connect", undefined, project)).json();
+  assert.equal((await send("disconnect", missing.sessionId)).status, 200);
+  const blocked = await (await send("connect", undefined, project)).json();
+  mkdirSync(credentials);
+  const failure = await send("disconnect", blocked.sessionId);
+  assert.equal(failure.status, 500);
+  assert.equal((await failure.json()).error, "credentials_not_removed");
+  assert.equal(existsSync(credentials), true);
+  assert.equal(globalThis.__piSessions.get(blocked.sessionId).wechatMoving, false);
 });

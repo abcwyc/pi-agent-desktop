@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
-import { realpath, stat } from "node:fs/promises";
-import { isAbsolute, resolve } from "node:path";
+import { realpath, rm, stat } from "node:fs/promises";
+import { homedir } from "node:os";
+import { isAbsolute, join, resolve } from "node:path";
 import { isChatWorkspacePath } from "@/lib/chat-workspace";
 import { getAllowedFileRoots, isExistingFilePathAllowed } from "@/lib/file-access";
 import { samePath } from "@/lib/paths";
@@ -42,7 +43,22 @@ export async function POST(req: Request) {
       const session = getLiveRpcSession(body.sessionId);
       const phase = session?.wechatConnection()?.phase;
       if (!session || session.wechatMoving || (phase !== "connected" && phase !== "warning")) return error(409);
-      await session.setWechatConnected(false);
+      // Reserve the connection until logout finishes. /new uses the same
+      // stop command but needs the saved login to start its replacement.
+      session.wechatMoving = true;
+      try {
+        await session.setWechatConnected(false);
+        // @wechatbot/pi-agent uses SDK FileStorage's default OS home, even
+        // when Pi's own home is overridden. Delete only STORAGE_KEYS.CREDENTIALS.
+        const home = homedir();
+        try {
+          await rm(join(home, ".wechatbot", "credentials.json"), { force: true });
+        } catch {
+          return Response.json({ success: false, error: "credentials_not_removed" }, { status: 500 });
+        }
+      } finally {
+        session.wechatMoving = false;
+      }
       return Response.json({ success: true, sessionId: session.sessionId });
     }
     if (body?.action !== "connect" || body.sessionId !== undefined ||

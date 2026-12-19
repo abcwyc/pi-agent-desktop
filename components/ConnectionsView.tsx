@@ -36,7 +36,7 @@ export function ConnectionsView({ projectRoots, sessions, onOpenPlugins, onOpenS
   const plugin = lookup?.cwd === cwd ? lookup?.plugin : undefined;
   const [revision, setRevision] = useState(0);
   const [busy, setBusy] = useState(false);
-  const [failed, setFailed] = useState(false);
+  const [failed, setFailed] = useState<boolean | "credentials">(false);
   const [local, setLocal] = useState(true);
 
   useEffect(() => {
@@ -90,7 +90,14 @@ export function ConnectionsView({ projectRoots, sessions, onOpenPlugins, onOpenS
           ? { action, cwd, scope: plugin?.scope ?? "global", source: plugin?.source ?? WECHAT_SOURCE }
           : action === "connect" ? { action, projectRoot: cwd } : { action, sessionId }),
       });
-      if (!res.ok) throw new Error();
+      if (!res.ok) {
+        if (action === "disconnect" && (await res.json()).error === "credentials_not_removed") {
+          setFailed("credentials");
+          onSessionsChanged();
+          return;
+        }
+        throw new Error();
+      }
       if (manage) setLookup(undefined);
       else onSessionsChanged();
     } catch {
@@ -160,7 +167,9 @@ export function ConnectionsView({ projectRoots, sessions, onOpenPlugins, onOpenS
             </div>
           </>}
           {!active && !failed && <span role="status">{t("connections.loading")}</span>}
-          {failed && <span role="alert" className="knowledge-state" data-state="error">{t("connections.failed")}</span>}
+          {failed && <span role="alert" className="knowledge-state" data-state="error">
+            {t(failed === "credentials" ? "connections.credentialsFailed" : "connections.failed")}
+          </span>}
           <p className="scheduled-subtitle">{t("connections.notice")}</p>
         </>}
       </article>
