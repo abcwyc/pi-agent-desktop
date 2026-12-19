@@ -43,6 +43,7 @@ import { RemoteAccessSection } from "./RemoteAccessSection";
 import { RelaySection } from "./RelaySection";
 import { NetworkProxySection } from "./NetworkProxySection";
 import { TelemetrySettingsSection } from "./TelemetrySettingsSection";
+import { AgentBehaviorSection } from "./AgentBehaviorSection";
 import { ChatsSettingsSection } from "./ChatsSettingsSection";
 import { AppearanceSettings } from "./AppearanceSettings";
 import { TerminalSettingsSection } from "./TerminalSettingsSection";
@@ -377,6 +378,8 @@ function GeneralSettings({
 
         <div className="settings-general-col">
           <DesktopAppSection />
+
+          <AgentBehaviorSection />
 
           <ChatsSettingsSection />
         </div>

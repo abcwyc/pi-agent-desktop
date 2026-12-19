@@ -194,6 +194,9 @@ export interface AgentSessionLike {
       readonly tools?: readonly { readonly name: string; readonly description: string }[];
     };
     /** Steers and follow-ups pi has queued, its custom messages included (`getSteeringMessages()` lists texts only). */
+    /** Queue delivery modes, copied from the settings when the session starts. */
+    steeringMode?: "all" | "one-at-a-time";
+    followUpMode?: "all" | "one-at-a-time";
     hasQueuedMessages(): boolean;
     /** The current run's abort signal; Stop aborts it. */
     readonly signal?: AbortSignal;

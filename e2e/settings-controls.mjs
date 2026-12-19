@@ -22,6 +22,7 @@ const counts = {extensions:0, skills:0, prompts:0, themes:0};
 const data = {
   '/api/terminal/settings':{shell:'auto',defaultShell:'PowerShell 7',options:[{value:'C:/PowerShell/pwsh.exe',label:'PowerShell 7'}],unavailable:false},
   '/api/chat-settings':{model:null,thinkingLevel:null,instructions:'',allowedTools:[],confirmSave:false,instructionsMaxChars:8000},
+  '/api/agent-behavior':{autoCompaction:true,autoRetry:true,steeringMode:'one-at-a-time',followUpMode:'all'},
   '/api/updates':{components:[],updates:[]},
   '/api/subagents/profiles':{profiles}, '/api/subagents/settings':{enabled:true,maxConcurrent:4},
   '/api/models':{models:{}, modelList:[], defaultModel:null, thinkingLevels:{}, thinkingLevelMaps:{}, thinkingLevelPins:{}},
@@ -101,6 +102,8 @@ try {
       for(const color of surfaces.actual)assert.equal(color,surfaces.expected,`${section} content, sidebar and footer must share General/Appearance's surface`);
       if(theme==='light')assert.equal(surfaces.expected,'rgb(255, 255, 255)');
       if(section==='general'||section==='appearance') {
+        // Server-backed choices have no selection until their values arrive.
+        if(section==='general')await host.getByRole('radiogroup',{name:'Deliver steering messages'}).locator('[aria-checked="true"]').waitFor();
         const groups = host.locator('.settings-language-options,.settings-theme-options,.settings-send-mode-options,.settings-choice-group');
         assert.ok(await groups.count()>0);
         for(const group of await groups.all()) await segments(page,group);

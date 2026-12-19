@@ -3497,6 +3497,29 @@ export function getLiveRpcSession(sessionId: string): AgentSessionWrapper | unde
 }
 
 /**
+ * Each live session keeps its own copy of settings.json. After Settings writes the global file,
+ * have them read it again, as pi's `/reload` does, so the change holds in sessions already open.
+ * A project's own settings still win. One session that fails to reload keeps its copy and must not
+ * fail the save. A subagent's run may hold its steering mode at "all" for its last turn
+ * (`installTurnLimiter()`), so its queue modes stay as they are.
+ */
+export async function reloadLiveSessionSettings(): Promise<void> {
+  await Promise.all([...getRegistry().values()].map(async (session) => {
+    if (!session.isAlive()) return;
+    try {
+      const { agent, settingsManager } = session.inner;
+      await settingsManager.reload();
+      if (session.isAlive() && getLiveSubagentStatus(session.sessionId) === undefined) {
+        agent.steeringMode = settingsManager.getSteeringMode();
+        agent.followUpMode = settingsManager.getFollowUpMode();
+      }
+    } catch (error) {
+      console.error(`[settings] session ${session.sessionId} could not reload its settings:`, error);
+    }
+  }));
+}
+
+/**
  * The sidebar's rename (#1388). A session a wrapper holds is renamed through
  * `AgentSession.setSessionName()`, as pi's `/name`, so the `session_info` entry hangs off the live
  * leaf and extensions get `session_info_changed`; appended to the file from outside, it was a dead

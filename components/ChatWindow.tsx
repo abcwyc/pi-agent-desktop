@@ -332,7 +332,7 @@ export function ChatWindow({ session, workspaceKind, searchTarget, onSearchTarge
   const {
     loading, error, messages, activeToolResults, entryIds, historyCursor, hasEarlierMessages, streamState,
     agentRunning, bashRunning, pendingBash, modelNames, modelList, modelError, modelScopeWarnings, modelThinkingLevels, modelThinkingLevelMaps, toolPreset, thinkingLevel,
-    retryInfo, contextUsage, forkingEntryId, summarizationRetry, automation, handleSetAutomation,
+    retryInfo, contextUsage, forkingEntryId, summarizationRetry,
     isCompacting, compactError, compactNotice, compactResult, displayModel: displayModelValue, modelSwitching, sessionStats,
     slashCommands, slashCommandsLoading, queuedMessages,
     notices, extensionDialog, waitingExtensionDialogCount, extensionCustomUi, waitingExtensionCustomUiCount, extensionStatuses, extensionWidgets, respondToExtensionUi, sendExtensionCustomInput, setNoticePaused,
@@ -1251,8 +1251,6 @@ export function ChatWindow({ session, workspaceKind, searchTarget, onSearchTarge
       branchSummaryPending={branchSummaryPending}
       routedModel={routedModel}
       onAbortBranchSummary={handleAbortBranchSummary}
-      automation={automation}
-      onSetAutomation={handleSetAutomation}
       queuedMessages={queuedMessages}
       onQueuedMessageAction={handleQueuedMessageAction}
       inputHistory={inputHistory}
