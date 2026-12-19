@@ -171,9 +171,10 @@ const HYDRATION_DOC_LINK = "https://react.dev/link/hydration-mismatch";
  * One line of React's hydration diff reduced to its shape: the `+`/`-` marker,
  * the indentation, and element or prop names. Text and prop values (a session
  * title, a path, a prompt) become placeholders, so only the app's own
- * component and tag names are kept.
+ * component and tag names are kept. A line names a prop only inside a tag that
+ * React spread over several lines (`inTag`): elsewhere `Acme: plan` is text.
  */
-function outlineHydrationDiffLine(line: string): string {
+function outlineHydrationDiffLine(line: string, inTag: boolean): string {
   const match = /^([+\->]?)(\s*)(.*)$/.exec(line);
   const marker = match?.[1] || " ";
   const indent = match?.[2] ?? "";
@@ -181,9 +182,9 @@ function outlineHydrationDiffLine(line: string): string {
   const tag = /^<\/?([A-Za-z_$][\w.$:-]*)/.exec(body);
   let shape: string;
   if (tag) shape = `<${tag[1]}>`;
-  else if (body === "..." || body === ">") shape = body;
+  else if (body === "..." || body === ">" || body === "/>") shape = body;
   else {
-    const prop = /^([A-Za-z_$][\w$:-]*)(?:=|: )/.exec(body);
+    const prop = inTag ? /^([A-Za-z_$][\w$:-]*)(?:=|: )/.exec(body) : null;
     shape = prop ? `${prop[1]}=…` : "<text>";
   }
   return `${marker}${indent}${shape}`;
@@ -192,10 +193,17 @@ function outlineHydrationDiffLine(line: string): string {
 function hydrationDiffOutline(text: string, context: SanitizeContext): string {
   const at = text.indexOf(HYDRATION_DOC_LINK);
   if (at < 0) return "";
+  let inTag = false;
   return text.slice(at + HYDRATION_DOC_LINK.length)
     .split(/\r?\n/)
     .filter((line) => line.trim())
-    .map((line) => sanitizeText(outlineHydrationDiffLine(line), context))
+    .map((line) => {
+      const body = line.replace(/^[+\->]?\s*/, "").trim();
+      // A tag line that stops after the name has its props on the lines below.
+      if (/^<[A-Za-z_$][\w.$:-]*$/.test(body)) inTag = true;
+      else if (body === "" || body === ">" || body === "/>" || body.startsWith("<")) inTag = false;
+      return sanitizeText(outlineHydrationDiffLine(line, inTag), context);
+    })
     .join("\n");
 }
 

@@ -8,8 +8,13 @@
 /** How many `cause`s a report names: wrappers rarely nest deeper than this. */
 export const MAX_ERROR_CAUSES = 3;
 
-function firstLine(text: string): string {
-  return text.split(/\r?\n/, 1)[0] ?? "";
+/** `name` and `message` can be overwritten with anything; reporting an error must not throw. */
+function asText(value: unknown): string {
+  return typeof value === "string" ? value : "";
+}
+
+function firstLine(value: unknown): string {
+  return asText(value).split(/\r?\n/, 1)[0] ?? "";
 }
 
 /**
@@ -24,7 +29,7 @@ export function errorMessageWithCauses(error: Error): string {
   while (cause !== undefined && cause !== null && causes.length < MAX_ERROR_CAUSES && !seen.has(cause)) {
     seen.add(cause);
     if (cause instanceof Error) {
-      causes.push(`${cause.name}: ${firstLine(cause.message)}`);
+      causes.push(`${asText(cause.name)}: ${firstLine(cause.message)}`);
       cause = cause.cause;
     } else {
       if (typeof cause === "string") causes.push(firstLine(cause));
@@ -32,7 +37,7 @@ export function errorMessageWithCauses(error: Error): string {
     }
   }
   if (causes.length === 0) return error.message;
-  const [head = "", ...rest] = error.message.split(/\r?\n/);
+  const [head = "", ...rest] = asText(error.message).split(/\r?\n/);
   const suffix = causes.map((text) => ` [cause: ${text}]`).join("");
   return [`${head}${suffix}`, ...rest].join("\n");
 }
