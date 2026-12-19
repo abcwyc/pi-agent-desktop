@@ -541,6 +541,7 @@ const FORK_MESSAGE_PATCHES: Record<Locale, {
       "starPrompt.star": "Star on GitHub",
       "starPrompt.close": "Close",
       "appSettings.tagline": "{product} — the pi coding agent as a desktop app. Your conversations, files and keys stay on this computer.",
+      "appSettings.webTagline": "{product} — the pi coding agent in your browser. Your conversations, files and keys stay on this computer.",
       "settings.advancedGroup": "Network & advanced",
       "appSettings.taglineDetails": "Browse sessions, chat in real time, manage models and Skills — your conversations, files and keys stay on your computer.",
       "appSettings.updatesSection": "Version & Updates",
@@ -1493,6 +1494,7 @@ const FORK_MESSAGE_PATCHES: Record<Locale, {
       "starPrompt.star": "在 GitHub 上加星",
       "starPrompt.close": "关闭",
       "appSettings.tagline": "{product} 把 pi 编码智能体做成桌面 App，对话、文件和密钥都留在你的电脑上。",
+      "appSettings.webTagline": "{product} 在浏览器中运行 pi 编码智能体，对话、文件和密钥都留在你的电脑上。",
       "settings.advancedGroup": "网络与高级",
       "appSettings.taglineDetails": "浏览会话、实时对话、管理模型与 Skills —— 对话、文件和密钥都留在你的电脑上。",
       "appSettings.updatesSection": "版本与更新",
@@ -2440,6 +2442,7 @@ const FORK_MESSAGE_PATCHES: Record<Locale, {
       "starPrompt.star": "在 GitHub 上加星",
       "starPrompt.close": "關閉",
       "appSettings.tagline": "{product} 把 pi 編碼智慧體做成桌面 App，對話、檔案和金鑰都留在你的電腦上。",
+      "appSettings.webTagline": "{product} 在瀏覽器中運行 pi 編碼智慧體，對話、檔案和金鑰都留在你的電腦上。",
       "settings.advancedGroup": "網路與進階",
       "appSettings.taglineDetails": "瀏覽會話、即時對話、管理模型與 Skills —— 對話、檔案和金鑰都留在你的電腦上。",
       "appSettings.updatesSection": "版本與更新",
@@ -2882,4 +2885,3 @@ export const forkLocalePlugins: LocalePlugin[] = [
 
 /** Test helpers use the same final English pack the provider supplies. */
 export const englishMessages = forkLocalePlugins[0].messages;
-

@@ -50,6 +50,14 @@ test("keeps one settings surface per concern — no desktop tab duplicating Gene
   assert.match(panelSource, /PRODUCT_NAME/);
 });
 
+test("uses a browser-appropriate tagline outside the Tauri desktop shell", () => {
+  assert.match(panelSource, /isTauriDesktop\(\) \? "appSettings\.tagline" : "appSettings\.webTagline"/);
+  assert.ok(enMessages["appSettings.webTagline"]);
+  assert.doesNotMatch(enMessages["appSettings.webTagline"], /desktop app/i);
+  assert.ok(zhMessages["appSettings.webTagline"]);
+  assert.doesNotMatch(zhMessages["appSettings.webTagline"], /桌面\s*App/i);
+});
+
 test("Settings › MCP works without a project, and only project sections fall back to General", () => {
   // Mounted with or without a cwd, and remounted when the project changes.
   assert.match(panelSource, /\{sectionHost\("mcp", <McpConfig embedded key=\{cwd \?\? ""\} cwd=\{cwd\} [^\n]*onClose=\{onClose\} \/>\)\}/);
