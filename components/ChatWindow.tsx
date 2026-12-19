@@ -29,6 +29,7 @@ import { NewSessionWelcome } from "./NewSessionWelcome";
 import { ConversationNavigator, type ConversationTurnLocation } from "./ConversationNavigator";
 import { ExtensionWidgets } from "./ExtensionWidgets";
 import { ExtensionStatusLine, formatExtensionStatusLine } from "./ExtensionStatusLine";
+import { useConnectionStatuses } from "@/hooks/useConnectionStatuses";
 import { AnsiText } from "./AnsiText";
 import { useI18n } from "@/hooks/useI18n";
 import { useIsMobile } from "@/hooks/useIsMobile";
@@ -345,7 +346,7 @@ export function ChatWindow({ session, workspaceKind, searchTarget, onSearchTarge
     retryInfo, contextUsage, forkingEntryId, summarizationRetry, automation, handleSetAutomation,
     isCompacting, compactError, compactNotice, compactResult, displayModel: displayModelValue, modelSwitching, sessionStats,
     slashCommands, slashCommandsLoading, queuedMessages,
-    notices, extensionDialog, waitingExtensionDialogCount, extensionCustomUi, waitingExtensionCustomUiCount, extensionStatuses, extensionWidgets, respondToExtensionUi, sendExtensionCustomInput, setNoticePaused,
+    notices, extensionDialog, waitingExtensionDialogCount, extensionCustomUi, waitingExtensionCustomUiCount, extensionStatuses: pluginStatuses, extensionWidgets, respondToExtensionUi, sendExtensionCustomInput, setNoticePaused,
     isAutoModelSelection,
     isAutoThinkingSelection,
     defaultModel,
@@ -374,6 +375,7 @@ export function ChatWindow({ session, workspaceKind, searchTarget, onSearchTarge
     deferInitialScroll: Boolean(pendingScrollRestore),
     onScrollPositionChange,
   });
+  const extensionStatuses = useConnectionStatuses(pluginStatuses, t);
   const sessionBusy = agentRunning || bashRunning;
   // An extension's dialog or panel waits on the person. In pi's TUI it holds the
   // keys meanwhile, so Esc is its own (cancel, or a long-lived component's own use) and never

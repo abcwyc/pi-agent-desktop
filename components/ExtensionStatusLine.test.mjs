@@ -10,9 +10,31 @@ const jiti = createJiti(import.meta.url, {
 const React = await jiti.import("react");
 const { renderToStaticMarkup } = await jiti.import("react-dom/server");
 const { ExtensionStatusLine, formatExtensionStatusLine } = await jiti.import("./ExtensionStatusLine.tsx");
+const { mergeConnectionStatuses } = await jiti.import("../hooks/useConnectionStatuses.ts");
+const { getLocalePlugin } = await jiti.import("../lib/i18n/registry.ts");
 
 const chatWindowSource = await readFile(new URL("./ChatWindow.tsx", import.meta.url), "utf8");
 const hookSource = await readFile(new URL("../hooks/useAgentSession.ts", import.meta.url), "utf8");
+
+test("desktop connection states replace the CLI status and WeChat previews across chats", () => {
+  const messages = getLocalePlugin("zh-CN").messages;
+  const t = key => messages[key];
+  const statuses = [
+    { key: "feishu-connection", text: "Feishu: 未配置 / Not configured" },
+    { key: "wechat", text: "📱 private preview" },
+    { key: "git", text: "main" },
+  ];
+  const connected = { feishu: "connected", wechat: "connected" };
+  const line = formatExtensionStatusLine(mergeConnectionStatuses(statuses, connected, t));
+  assert.equal(line, "飞书 · 已连接  main  微信 · 已连接");
+  assert.equal(formatExtensionStatusLine(mergeConnectionStatuses([], connected, t)), "飞书 · 已连接  微信 · 已连接");
+  assert.equal(formatExtensionStatusLine(mergeConnectionStatuses(statuses, {
+    feishu: "retrying", wechat: "scan",
+  }, t)), "飞书 · 重连中  main  微信 · 待扫码");
+  assert.equal(formatExtensionStatusLine(mergeConnectionStatuses(statuses, {
+    feishu: "offline", wechat: "offline",
+  }, t)), "飞书 · 未连接  main  微信 · 未连接");
+});
 
 test("orders statuses by key and folds each to one line", () => {
   assert.equal(

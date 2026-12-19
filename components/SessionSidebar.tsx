@@ -20,6 +20,8 @@ import { dispatchSessionRowContextMenu } from "@/lib/session-row-context-menu";
 import { skillExpansionToCommand } from "@/lib/slash-display";
 import { workspaceKeyOf } from "@/lib/workspace-memory";
 import { useI18n } from "@/hooks/useI18n";
+import { setConnectionPhases } from "@/hooks/useConnectionStatuses";
+import type { ConnectionPhases } from "@/lib/connection-status";
 import { formatCompactRelativeTime, formatRelativeTime } from "@/lib/i18n/format";
 import { createPortal } from "react-dom";
 import { ProjectPicker, selectProjectDirectoryNative } from "./ProjectPicker";
@@ -743,7 +745,12 @@ export function SessionSidebar({ selectedSessionId, onSelectSession, onNewSessio
             lxUsername?: string | null;
             sessionListVersion?: number;
             sessionUiStateRevision?: number | null;
+            phases?: ConnectionPhases;
           };
+          if (data.type === "connections") {
+            setConnectionPhases(data.phases);
+            return;
+          }
           if (data.type === "running") {
             sseAuthoritativeRef.current = true;
             setRunningSessionIds(new Set(data.runningSessionIds ?? []));
@@ -761,6 +768,7 @@ export function SessionSidebar({ selectedSessionId, onSelectSession, onNewSessio
         }
       };
       source.onerror = () => {
+        setConnectionPhases(undefined);
         // Force a fresh connection after prolonged failures; EventSource alone
         // can stall after local server restarts in the desktop shell.
         if (source?.readyState === EventSource.CLOSED) {
@@ -786,6 +794,7 @@ export function SessionSidebar({ selectedSessionId, onSelectSession, onNewSessio
       document.removeEventListener("visibilitychange", onVisible);
       window.removeEventListener("online", connect);
       source?.close();
+      setConnectionPhases(undefined);
     };
   }, [loadSessions]);
 

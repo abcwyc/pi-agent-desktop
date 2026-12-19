@@ -1,6 +1,9 @@
 import { getLxUsername, getRunningRpcSessionIds, subscribeRunningSessions } from "@/lib/rpc-manager";
 import { getSessionListVersion } from "@/lib/session-reader";
 import { getSessionUiStateRevision } from "@/lib/session-ui-state";
+import { connectionPhases, type ConnectionPhases } from "@/lib/connection-status";
+import { isLocalRequest } from "@/lib/remote-access";
+import { isApiRequestAllowed } from "@/lib/request-security";
 
 export const dynamic = "force-dynamic";
 
@@ -15,10 +18,12 @@ export async function GET(req: Request) {
       let closed = false;
       let unsubscribe = () => {};
       let heartbeat: ReturnType<typeof setInterval> | null = null;
+      let statusTimer: ReturnType<typeof setInterval> | undefined;
       const cleanup = () => {
         if (closed) return;
         closed = true;
         if (heartbeat) clearInterval(heartbeat);
+        clearInterval(statusTimer);
         unsubscribe();
         req.signal?.removeEventListener("abort", cleanup);
         try { controller.close(); } catch { /* already closed/cancelled */ }
@@ -59,6 +64,26 @@ export async function GET(req: Request) {
       // Initial snapshot so the client renders the correct state immediately.
       // (A duplicate frame here is harmless: the client just sets the same set.)
       encode(frame(getRunningRpcSessionIds()));
+
+      // WebSocket reconnects and QR progress can change without an agent turn.
+      // Share this stream across chats and send only actual changes.
+      if (!closed && isLocalRequest(req) && isApiRequestAllowed(req)) {
+        let previous: ConnectionPhases | undefined;
+        const update = () => {
+          let phases: ConnectionPhases;
+          try {
+            phases = connectionPhases();
+          } catch {
+            // A plugin being torn down must not interrupt the running-session stream.
+            return;
+          }
+          if (previous?.feishu === phases.feishu && previous.wechat === phases.wechat) return;
+          previous = phases;
+          encode({ type: "connections", phases });
+        };
+        statusTimer = setInterval(update, 2000);
+        update();
+      }
 
       // Heartbeat to keep the connection alive through proxies/timeouts.
       if (!closed) heartbeat = setInterval(() => {

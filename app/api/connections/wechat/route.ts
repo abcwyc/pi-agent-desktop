@@ -7,21 +7,11 @@ import { connectionProject } from "@/lib/connection-project";
 import { isLocalRequest } from "@/lib/remote-access";
 import { hasJsonContentType, isApiRequestAllowed } from "@/lib/request-security";
 import { getLiveRpcSession, startRpcSession } from "@/lib/rpc-manager";
-import type { WechatConnection } from "@/lib/wechat-connection";
+import { liveWechatConnections } from "@/lib/connection-status";
 
 function activeConnections() {
-  const connections: WechatConnection[] = [];
-  let moving: WechatConnection | undefined;
-  for (const session of globalThis.__piSessions?.values() ?? []) {
-    if (session.wechatMoving) {
-      moving = { sessionId: session.sessionId, chat: session.isChat(), phase: "connecting" };
-      continue;
-    }
-    const status = session.isAlive() && session.wechatConnection?.();
-    if (status) connections.push({ sessionId: session.sessionId, chat: session.isChat(), ...status });
-  }
+  const connections = liveWechatConnections();
   if (connections.length) return connections;
-  if (moving) return [moving];
   const saved = savedConnection("wechat");
   return saved ? [{ sessionId: saved.sessionId, chat: false, phase: "warning", saved: true }] : [];
 }

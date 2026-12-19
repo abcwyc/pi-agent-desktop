@@ -1,4 +1,4 @@
-import { mkdirSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, rmSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { defaultAgentDir } from "./agent-dir";
 import { writePrivateFileAtomicSync } from "./atomic-file";
@@ -13,6 +13,10 @@ type Bindings = {
 // WeChat owns its own credential file. Only its session binding belongs here.
 function location(provider: keyof Bindings) {
   return join(defaultAgentDir(), "connections", provider + ".json");
+}
+
+export function hasSavedConnection(provider: keyof Bindings) {
+  return existsSync(location(provider));
 }
 
 export function savedConnection<K extends keyof Bindings>(provider: K): Bindings[K] | undefined {

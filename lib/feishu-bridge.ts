@@ -7,6 +7,7 @@ import { serializeByKey } from "./key-serializer";
 import { FEISHU_SOURCE, type FeishuStatus } from "./feishu-connection";
 import { FeishuSessions } from "./feishu-sessions";
 import { connectionProject } from "./connection-project";
+import { feishuPhase } from "./connection-status";
 import { forgetConnection, saveConnection, savedConnection, type FeishuCredentials } from "./connection-store";
 
 type Message = { messageId: string; senderOpenId: string; chatId: string };
@@ -59,13 +60,11 @@ export async function feishuStatus(): Promise<FeishuStatus> {
   const { plugin, version } = await installation();
   const bridge = globalThis.__piFeishuBridge;
   const saved = savedConnection("feishu");
-  const phase = bridge?.phase ?? (saved ? "warning" : "offline");
-  const state = bridge?.transport?.wsClient?.getConnectionStatus?.().state;
+  const phase = feishuPhase(!!saved);
   return {
     plugin, version, project: bridge?.sessions.cwd ?? saved?.cwd, sessions: bridge?.sessions.list() ?? [],
     saved: !!saved,
-    phase: phase !== "connected" || !state || state === "connected" ? phase
-      : state === "connecting" ? "connecting" : "warning",
+    phase,
     qr: phase === "scan" ? bridge?.qr : undefined,
   };
 }
