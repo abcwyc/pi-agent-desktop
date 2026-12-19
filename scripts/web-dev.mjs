@@ -2,6 +2,7 @@ import { spawn } from "node:child_process";
 import path from "node:path";
 import { createRequire } from "node:module";
 import { fileURLToPath } from "node:url";
+import { reclaimPort } from "./web-dev-port.mjs";
 
 const require = createRequire(import.meta.url);
 const { getHelpText, parseLaunchOptions } = require("../bin/pi-web-options.js");
@@ -44,6 +45,7 @@ function resolveNextBin() {
 }
 
 const nextBin = resolveNextBin();
+await reclaimPort(launchOptions.port);
 const child = spawn(
   process.execPath,
   getNextNodeArgs(nextBin, ["dev", "-H", "127.0.0.1", "-p", launchOptions.port]),
