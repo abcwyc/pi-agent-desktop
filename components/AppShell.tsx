@@ -2919,7 +2919,10 @@ export function AppShell() {
           {!isMobile && showFilePanelToggle && renderMainFileToggle()}
           {/* Top panel dropdown — shared, only one active at a time */}
           {activeTopPanel && topPanelPos && (
-            <div style={{
+            // Inside the topbar's drag region, but its text is there to be
+            // copied: data-no-drag stops useWindowDrag (Windows/Linux), "false"
+            // stops Tauri's own listener (macOS).
+            <div className="app-topbar-panel" data-no-drag data-tauri-drag-region="false" style={{
               position: "fixed",
               top: topPanelPos.top,
               left: topPanelPos.left,

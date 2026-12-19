@@ -9520,6 +9520,13 @@ html.native-desktop :is(.app-sidebar, .app-topbar) :is(input, textarea, [content
   user-select: text;
 }
 
+/* The topbar's dropdown panels (system prompt, tools, session info, agents)
+   are content inside chrome: their text gets copied (#332). */
+html.native-desktop .app-topbar-panel {
+  -webkit-user-select: text;
+  user-select: text;
+}
+
 /* -------------------------------------------------------------------------- */
 /* macOS vibrancy                                                             */
 /* -------------------------------------------------------------------------- */
