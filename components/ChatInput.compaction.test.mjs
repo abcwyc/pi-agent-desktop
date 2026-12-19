@@ -35,14 +35,13 @@ test("auto-compaction mid-run stays visible with a stop control", () => {
 });
 
 test("manual compact is offered from the session menu when idle and hidden while merely streaming", () => {
-  // The menu content is not in static markup (closed), so the gear that opens
-  // it stands for the offer: with no automation values yet, only compaction
-  // can be what puts it there.
+  // The menu content is not in static markup (closed), so the button that
+  // opens it stands for the offer.
   const idle = render({ isStreaming: false });
-  assert.match(idle, /aria-label="Session automation"/);
+  assert.match(idle, /aria-label="Session actions"/);
   assert.doesNotMatch(idle, /Compacting…/);
 
   const streaming = render({ isStreaming: true, isCompacting: false });
-  assert.doesNotMatch(streaming, /aria-label="Session automation"/);
+  assert.doesNotMatch(streaming, /aria-label="Session actions"/);
   assert.doesNotMatch(streaming, /Compacting…/);
 });

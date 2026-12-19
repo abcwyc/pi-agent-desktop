@@ -56,7 +56,7 @@ import {
   type ChatTextAttachment,
 } from "@/lib/chat-attachments";
 import { SessionMentionMenu } from "./SessionMentionMenu";
-import { SessionAutomationMenu } from "./SessionAutomationMenu";
+import { SessionActionsMenu } from "./SessionActionsMenu";
 import { ChatAccessRows } from "./ChatAccessRows";
 import type { ChatAccessControls } from "@/hooks/useChatAccess";
 import { ComposerProjectChip, getProjectLabel } from "./ComposerProjectChip";
@@ -137,13 +137,6 @@ interface Props {
   /** A summarized branch switch is generating its summary (blocking; abortable). */
   branchSummaryPending?: boolean;
   onAbortBranchSummary?: () => void;
-  automation?: { autoCompactionEnabled: boolean | null; autoRetryEnabled: boolean | null; steeringMode: string | null; followUpMode: string | null };
-  onSetAutomation?: (change: {
-    autoCompaction?: boolean;
-    autoRetry?: boolean;
-    steeringMode?: "all" | "one-at-a-time";
-    followUpMode?: "all" | "one-at-a-time";
-  }) => void;
   queuedMessages?: QueuedMessages | null;
   onQueuedMessageAction?: (id: string, action: ComposerQueueAction) => Promise<void>;
   /** Previous prompts (text only) — the composer restores their images too. */
@@ -845,7 +838,7 @@ export const ChatInput = forwardRef<ChatInputHandle, Props>(function ChatInput({
   onCompact, onAbortCompaction, isCompacting, compactError, compactNotice, compactResult, summarizationRetry, toolPreset, onToolPresetChange,
   thinkingLevel, isAutoThinkingSelection = false, onThinkingLevelChange, availableThinkingLevels, thinkingLevelMap,
   savedDefaultThinkingLevel, onSetDefaultThinkingLevel,
-  retryInfo, onAbortRetry, routedModel, branchSummaryPending = false, onAbortBranchSummary, automation, onSetAutomation, queuedMessages, onQueuedMessageAction, inputHistory = [], onRecallQueue,
+  retryInfo, onAbortRetry, routedModel, branchSummaryPending = false, onAbortBranchSummary, queuedMessages, onQueuedMessageAction, inputHistory = [], onRecallQueue,
   slashCommands, slashCommandsLoading, onLoadSlashCommands,
   extensionUiOpen = false, extensionUiWaiting = false,
   onBuiltinCommand,
@@ -2254,10 +2247,6 @@ export const ChatInput = forwardRef<ChatInputHandle, Props>(function ChatInput({
     : t(`chat.toolPresetName.${rawToolPresetLabel}`);
   // One chip for reasoning + tools: the level always, the preset only when it
   // departs from settings.json ("configured" is the unremarkable default).
-  // The session menu (gear) holds the automation switches once a wrapper
-  // reports them, and manual compaction whenever it can start.
-  const automationKnown = Boolean(onSetAutomation && automation && (automation.autoCompactionEnabled !== null || automation.autoRetryEnabled !== null || automation.steeringMode !== null));
-  const canCompactNow = Boolean(onCompact && !isStreaming && !isCompacting);
   const runSettingsLabel = [
     onThinkingLevelChange ? thinkingDisplayLabel : null,
     chatOnly ? t(chatUnlocked ? "chat.chatUnlocked" : "chat.chatWorkspace") : null,
@@ -3441,15 +3430,12 @@ export const ChatInput = forwardRef<ChatInputHandle, Props>(function ChatInput({
               </div>
             )}
 
-            {(automationKnown || canCompactNow) && (
-              <SessionAutomationMenu
+            {onCompact && !isStreaming && !isCompacting && (
+              <SessionActionsMenu
                 menuRef={automationDropdownRef}
                 open={automationDropdownOpen}
                 onOpenChange={setAutomationDropdownOpen}
-                alignLeft={isMobile}
-                automation={automationKnown ? automation : undefined}
-                onSetAutomation={onSetAutomation}
-                onCompact={canCompactNow ? onCompact : undefined}
+                onCompact={onCompact}
               />
             )}
 

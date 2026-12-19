@@ -703,9 +703,19 @@
   container: settings-section / inline-size;
 }
 
+/* Stacked, the second column starts with a section whose own top margin
+   `:first-of-type` removes. */
+.settings-general-col + .settings-general-col {
+  margin-top: 30px;
+}
+
 @container settings-section (min-width: 760px) {
   .settings-general {
     max-width: none;
+  }
+
+  .settings-general-col + .settings-general-col {
+    margin-top: 0;
   }
 
   .settings-general-columns {
