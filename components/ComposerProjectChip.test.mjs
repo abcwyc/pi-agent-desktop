@@ -42,6 +42,23 @@ test("never exceeds available viewport height when the window is compressed", ()
   assert.ok(layout.maxHeight <= 86, `expected maxHeight <= 86, got ${layout.maxHeight}`);
 });
 
+test("keeps the desktop menu inside the viewport's right edge", () => {
+  const at = (left, width, viewportWidth) => computeProjectMenuLayout(
+    { top: 600, right: left + width, bottom: 628, left, width },
+    { width: viewportWidth, height: 900 },
+    false,
+  ).style;
+  for (const [left, width, viewportWidth] of [[860, 130, 1000], [700, 160, 1000], [40, 120, 200]]) {
+    const style = at(left, width, viewportWidth);
+    assert.ok(style.left >= 8);
+    assert.ok(style.minWidth <= style.maxWidth);
+    assert.ok(style.left + style.maxWidth <= viewportWidth - 8, `menu at ${left} passes ${viewportWidth}`);
+  }
+  assert.equal(at(860, 130, 1000).minWidth, 220);
+  const roomy = at(260, 160, 1440);
+  assert.deepEqual([roomy.left, roomy.minWidth, roomy.maxWidth], [260, 220, 360]);
+});
+
 test("uses full-width margins on mobile", () => {
   const layout = computeProjectMenuLayout(
     { top: 520, right: 180, bottom: 548, left: 16, width: 164 },

@@ -49,6 +49,8 @@ export function ProjectPickerModal({ title, onClose, children }: ProjectPickerMo
       aria-modal="true"
       aria-label={title}
       tabIndex={-1}
+      // Covered in turn by the folder browser that opens above it.
+      data-modal-background=""
       onClick={onClose}
     >
       <div className="project-picker-modal-shell" onClick={(event) => event.stopPropagation()}>

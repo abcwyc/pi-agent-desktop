@@ -43,13 +43,18 @@ export function computeProjectMenuLayout(
   const verticalPosition: CSSProperties = openAbove
     ? { bottom: viewport.height - anchorRect.top + POPOVER_GAP }
     : { top: anchorRect.bottom + POPOVER_GAP };
+  // `min-width` beats `max-width` in CSS, so a chip near the right edge moves the menu
+  // left until its minimum fits, and neither width passes the viewport.
+  const wantedWidth = Math.max(anchorRect.width, 220);
+  const left = Math.max(POPOVER_MARGIN, Math.min(anchorRect.left, viewport.width - POPOVER_MARGIN - wantedWidth));
+  const maxWidth = Math.min(Math.max(360, wantedWidth), viewport.width - left - POPOVER_MARGIN);
   const horizontalPosition: CSSProperties = isMobile
     ? { left: POPOVER_MARGIN, right: POPOVER_MARGIN, maxWidth: `calc(100vw - ${POPOVER_MARGIN * 2}px)` }
     : {
-        left: anchorRect.left,
+        left,
         width: "max-content",
-        minWidth: Math.max(anchorRect.width, 220),
-        maxWidth: Math.min(360, Math.max(anchorRect.width, viewport.width - anchorRect.left - POPOVER_MARGIN)),
+        minWidth: Math.min(wantedWidth, maxWidth),
+        maxWidth,
       };
 
   return {

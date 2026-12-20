@@ -29,17 +29,30 @@ export async function checkKeyboardMenus(page, artifacts) {
   await open();
   await modal.getByRole("button", { name: "Open Folder…" }).click();
   const browser = page.locator(".directory-picker-backdrop");
-  await browser.locator("#directory-path").waitFor();
-  await browser.getByRole("button", { name: "New directory", exact: true }).click();
+  const path = browser.locator("#directory-path");
+  await path.waitFor();
+  assert.ok(await focused(path), "focus moves into the folder browser");
+  for (const key of ["Shift+Tab", "Tab"]) {
+    await path.focus();
+    for (let i = 0; i < 30; i += 1) {
+      await page.keyboard.press(key);
+      assert.equal(await focusIn(modal), false, `${key} ${i + 1} left the folder browser for the chooser below`);
+    }
+  }
+  const create = browser.getByRole("button", { name: "New directory", exact: true });
+  await create.click();
   const name = browser.getByPlaceholder("Enter a directory name");
   await name.waitFor();
   await page.keyboard.press("Escape");
   await name.waitFor({ state: "detached" });
   assert.equal(await browser.count(), 1, "Escape in the new-folder form leaves the folder browser open");
-  await browser.locator("#directory-path").focus();
+  assert.ok(await focused(create), "focus returns to New directory");
+  // Even with focus lost to the page, Escape reaches only the top layer.
+  await page.evaluate(() => document.activeElement?.blur());
   await page.keyboard.press("Escape");
   await browser.waitFor({ state: "detached" });
   assert.equal(await modal.count(), 1, "Escape in the folder browser leaves the chooser open");
+  assert.ok(await focused(modal.getByRole("button", { name: "Open Folder…" })), "focus returns to Open Folder");
   await page.keyboard.press("Escape");
   await modal.waitFor({ state: "detached" });
 
