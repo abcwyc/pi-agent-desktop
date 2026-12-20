@@ -2448,9 +2448,34 @@ html.dark .sidebar-view-switcher-thumb {
 }
 
 .sidebar-project-tree-group {
+  position: relative;
   display: flex;
   flex-direction: column;
 }
+
+.sidebar-project-tree-row-main[draggable="true"] {
+  cursor: grab;
+}
+
+.sidebar-project-tree-group.is-dragging {
+  opacity: 0.45;
+}
+
+.sidebar-project-tree-group.drop-before::before,
+.sidebar-project-tree-group.drop-after::after {
+  content: "";
+  position: absolute;
+  left: 10px;
+  right: 10px;
+  height: 2px;
+  background: var(--accent);
+  border-radius: 1px;
+  pointer-events: none;
+  z-index: 1;
+}
+
+.sidebar-project-tree-group.drop-before::before { top: 0; }
+.sidebar-project-tree-group.drop-after::after { bottom: 0; }
 
 .sidebar-project-tree-row {
   display: flex;

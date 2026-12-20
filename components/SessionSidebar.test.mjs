@@ -462,3 +462,12 @@ test("a project session's row menus offer Fork, which opens the copy (S4)", () =
   assert.match(sessionItemSource, /\.\.\.\(onFork \? \[\{ label: t\("sidebar\.fork"\), onSelect: \(\) => onFork\(session\) \}\] : \[\]\),/);
   assert.match(sessionItemSource, /onClick=\{\(\) => \{ setMenuOpen\(false\); onFork\(session\); \}\}/);
 });
+
+test("the project order is the server's, never localStorage, and dragging stays inside a band", async () => {
+  const sidebar = await readFile(new URL("./SessionSidebar.tsx", import.meta.url), "utf8");
+  const prefs = await readFile(new URL("../lib/app-prefs.ts", import.meta.url), "utf8");
+  assert.match(sidebar, /sessionUi\.state\.projectOrder,/);
+  assert.match(sidebar, /pinnedProjects\.has\(root\) === pinnedProjects\.has\(source\)/);
+  assert.doesNotMatch(sidebar, /APP_PREF_KEYS\.projectOrder/);
+  assert.doesNotMatch(prefs, /projectOrder/);
+});
