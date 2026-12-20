@@ -128,10 +128,9 @@ jobs:
         run: |
           set -euo pipefail
           out="$RUNNER_TEMP/intel"
-          asset_id="$(gh release view "v$VERSION" -R "$GITHUB_REPOSITORY" --json assets \
-            --jq ".assets[] | select(.name == \"Pi.Agent_${VERSION}_x64.app.tar.gz\") | .apiUrl" | sed 's#.*/##')"
-          test -n "$asset_id"
-          url="https://api.github.com/repos/$GITHUB_REPOSITORY/releases/assets/$asset_id"
+          # A direct link: api.github.com asset URLs are rate limited (#358).
+          url="https://github.com/$GITHUB_REPOSITORY/releases/download/v$VERSION/Pi.Agent_${VERSION}_x64.app.tar.gz"
+          curl -fsSIL --retry 5 --retry-all-errors -o /dev/null "$url"
           signature="$(cat "$out/Pi.Agent_${VERSION}_x64.app.tar.gz.sig")"
           gh release download "v$VERSION" -R "$GITHUB_REPOSITORY" -p latest.json -D "$RUNNER_TEMP/manifest"
           jq --arg url "$url" --arg signature "$signature" \

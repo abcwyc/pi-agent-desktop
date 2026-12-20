@@ -161,6 +161,10 @@ test("the manifest job only publishes when every platform succeeded", async () =
   assert.match(manifestJob, /needs: build/);
   assert.doesNotMatch(manifestJob, /if: (always|success\(\) \|\|)/);
   assert.match(manifestJob, /--draft=false --latest --prerelease=false/);
+  // latest.json leaves the rate-limited API URLs before anyone can read it (#358).
+  const rewrite = manifestJob.indexOf("node scripts/updater-direct-urls.mjs");
+  const upload = manifestJob.indexOf('gh release upload "v$version" "$dir/latest.json" --clobber');
+  assert.ok(rewrite > 0 && rewrite < upload && upload < manifestJob.indexOf("--draft=false"));
 });
 
 test("release workflow publishes Apple Silicon, Intel Mac, Linux x64, and Windows x64 installers", async () => {
@@ -349,6 +353,9 @@ test("the Intel backfill only adds to a published release", async () => {
   // latest.json keeps every existing platform and gains darwin-x86_64.
   assert.match(workflow, /\.platforms\["darwin-x86_64"\] = \{signature: \$signature, url: \$url\}/);
   assert.match(workflow, /jq -e '\.platforms\["darwin-aarch64"\] and \.platforms\["darwin-x86_64"\]'/);
+  // Through a direct link, not a rate-limited API URL (#358).
+  assert.match(workflow, /url="https:\/\/github\.com\/\$GITHUB_REPOSITORY\/releases\/download\/v\$VERSION\//);
+  assert.doesNotMatch(workflow, /api\.github\.com\/repos/);
   // It touches assets only: publishing state belongs to release.yml.
   assert.doesNotMatch(workflow, /gh release edit/);
   assert.doesNotMatch(workflow, /tauri-action/);
