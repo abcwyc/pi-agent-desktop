@@ -1,9 +1,9 @@
 "use client";
 
-import { type CSSProperties, type FormEvent, useCallback, useEffect, useState } from "react";
+import { type CSSProperties, type FormEvent, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { useI18n } from "@/hooks/useI18n";
-import { isImeComposing } from "@/lib/ime";
+import { holdModalBackground, listenForStackedDialogEscape } from "@/lib/stacked-dialog";
 
 interface DirectoryEntry {
   name: string;
@@ -130,6 +130,11 @@ export function DirectoryPicker({ onCancel, onSelect, initialPath, busy = false,
   const [directoryName, setDirectoryName] = useState("");
   const [createError, setCreateError] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
+  const dialogRef = useRef<HTMLDivElement>(null);
+  const pathInputRef = useRef<HTMLInputElement>(null);
+  const createButtonRef = useRef<HTMLButtonElement>(null);
+  // Read while rendering: the path box's autoFocus runs before this component's effects.
+  const [opener] = useState(() => (typeof document === "undefined" ? null : document.activeElement));
 
   const navigateTo = useCallback(async (directory?: string) => {
     setLoading(true);
@@ -162,6 +167,8 @@ export function DirectoryPicker({ onCancel, onSelect, initialPath, busy = false,
 
   const closeCreateDialog = () => {
     if (creating) return;
+    // Before the form goes away with the focus in it, which would drop focus to the page.
+    createButtonRef.current?.focus({ preventScroll: true });
     setCreateOpen(false);
     setDirectoryName("");
     setCreateError(null);
@@ -177,6 +184,7 @@ export function DirectoryPicker({ onCancel, onSelect, initialPath, busy = false,
     setCreateError(null);
     try {
       const createdPath = await createDirectory(currentPath, name);
+      pathInputRef.current?.focus({ preventScroll: true });
       setCreateOpen(false);
       setDirectoryName("");
       await navigateTo(createdPath);
@@ -187,6 +195,32 @@ export function DirectoryPicker({ onCancel, onSelect, initialPath, busy = false,
     }
   };
 
+  // One Escape closes one layer, wherever focus is: the new-folder form, then this
+  // picker, never the project chooser below (busy or not).
+  const escapeRef = useRef<() => void>(() => {});
+  useEffect(() => {
+    escapeRef.current = () => {
+      if (createOpen) closeCreateDialog();
+      else if (!busy) onCancel();
+    };
+  });
+
+  useLayoutEffect(() => {
+    const dialog = dialogRef.current;
+    if (!portalTarget || !dialog) return;
+    const releaseBackground = holdModalBackground(document, dialog);
+    if (!dialog.contains(document.activeElement)) pathInputRef.current?.focus({ preventScroll: true });
+    const stopListening = listenForStackedDialogEscape(document, () => escapeRef.current());
+    return () => {
+      stopListening();
+      releaseBackground();
+      const active = document.activeElement;
+      // Focus the user moved elsewhere stays there.
+      if (active && active !== document.body && !dialog.contains(active)) return;
+      if (opener instanceof HTMLElement && opener.isConnected) opener.focus({ preventScroll: true });
+    };
+  }, [portalTarget, opener]);
+
   const hasUncommittedPath = pathInput.trim() !== currentPath;
   const canSelect = Boolean(currentPath) && !hasUncommittedPath && !busy;
   const canCreate = canSelect && !loading;
@@ -196,18 +230,13 @@ export function DirectoryPicker({ onCancel, onSelect, initialPath, busy = false,
 
   return createPortal(
     <div
+      ref={dialogRef}
       className="directory-picker-backdrop"
       role="dialog"
       aria-modal="true"
       aria-label={t("directoryPicker.selectDirectory")}
       onClick={(event) => {
         if (event.target === event.currentTarget && !busy) onCancel();
-      }}
-      onKeyDown={(event) => {
-        if (event.key !== "Escape" || isImeComposing(event)) return;
-        // Handled here even while busy: the project chooser below closes on an unhandled Escape.
-        event.preventDefault();
-        if (!busy) onCancel();
       }}
       style={{ position: "fixed", inset: 0, zIndex: "var(--z-modal)", display: "flex", alignItems: "center", justifyContent: "center", background: "rgba(0,0,0,0.35)" }}
     >
@@ -238,6 +267,7 @@ export function DirectoryPicker({ onCancel, onSelect, initialPath, busy = false,
             {t("directoryPicker.directoryPath")}
           </label>
           <input
+            ref={pathInputRef}
             className="directory-picker-path"
             id="directory-path"
             type="text"
@@ -308,6 +338,7 @@ export function DirectoryPicker({ onCancel, onSelect, initialPath, busy = false,
 
         <div className="directory-picker-footer" style={{ display: "flex", justifyContent: "flex-end", alignItems: "center", gap: 10, flexShrink: 0, padding: "10px 18px", borderTop: "var(--hairline) solid var(--border)" }}>
           <button
+            ref={createButtonRef}
             className="directory-picker-action"
             type="button"
             onClick={() => {
@@ -337,12 +368,6 @@ export function DirectoryPicker({ onCancel, onSelect, initialPath, busy = false,
             style={{ position: "absolute", inset: 0, zIndex: 1, display: "flex", alignItems: "center", justifyContent: "center", padding: 12, background: "rgba(0,0,0,0.35)" }}
             onClick={(event) => {
               if (event.target === event.currentTarget) closeCreateDialog();
-            }}
-            onKeyDown={(event) => {
-              event.stopPropagation();
-              if (event.key !== "Escape" || isImeComposing(event)) return;
-              event.preventDefault();
-              closeCreateDialog();
             }}
           >
             <form
