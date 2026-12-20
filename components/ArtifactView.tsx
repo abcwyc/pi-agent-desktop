@@ -122,7 +122,7 @@ export function ArtifactView({ identifier, title, versions, versionRequest, onFi
     void copyText(version.content).then(() => {
       setCopied(true);
       setTimeout(() => setCopied(false), 1500);
-    });
+    }).catch(() => {});
   };
 
   const download = () => {

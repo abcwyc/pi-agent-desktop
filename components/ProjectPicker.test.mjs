@@ -105,3 +105,15 @@ test("the panel's frame reset outranks the shared .app-menu surface", async () =
   const css = await readFile(new URL("../app/native-theme.css", import.meta.url), "utf8");
   assert.match(css, /\.app-menu\.project-picker-panel \{[^}]*border: 0 !important;[^}]*box-shadow: none !important;/);
 });
+
+test("both modal hosts use the shared frame, which can be closed and focused", async () => {
+  const sidebar = await readFile(new URL("./SessionSidebar.tsx", import.meta.url), "utf8");
+  assert.equal((sidebar.match(/<ProjectPickerModal/g) ?? []).length, 2);
+  // In the sidebar itself, the phone drawer's transform confines the fixed overlay.
+  assert.equal((sidebar.match(/&& createPortal\(\s*<ProjectPickerModal/g) ?? []).length, 2);
+  const { ProjectPickerModal } = await jiti.import("./ProjectPickerModal.tsx");
+  const html = renderToStaticMarkup(React.createElement(I18nProvider, null,
+    React.createElement(ProjectPickerModal, { title: "Add project", onClose() {} }, "list")));
+  assert.match(html, /role="dialog" aria-modal="true" aria-label="Add project" tabindex="-1"/);
+  assert.match(html, /<button type="button" class="config-close-button"[^>]*aria-label="Close"/);
+});

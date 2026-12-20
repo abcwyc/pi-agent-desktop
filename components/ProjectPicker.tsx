@@ -194,6 +194,9 @@ export function ProjectPicker({ recentProjects, selectedCwd, selectedProject, ho
             onChange={(e) => setProjectFilter(e.target.value)}
             onKeyDown={(e) => {
               if (e.key === "Escape" && !isImeComposing(e)) {
+                // React's root is `document` itself, where the modal's own Escape listens
+                // too: only preventDefault() keeps one key from doing both.
+                e.preventDefault();
                 e.stopPropagation();
                 if (projectFilter) setProjectFilter("");
                 else if (isPanel) onRequestClose?.();
@@ -224,6 +227,7 @@ export function ProjectPicker({ recentProjects, selectedCwd, selectedProject, ho
         {visibleProjects.map((project, index) => (
           <button
             key={project}
+            type="button"
             className="project-picker-option"
             aria-current={project === selectedProject ? "true" : undefined}
             onClick={() => {
@@ -261,6 +265,7 @@ export function ProjectPicker({ recentProjects, selectedCwd, selectedProject, ho
       {/* Default cwd shortcut */}
       {!customPathOpen && (
         <button
+          type="button"
           className="project-picker-option"
           onClick={(e) => { e.stopPropagation(); void handleDefaultCwd(); }}
           style={{
@@ -287,6 +292,7 @@ export function ProjectPicker({ recentProjects, selectedCwd, selectedProject, ho
 
       {/* Open a folder: native dialog on desktop, browsable picker on web */}
       <button
+        type="button"
         className="project-picker-option"
         onClick={(e) => {
           e.stopPropagation();

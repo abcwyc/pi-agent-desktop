@@ -2754,7 +2754,7 @@ html.dark .sidebar-view-switcher-thumb {
 .project-picker-modal-overlay {
   position: fixed;
   inset: 0;
-  z-index: var(--z-chrome);
+  z-index: var(--z-modal);
   background: color-mix(in srgb, var(--bg) 55%, transparent);
   backdrop-filter: blur(6px);
   display: flex;
@@ -2775,9 +2775,15 @@ html.dark .sidebar-view-switcher-thumb {
   flex-direction: column;
 }
 
+.project-picker-modal-overlay:focus {
+  outline: none;
+}
+
 .project-picker-modal-title {
+  display: flex;
+  align-items: center;
   flex-shrink: 0;
-  padding: 12px 14px 10px;
+  padding: 8px 8px 8px 14px;
   font-weight: var(--fw-semibold);
   font-size: var(--fs-body);
   color: var(--text);

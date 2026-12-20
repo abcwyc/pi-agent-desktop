@@ -280,7 +280,7 @@ test("a chat's row menu can continue it in a project", () => {
   assert.match(source, /t\("sidebar\.continueInProject"\)/);
   assert.match(source, /\/continue-in-project`/);
   // The picker reuses the project picker and never offers the chat workspace itself.
-  assert.match(source, /\{continueChat && \(/);
+  assert.match(source, /\{continueChat && createPortal\(\s*<ProjectPickerModal/);
 });
 
 test("a chat cwd skips worktree lookup and stays out of project pickers", () => {

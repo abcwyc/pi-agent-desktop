@@ -41,7 +41,7 @@ function CopyRow({ label, value }: { label: string; value: string }) {
             void copyText(value).then(() => {
               setCopied(true);
               window.setTimeout(() => setCopied(false), 1500);
-            });
+            }).catch(() => {});
           }}
         >
           {copied ? t("remoteAccess.copied") : t("remoteAccess.copy")}
