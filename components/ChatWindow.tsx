@@ -113,7 +113,7 @@ interface Props {
 // The chat-minimap gutter was removed with the fork's ChatMinimap deletion;
 // the overlay keeps the name with zero width so the toast column spans full width.
 const CHAT_MINIMAP_WIDTH = 0;
-const CHAT_COLUMN_PADDING = 16;
+const CHAT_COLUMN_PADDING = "var(--chat-column-padding, 16px)";
 
 function hasFinalAssistantAnswer(message: AgentMessage): boolean {
   if (message.role !== "assistant") return false;
@@ -1392,7 +1392,7 @@ export function ChatWindow({ session, workspaceKind, searchTarget, onSearchTarge
           display: "flex",
           // Toasts live in the top-right corner
           justifyContent: "flex-end",
-          padding: `0 ${CHAT_COLUMN_PADDING}px`,
+          padding: `0 ${CHAT_COLUMN_PADDING}`,
           pointerEvents: "none",
         }}
       >
@@ -1422,7 +1422,7 @@ export function ChatWindow({ session, workspaceKind, searchTarget, onSearchTarge
             visibility: pendingScrollRestore && !loading ? "hidden" : undefined,
           }}
         >
-          <div style={{ minWidth: 0, padding: `0 ${CHAT_COLUMN_PADDING}px` }}>
+          <div style={{ minWidth: 0, padding: `0 ${CHAT_COLUMN_PADDING}` }}>
             <div ref={messageContentRef} onPointerUp={captureQuotedSelection} style={{ width: "100%", minWidth: 0, maxWidth: "var(--chat-content-max-width, 820px)", margin: "0 auto" }}>
             {loading ? (
               <div className="chat-loading-hint">{t("chat.loadingSession")}</div>
@@ -1841,7 +1841,7 @@ export function ChatWindow({ session, workspaceKind, searchTarget, onSearchTarge
           </div>
         )}
         {aboveEditorWidgets.length > 0 && (
-          <div className="mb-2 w-full" style={{ padding: "0 16px" }}>
+          <div className="mb-2 w-full" style={{ padding: `0 ${CHAT_COLUMN_PADDING}` }}>
             <div style={{ maxWidth: "var(--chat-content-max-width, 820px)", margin: "0 auto" }}>
               <ExtensionWidgets widgets={aboveEditorWidgets} />
             </div>

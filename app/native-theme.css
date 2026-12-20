@@ -5366,6 +5366,10 @@ html.dark {
 }
 
 .chat-window {
+  /* A percentage, not cqw: making this a query container would, in the older
+     browsers we support, also make it the containing block of the composer's
+     fixed menus and misplace them. */
+  --chat-column-padding: clamp(16px, 3%, 32px);
   background: var(--bg);
 }
 

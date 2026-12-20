@@ -2310,7 +2310,7 @@ export const ChatInput = forwardRef<ChatInputHandle, Props>(function ChatInput({
         margin: 0,
         border: 0,
         background: "transparent",
-        padding: compact ? 0 : "0 16px 8px",
+        padding: compact ? 0 : "0 var(--chat-column-padding, 16px) 8px",
         opacity: builtinCommandPending ? 0.5 : 1,
         transition: "opacity var(--dur-base) var(--ease-native)",
       }}
