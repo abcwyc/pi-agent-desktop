@@ -953,21 +953,21 @@
       "drift": 130,
       "structuralDrift": 130,
       "disposition": "accepted",
-      "reason": "Fork strings that should live in lib/i18n/locale-plugins.ts (2026-10-17 rule) crept back in with pi 1.7-1.9 adaptations and backports. Conflicts are textual; move fork keys out when touching it."
+      "reason": "Fork strings that should live in lib/i18n/fork-messages/ (2026-10-17 rule) crept back in with pi 1.7-1.9 adaptations and backports. Conflicts are textual; move fork keys out when touching it."
     },
     "lib/i18n/messages/zh-CN.ts": {
       "risk": "medium",
       "drift": 132,
       "structuralDrift": 132,
       "disposition": "accepted",
-      "reason": "Fork strings that should live in lib/i18n/locale-plugins.ts (2026-10-17 rule) crept back in with pi 1.7-1.9 adaptations and backports. Conflicts are textual; move fork keys out when touching it."
+      "reason": "Fork strings that should live in lib/i18n/fork-messages/ (2026-10-17 rule) crept back in with pi 1.7-1.9 adaptations and backports. Conflicts are textual; move fork keys out when touching it."
     },
     "lib/i18n/messages/zh-TW.ts": {
       "risk": "medium",
       "drift": 132,
       "structuralDrift": 132,
       "disposition": "accepted",
-      "reason": "Fork strings that should live in lib/i18n/locale-plugins.ts (2026-10-17 rule) crept back in with pi 1.7-1.9 adaptations and backports. Conflicts are textual; move fork keys out when touching it."
+      "reason": "Fork strings that should live in lib/i18n/fork-messages/ (2026-10-17 rule) crept back in with pi 1.7-1.9 adaptations and backports. Conflicts are textual; move fork keys out when touching it."
     },
     "lib/i18n/registry.ts": {
       "risk": "low",
@@ -1520,6 +1520,10 @@
     "hooks/useProjectWorktreeActions.ts",
     "lib/session-replacement.ts",
     "lib/i18n/locale-plugins.ts",
+    "lib/i18n/fork-locale.ts",
+    "lib/i18n/fork-messages/",
+    "lib/i18n/lazy-locales.ts",
+    "components/LazySettingsPanel.tsx",
     "components/fork-extractions.test.mjs",
     "lib/branding.ts",
     "lib/branding.test.mjs",

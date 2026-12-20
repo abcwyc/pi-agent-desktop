@@ -27,9 +27,10 @@ import { LazyTerminalPanel as TerminalPanel, preloadTerminalPanel } from "./Lazy
 const FileViewer = dynamic(() => import("./FileViewer").then((m) => m.FileViewer), { ssr: false });
 const FileExplorer = dynamic(() => import("./FileExplorer").then((m) => m.FileExplorer), { ssr: false });
 const TasksView = dynamic(() => import("./tasks/TasksView").then((m) => m.TasksView), { ssr: false });
+const ArtifactsView = dynamic(() => import("./artifacts/ArtifactsView").then((m) => m.ArtifactsView), { ssr: false });
 const ScheduledView = dynamic(() => import("./scheduled/ScheduledView").then((m) => m.ScheduledView), { ssr: false });
 import { openFileTab, saveFileViewerState } from "./file-tab-state";
-import { SettingsPanel } from "./SettingsPanel";
+import { LazySettingsPanel as SettingsPanel, preloadSettingsPanel } from "./LazySettingsPanel";
 import { keepDocumentTitle } from "@/lib/document-title";
 import { ProjectTrustDialog, type ProjectTrustFailure } from "./ProjectTrustDialog";
 import { BranchNavigator, hasSessionBranches } from "./BranchNavigator";
@@ -70,7 +71,6 @@ import { TerminalDock } from "./TerminalDock";
 import { TerminalHost } from "./TerminalHost";
 import { artifactPanelTab, artifactTabId, artifactTabsForSession, upsertArtifactTab, type ArtifactTab } from "./artifact-tabs";
 import { ArtifactPanel } from "./ArtifactPanel";
-import { ArtifactsView } from "./artifacts/ArtifactsView";
 import { setArtifactOpener, useArtifactTitles } from "@/lib/artifact-store";
 import { useAudio } from "@/hooks/useAudio";
 import { copyText } from "@/lib/clipboard";
@@ -337,6 +337,16 @@ export function AppShell() {
     const id = window.setTimeout(preload, 1_000);
     return () => window.clearTimeout(id);
   }, [rightPanelOpen]);
+  // Settings once the page is idle, so its first open does not wait on the network.
+  useEffect(() => {
+    const preload = () => { void preloadSettingsPanel().catch(() => {}); };
+    if (typeof window.requestIdleCallback === "function") {
+      const id = window.requestIdleCallback(preload, { timeout: 5_000 });
+      return () => window.cancelIdleCallback(id);
+    }
+    const id = window.setTimeout(preload, 2_000);
+    return () => window.clearTimeout(id);
+  }, []);
   useEffect(() => {
     if (!rightPanelOpen || isMobile) setRightPanelExpanded(false);
   }, [rightPanelOpen, isMobile]);

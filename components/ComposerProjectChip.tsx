@@ -124,6 +124,8 @@ export function ComposerProjectChip({
     };
   }, [open]);
 
+  const canSwitch = projectOptions.length > 0 && Boolean(onProjectChange);
+  const currentProject = t("chat.currentProject", { path: projectPath ?? label });
   const popoverLayout = open && anchorRect && viewport
     ? computeProjectMenuLayout(anchorRect, viewport, isMobile)
     : null;
@@ -135,10 +137,11 @@ export function ComposerProjectChip({
         type="button"
         className="chat-project-context"
         style={{ maxWidth }}
-        title={`${t("chat.switchProject")} · ${t("chat.currentProject", { path: projectPath ?? label })}`}
-        aria-label={t("chat.currentProject", { path: projectPath ?? label })}
-        aria-haspopup={projectOptions.length > 0 && onProjectChange ? "listbox" : undefined}
-        aria-expanded={projectOptions.length > 0 && onProjectChange ? open : undefined}
+        // An open session keeps its project: there the chip only names it.
+        title={canSwitch || onSelectProject ? `${t("chat.switchProject")} · ${currentProject}` : currentProject}
+        aria-label={currentProject}
+        aria-haspopup={canSwitch ? "listbox" : undefined}
+        aria-expanded={canSwitch ? open : undefined}
         onClick={(event) => {
           if (projectOptions.length > 0 && onProjectChange) {
             // Desktop shell: the project list as a native popup.
@@ -164,7 +167,7 @@ export function ComposerProjectChip({
             onOpenChange((isOpen) => !isOpen);
           } else onSelectProject?.();
         }}
-        disabled={!onSelectProject && !(projectOptions.length > 0 && onProjectChange)}
+        disabled={!onSelectProject && !canSwitch}
       >
         <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
           <path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2Z" />

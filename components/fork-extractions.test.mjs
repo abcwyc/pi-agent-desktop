@@ -49,10 +49,10 @@ const EXTRACTIONS = [
     // Upstream message packs are intentionally held in upstream shape. The
     // fork's additions, replacements, and deletions live in a fork-owned patch
     // module so upstream key edits merge directly into the three message files.
-    movedTo: ["lib/i18n/locale-plugins.ts"],
-    movedDefinitions: ["FORK_MESSAGE_PATCHES", "withForkMessages", "forkLocalePlugins"],
+    movedTo: ["lib/i18n/locale-plugins.ts", "lib/i18n/fork-locale.ts", "lib/i18n/fork-messages/en.ts"],
+    movedDefinitions: ["withForkMessages", "forkLocalePlugins", "forkEnLocale"],
     absentFromOrigin: ["enLocale, zhCNLocale, zhTWLocale"],
-    presentInTargets: ["./messages/en.ts"],
+    presentInTargets: ["../messages/en.ts"],
     requiredInOrigin: ["forkLocalePlugins"],
   },
   {
