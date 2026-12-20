@@ -153,27 +153,43 @@ jobs:
           tagName: v__VERSION__
           releaseName: pi-agent-desktop v__VERSION__
           releaseBody: |
-            ## Pi Agent Desktop 0.9.4
+            ## Pi Agent Desktop 0.9.5
+
+            ### New
+
+            - **Reorder projects.** Drag a project's header in the sidebar to put your projects in the order you want. Pinned projects stay on top and have an order of their own.
+            - **Agent behavior settings.** Auto-compaction, auto-retry and how queued messages are delivered moved from the composer menu to Settings › General, because they apply to every session.
 
             ### Improved
 
-            - **More files highlighted.** The file pane now highlights Verilog, VHDL, Tcl, CMake, Makefile, Solidity and many other source and config files, the same way chat code blocks already did.
-            - **Update check uses your token.** When `GITHUB_TOKEN` or `GH_TOKEN` is set (on macOS, exported in your login shell is enough), the update check uses it instead of GitHub's shared anonymous quota, and a rate-limit error now says when it resets.
-            - **Tighter security.** Shells, MCP servers and terminals the app starts no longer inherit its internal token or variables (so `npm install` no longer skips devDependencies), and "Open with default app" refuses programs and installers. Files on USB sticks and external drives still open normally.
-            - **Steadier background work.** A scheduled task no longer runs twice when two app processes race, and a session refresh no longer misses a very large entry written by another process.
+            - **Lighter start.** The app loads about 30% less code at startup; Settings, the Artifacts page and the Chinese texts now load separately.
+            - **Better keyboard use.** Focus stays inside open dialogs, Escape closes one layer at a time, and arrow keys work in the choices in Settings.
+            - **Adding projects works again.** The Add project dialog shows your recent projects and folder options right away, and the composer's project menu no longer runs off the screen.
+            - **Smoother chat.** "Scroll to latest" keeps following a streaming reply, and messages and the composer keep matching margins at any width.
+            - **Copyable panel text.** Text in the top bar's panels, such as the system prompt and session info, can be selected and copied.
+            - **Cleaner Windows shutdown.** Shutting down Windows while the app is running should no longer show a taskkill error.
+            - **Linux composer fixes.** Ctrl+Z undoes typing, and images copied from a browser can be pasted.
 
             Bundled components: pi 1.10.0, pi-web 0.15.0 with upstream fixes through 0.21.0.
 
             ---
 
-            ## Pi Agent Desktop 0.9.4
+            ## Pi Agent Desktop 0.9.5
+
+            ### 新增
+
+            - **拖动项目排序。** 在侧边栏拖动项目标题，就能按自己的习惯排列项目。置顶项目始终在最上面，有自己单独的顺序。
+            - **Agent 行为设置。** 自动压缩、自动重试和排队消息的发送方式从输入框菜单移到了「设置 › 常规」，因为它们对所有会话生效。
 
             ### 改进
 
-            - **更多文件高亮。** 文件面板现在为 Verilog、VHDL、Tcl、CMake、Makefile、Solidity 等更多源码和配置文件着色，与聊天里的代码块一致。
-            - **更新检查用 token。** 设置了 `GITHUB_TOKEN` 或 `GH_TOKEN`（macOS 上在登录 shell 里 export 即可）时，检查更新改用它，不再占用 GitHub 共享的匿名额度；遇到限流时会提示何时恢复。
-            - **安全加固。** 应用启动的 shell、MCP 服务器和终端不再继承它内部的 token 和环境变量（`npm install` 也不再跳过 devDependencies）；「用默认应用打开」会拒绝程序和安装包，U 盘和外接硬盘上的文件照常可以打开。
-            - **后台更稳。** 两个应用进程同时运行时，定时任务不会再被执行两次；会话刷新也不会再漏掉其他进程写入的超大条目。
+            - **启动更轻。** 启动时加载的代码减少约 30%，设置、产物页面和中文文案改为单独加载。
+            - **键盘操作更顺。** 焦点会留在打开的对话框里，Esc 一次只关闭一层，设置中的选项可以用方向键切换。
+            - **添加项目恢复正常。** 「添加项目」对话框会直接显示最近项目和文件夹选项，输入框的项目菜单也不再超出屏幕。
+            - **聊天更顺畅。** 点「回到最新消息」后会继续跟随正在生成的回复，消息和输入框在任何宽度下边距都一致。
+            - **面板文字可复制。** 顶栏面板里的文字（如系统提示词、会话信息）现在可以选中和复制。
+            - **Windows 关机更干净。** 应用运行时关闭 Windows，不应再弹出 taskkill 错误。
+            - **Linux 输入框修复。** Ctrl+Z 可以撤销输入，从浏览器复制的图片也能粘贴。
 
             内置组件版本：pi 1.10.0、pi-web 0.15.0（含上游至 0.21.0 的修复）。
           releaseDraft: true
