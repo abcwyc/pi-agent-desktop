@@ -23,8 +23,6 @@ export const APP_PREF_KEYS = {
   archiveExpanded: "pi-web:archive-expanded",
   /** Sidebar Projects pane layout: grouped project tree or chronological sessions. */
   projectViewMode: "pi-web:project-view-mode",
-  /** User-defined sidebar project order (drag-to-reorder). */
-  projectOrder: "pi-web:project-order",
   /** Project roots whose session list is folded in the sidebar tree. */
   collapsedProjects: "pi-web:collapsed-projects",
   /** Project root -> additional five-session pages shown past the preview cap. */
