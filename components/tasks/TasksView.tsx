@@ -137,7 +137,7 @@ export function TasksView({ sessions, runningSessionIds, onOpenSession, onOpenSc
 
   if (mode === "calendar") {
     return (
-      <main ref={rootRef} tabIndex={-1} className="scheduled-view tasks-view tasks-view--calendar" aria-label={t("tasks.title")}>
+      <section ref={rootRef} tabIndex={-1} className="scheduled-view tasks-view tasks-view--calendar" aria-label={t("tasks.title")}>
         <TaskCalendar
           sessions={sessions}
           snapshots={snapshots ?? []}
@@ -146,12 +146,12 @@ export function TasksView({ sessions, runningSessionIds, onOpenSession, onOpenSc
           onOpenSession={onOpenSession}
           onOpenScheduledTask={onOpenScheduledTask}
         />
-      </main>
+      </section>
     );
   }
 
   return (
-    <main ref={rootRef} tabIndex={-1} className="scheduled-view tasks-view" aria-label={t("tasks.title")}>
+    <section ref={rootRef} tabIndex={-1} className="scheduled-view tasks-view" aria-label={t("tasks.title")}>
       <div className="scheduled-shell">
         <header className="scheduled-header">
           <div>
@@ -169,6 +169,6 @@ export function TasksView({ sessions, runningSessionIds, onOpenSession, onOpenSc
         {section("running", groups.running)}
         {section("recent", groups.recent)}
       </div>
-    </main>
+    </section>
   );
 }

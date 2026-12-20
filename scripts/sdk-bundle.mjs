@@ -94,8 +94,8 @@ export function switchSdkToBundle(packageDir) {
   // `main` and the type declarations would name files the prune deletes: a CJS
   // require or a type lookup must reach the bundle or find nothing, never a
   // missing file. The staged server is plain JS, so it needs no types.
-  const { types: _types, ...conditions } = root;
-  manifest.exports["."] = { ...conditions, import: SDK_BUNDLE_ENTRY };
+  manifest.exports["."] = { ...root, import: SDK_BUNDLE_ENTRY };
+  delete manifest.exports["."].types;
   manifest.main = SDK_BUNDLE_ENTRY;
   delete manifest.types;
   delete manifest.typings;

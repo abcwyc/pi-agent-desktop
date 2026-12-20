@@ -141,7 +141,7 @@ function routeRequest(request: NextRequest): NextResponse {
       status: 401,
       headers: {
         "Cache-Control": "no-store",
-        "WWW-Authenticate": 'Basic realm="Pi Web", charset="UTF-8"',
+        "WWW-Authenticate": 'Basic realm="Pi Agent", charset="UTF-8"',
       },
     });
   }

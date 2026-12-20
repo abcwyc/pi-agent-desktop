@@ -28,8 +28,40 @@ export interface EscapeKeyTarget {
 }
 
 /** The part of `document` a dialog opening above another uses: where focus is now, and its keys. */
-export interface StackedDialogDocument extends EscapeKeyTarget {
+export interface StackedDialogDocument extends EscapeKeyTarget, Partial<Pick<ParentNode, "querySelectorAll">> {
   readonly activeElement: Element | null;
+}
+
+/**
+ * What a modal dialog covers: AppShell's workspace row, and Settings under a
+ * dialog opened from it. `aria-modal` alone does not keep Tab out of them.
+ */
+const MODAL_BACKGROUND = "[data-modal-background]";
+/** How many open dialogs hold each covered element. */
+const heldBackgrounds = new WeakMap<Element, number>();
+
+/**
+ * Makes everything behind an opening modal dialog `inert`: out of the Tab
+ * order, of the pointer's reach and of the accessibility tree. A part that
+ * holds the dialog itself is left alone. Returns the cleanup, which must run
+ * before focus goes back to the opener: an inert element takes no focus. That
+ * order is why this is not an `inert` prop in AppShell, which React would clear
+ * only after the closing dialog's cleanup.
+ */
+export function holdModalBackground(doc: Partial<Pick<ParentNode, "querySelectorAll">>, dialog: unknown): () => void {
+  const held = Array.from(doc.querySelectorAll?.<HTMLElement>(MODAL_BACKGROUND) ?? [])
+    .filter((element) => !element.contains(dialog as Node | null));
+  for (const element of held) {
+    heldBackgrounds.set(element, (heldBackgrounds.get(element) ?? 0) + 1);
+    element.inert = true;
+  }
+  return () => {
+    for (const element of held.splice(0)) {
+      const left = (heldBackgrounds.get(element) ?? 1) - 1;
+      heldBackgrounds.set(element, left);
+      if (left === 0) element.inert = false;
+    }
+  };
 }
 
 /** Anything focus can move to: an element, or a stand-in for one in tests. */
@@ -90,10 +122,12 @@ export function openStackedDialog(
   onEscape: () => void,
 ): () => void {
   const opener = doc.activeElement;
+  const releaseBackground = holdModalBackground(doc, dialog);
   dialog?.focus({ preventScroll: true });
   const stopListening = listenForStackedDialogEscape(doc, onEscape);
   return () => {
     stopListening();
+    releaseBackground();
     if (!opener || !opener.isConnected) return;
     const focusable = opener as Element & Partial<Focusable>;
     if (typeof focusable.focus === "function") focusable.focus({ preventScroll: true });
@@ -147,8 +181,10 @@ export function focusModalPanel(
   const active = doc.activeElement;
   const inside = Boolean(active && panel && panel.contains(active));
   const opener = active && active !== doc.body && !inside ? active : null;
+  const releaseBackground = holdModalBackground(doc, panel);
   if (panel && !inside) panel.focus({ preventScroll: true });
   return () => {
+    releaseBackground();
     if (!opener || !opener.isConnected) return;
     if (!restoreTextEntry && entersText(opener)) return;
     const now = doc.activeElement;
@@ -159,7 +195,7 @@ export function focusModalPanel(
 }
 
 /** The part of `document` `focusIfLost()` reads. */
-export interface FocusDocument {
+export interface FocusDocument extends Partial<Pick<ParentNode, "querySelectorAll">> {
   readonly activeElement: Element | null;
   readonly body: Element | null;
 }
