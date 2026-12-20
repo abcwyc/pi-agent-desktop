@@ -207,6 +207,20 @@ jobs:
       - name: Check out pi-agent-desktop
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
+      # Runs while the release is still a draft, so no updater ever sees the
+      # rate-limited api.github.com URLs that tauri-action wrote (#358).
+      - name: Point latest.json at direct download links
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          version="$(node -p "require('./src-tauri/pi-agent-desktop-package.json').version")"
+          dir="$RUNNER_TEMP/updater-manifest"
+          gh release download "v$version" -p latest.json -D "$dir" --clobber
+          gh release view "v$version" --json assets > "$dir/assets.json"
+          node scripts/updater-direct-urls.mjs "$dir/latest.json" "$dir/assets.json" "$GITHUB_REPOSITORY" "v$version"
+          gh release upload "v$version" "$dir/latest.json" --clobber
+
       - name: Upload component manifest to the release
         env:
           GH_TOKEN: ${{ github.token }}
