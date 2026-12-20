@@ -13,16 +13,17 @@ const { attachReadyHandoff, shouldOpenBrowser } = require("../lib/browser-open.j
 const pkgDir = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
 const loopbackHosts = new Set(["127.0.0.1", "localhost", "::1", "[::1]"]);
 
+const webOptions = { allowRestart: true };
 let launchOptions;
 try {
-  launchOptions = parseLaunchOptions(process.argv.slice(2));
+  launchOptions = parseLaunchOptions(process.argv.slice(2), process.env, webOptions);
 } catch (error) {
   console.error(error instanceof Error ? error.message : String(error));
   process.exit(1);
 }
 
 if (launchOptions.help) {
-  process.stdout.write(getHelpText());
+  process.stdout.write(getHelpText(webOptions));
   process.exit(0);
 }
 
@@ -45,7 +46,12 @@ function resolveNextBin() {
 }
 
 const nextBin = resolveNextBin();
-await reclaimPort(launchOptions.port);
+try {
+  await reclaimPort(launchOptions.port, { checkout: pkgDir, restart: launchOptions.restart });
+} catch (error) {
+  console.error(error instanceof Error ? error.message : String(error));
+  process.exit(1);
+}
 const child = spawn(
   process.execPath,
   getNextNodeArgs(nextBin, ["dev", "-H", "127.0.0.1", "-p", launchOptions.port]),
