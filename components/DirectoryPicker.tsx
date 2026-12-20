@@ -204,7 +204,10 @@ export function DirectoryPicker({ onCancel, onSelect, initialPath, busy = false,
         if (event.target === event.currentTarget && !busy) onCancel();
       }}
       onKeyDown={(event) => {
-        if (event.key === "Escape" && !busy && !isImeComposing(event)) onCancel();
+        if (event.key !== "Escape" || isImeComposing(event)) return;
+        // Handled here even while busy: the project chooser below closes on an unhandled Escape.
+        event.preventDefault();
+        if (!busy) onCancel();
       }}
       style={{ position: "fixed", inset: 0, zIndex: "var(--z-modal)", display: "flex", alignItems: "center", justifyContent: "center", background: "rgba(0,0,0,0.35)" }}
     >
@@ -337,7 +340,9 @@ export function DirectoryPicker({ onCancel, onSelect, initialPath, busy = false,
             }}
             onKeyDown={(event) => {
               event.stopPropagation();
-              if (event.key === "Escape") closeCreateDialog();
+              if (event.key !== "Escape" || isImeComposing(event)) return;
+              event.preventDefault();
+              closeCreateDialog();
             }}
           >
             <form

@@ -23,6 +23,7 @@ import { useI18n } from "@/hooks/useI18n";
 import { formatCompactRelativeTime, formatRelativeTime } from "@/lib/i18n/format";
 import { createPortal } from "react-dom";
 import { ProjectPicker, selectProjectDirectoryNative } from "./ProjectPicker";
+import { ProjectPickerModal } from "./ProjectPickerModal";
 import {
   ProjectContextMenu,
   currentCheckout,
@@ -2478,40 +2479,36 @@ export function SessionSidebar({ selectedSessionId, onSelectSession, onNewSessio
           onCreateWorktree={() => void worktreeActions.create(projectMenu.root)}
         />
       )}
-      {continueChat && (
-        <div className="project-picker-modal-overlay" role="dialog" aria-modal="true" aria-label={t("sidebar.continueInProject")} onClick={() => setContinueChat(null)}>
-          <div className="project-picker-modal-shell" onClick={(e) => e.stopPropagation()}>
-            <div className="project-picker-modal-title">{t("sidebar.continueInProject")}</div>
-            <ProjectPicker
-              recentProjects={recentProjects}
-              selectedCwd={null}
-              selectedProject={null}
-              homeDir={homeDir}
-              onSelectCwd={(cwd) => void continueChatInProject(continueChat, cwd)}
-              onRequestClose={() => setContinueChat(null)}
-              variant="panel"
-            />
-          </div>
-        </div>
+      {continueChat && createPortal(
+        <ProjectPickerModal title={t("sidebar.continueInProject")} onClose={() => setContinueChat(null)}>
+          <ProjectPicker
+            recentProjects={recentProjects}
+            selectedCwd={null}
+            selectedProject={null}
+            homeDir={homeDir}
+            onSelectCwd={(cwd) => void continueChatInProject(continueChat, cwd)}
+            onRequestClose={() => setContinueChat(null)}
+            variant="panel"
+          />
+        </ProjectPickerModal>,
+        document.body,
       )}
-      {projectPickerOpen && (
-        <div className="project-picker-modal-overlay" role="dialog" aria-modal="true" aria-label={t("sidebar.addProject")} onClick={() => setProjectPickerOpen(false)}>
-          <div className="project-picker-modal-shell" onClick={(e) => e.stopPropagation()}>
-            <div className="project-picker-modal-title">{t("sidebar.addProject")}</div>
-            <ProjectPicker
-              recentProjects={recentProjects}
-              selectedCwd={selectedCwdProp && !isChatCwd(selectedCwdProp) ? selectedCwdProp : null}
-              selectedProject={selectedProjectRoot}
-              homeDir={homeDir}
-              onSelectCwd={(cwd) => {
-                activateProject(cwd);
-                setProjectPickerOpen(false);
-              }}
-              onRequestClose={() => setProjectPickerOpen(false)}
-              variant="panel"
-            />
-          </div>
-        </div>
+      {projectPickerOpen && createPortal(
+        <ProjectPickerModal title={t("sidebar.addProject")} onClose={() => setProjectPickerOpen(false)}>
+          <ProjectPicker
+            recentProjects={recentProjects}
+            selectedCwd={selectedCwdProp && !isChatCwd(selectedCwdProp) ? selectedCwdProp : null}
+            selectedProject={selectedProjectRoot}
+            homeDir={homeDir}
+            onSelectCwd={(cwd) => {
+              activateProject(cwd);
+              setProjectPickerOpen(false);
+            }}
+            onRequestClose={() => setProjectPickerOpen(false)}
+            variant="panel"
+          />
+        </ProjectPickerModal>,
+        document.body,
       )}
     </div>
   );

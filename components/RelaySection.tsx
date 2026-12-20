@@ -212,7 +212,7 @@ export function RelaySection() {
             <QrCode text={pairing.url} />
             <span className="settings-option-hint">{t("relay.pairExpires", { seconds: secondsLeft })}</span>
             <ConfigButton variant="ghost" onClick={() => {
-              void copyText(pairing.url).then(() => { setCopied(true); window.setTimeout(() => setCopied(false), 1500); });
+              void copyText(pairing.url).then(() => { setCopied(true); window.setTimeout(() => setCopied(false), 1500); }).catch(() => {});
             }}>
               {copied ? t("relay.copied") : t("relay.copyLink")}
             </ConfigButton>

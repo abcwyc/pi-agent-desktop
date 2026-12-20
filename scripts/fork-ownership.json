@@ -1500,6 +1500,7 @@
     "app/api/updates/",
     "components/desktop/",
     "components/ProjectPicker.tsx",
+    "components/ProjectPickerModal.tsx",
     "components/UpdateReminder.tsx",
     "components/AppUpdatesSection.tsx",
     "components/path-ui.tsx",

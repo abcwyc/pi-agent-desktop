@@ -18,6 +18,8 @@ import { checkMissingWorkspace, MISSING_WORKSPACE, missingWorkspaceReply } from 
 import { checkCodeBackground } from "./code-background.mjs";
 import { checkSendReply } from "./send-reply.mjs";
 import { checkThemes } from "./themes.mjs";
+import { checkKeyboardMenus } from "./keyboard-menus.mjs";
+import { checkLoginPage } from "./login-page.mjs";
 import { createE2EServerEnv } from "../scripts/e2e-server-env.mjs";
 
 const root = dirname(dirname(fileURLToPath(import.meta.url)));
@@ -568,6 +570,7 @@ try {
       await page.locator(".markdown-code-block pre").waitFor();
       await checkChatAppearance(page);
       await checkSidebarBreakpoint(page);
+      await checkKeyboardMenus(page, artifacts);
       await checkMcpManager(page, { agentDir, cwd: project });
     }
     assert.deepEqual(errors, [], `Browser errors at width ${viewport.width}`);
@@ -579,6 +582,7 @@ try {
   }
   await checkMissingWorkspace(browser, base, missingProject);
   await checkThemes({ browser, base });
+  if (mode === "start" && !stagedServer) await checkLoginPage(browser, { root, env: serverEnv });
   await checkSendReply(browser, base, { agentDir, cwd: project });
 } catch (error) {
   console.error(error);

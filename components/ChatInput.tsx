@@ -2269,6 +2269,7 @@ export const ChatInput = forwardRef<ChatInputHandle, Props>(function ChatInput({
   useMenuNavigation(toolDropdownOpen, toolDropdownRef, () => setToolDropdownOpen(false));
   useMenuNavigation(thinkingDropdownOpen, thinkingDropdownRef, () => setThinkingDropdownOpen(false));
   useMenuNavigation(projectDropdownOpen, projectDropdownRef, () => setProjectDropdownOpen(false));
+  useMenuNavigation(automationDropdownOpen, automationDropdownRef, () => setAutomationDropdownOpen(false));
   useEffect(() => {
     const handler = (e: MouseEvent) => {
       if (toolDropdownRef.current && !toolDropdownRef.current.contains(e.target as Node)) setToolDropdownOpen(false);

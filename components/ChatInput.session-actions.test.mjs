@@ -43,6 +43,16 @@ test("the session menu is not offered without an action to put in it", () => {
   assert.doesNotMatch(render({ onCompact() {}, isCompacting: true }), /aria-label="Session actions"/);
 });
 
+test("the session menu is a keyboard menu like its neighbours", async () => {
+  const { SessionActionsMenu } = await jiti.import("./SessionActionsMenu.tsx");
+  const html = renderToStaticMarkup(React.createElement(I18nProvider, null,
+    React.createElement(SessionActionsMenu, { menuRef: { current: null }, open: true, onOpenChange() {}, onCompact() {} })));
+  assert.match(html, /aria-haspopup="menu"/);
+  assert.match(html, /role="menu"/);
+  assert.match(html, /role="menuitem"/);
+  assert.match(source, /useMenuNavigation\(automationDropdownOpen, automationDropdownRef,/);
+});
+
 test("ChatWindow only offers Compact once a persisted session has messages", () => {
   const chatWindowSource = readFileSync(new URL("./ChatWindow.tsx", import.meta.url), "utf8");
   assert.match(chatWindowSource, /onCompact=\{session && messages\.length > 0 \? handleCompact : undefined\}/);

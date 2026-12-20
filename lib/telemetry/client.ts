@@ -66,6 +66,9 @@ function reportError(kind: string, message: string, stack: string | undefined, w
 
 /** Called once by components/TelemetryReporter.tsx. Returns the cleanup. */
 export function installTelemetryReporter(): () => void {
+  // Signed out, every telemetry route answers 401 with a Basic challenge, which opens the
+  // browser's own password dialog over the login form. Signing in loads a new page.
+  if (window.location.pathname === "/login") return () => {};
   let cancelled = false;
   void fetch("/api/telemetry/settings")
     .then((response) => (response.ok ? response.json() : null))

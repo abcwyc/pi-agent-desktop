@@ -22,10 +22,12 @@ export function SessionActionsMenu({
   return (
     <div ref={menuRef} style={{ position: "relative" }}>
       <button
+        type="button"
         className="native-toolbar-button"
         onClick={() => onOpenChange((v) => !v)}
         title={t("chat.sessionActions")}
         aria-label={t("chat.sessionActions")}
+        aria-haspopup="menu"
         aria-expanded={open}
         style={{
           display: "flex", alignItems: "center", justifyContent: "center",
@@ -44,7 +46,7 @@ export function SessionActionsMenu({
         </svg>
       </button>
       {open && (
-        <div className="native-popover app-menu" style={{
+        <div className="native-popover app-menu" role="menu" aria-label={t("chat.sessionActions")} style={{
           position: "absolute",
           bottom: "calc(100% + 6px)",
           // The button sits at the right end of the controls at every width.
@@ -55,6 +57,7 @@ export function SessionActionsMenu({
         }}>
           <button
             type="button"
+            role="menuitem"
             className="composer-menu-row"
             title={t("chat.compactContext")}
             onClick={() => {
