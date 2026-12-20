@@ -7,6 +7,7 @@ import { useI18n } from "@/hooks/useI18n";
 import { useDiffViewMode } from "@/hooks/useDiffViewMode";
 import { useProcessThinking } from "@/hooks/useProcessThinking";
 import { PRODUCT_NAME } from "@/lib/branding";
+import { isTauriDesktop } from "@/lib/desktop-updater";
 import {
   CHAT_CONTENT_WIDTH_DEFAULT,
   CHAT_CONTENT_WIDTH_MAX,
@@ -435,7 +436,9 @@ function GeneralSettings({
       )}
 
       <footer className="settings-general-intro settings-general-about">
-        <p className="settings-general-tagline">{t("appSettings.tagline", { product: PRODUCT_NAME })}</p>
+        <p className="settings-general-tagline">
+          {t(isTauriDesktop() ? "appSettings.tagline" : "appSettings.webTagline", { product: PRODUCT_NAME })}
+        </p>
       </footer>
     </div>
   );
