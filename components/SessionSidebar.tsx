@@ -39,6 +39,7 @@ import { useProjectWorktreeActions } from "@/hooks/useProjectWorktreeActions";
 import { getRecentProjects, PathLabel } from "./path-ui";
 import { APP_PREF_KEYS, getPref, getPrefJson, removePref, setPref, setPrefJson } from "@/lib/app-prefs";
 import { groupByProject } from "@/lib/project-group";
+import { moveProject, orderProjects } from "@/lib/project-order";
 import { getProjectDisplayName, getProjectDisplayNames } from "@/lib/project-display";
 import { notifyDesktop } from "@/lib/desktop-notify";
 import { revealItemInDirNative } from "@/lib/desktop-native";
@@ -313,6 +314,18 @@ export function SessionSidebar({ selectedSessionId, onSelectSession, onNewSessio
     const stored = getPrefJson<unknown>(APP_PREF_KEYS.chatSessionPages);
     return typeof stored === "number" && Number.isInteger(stored) && stored > 0 ? stored : 0;
   });
+  const [projectOrder, setProjectOrder] = useState<string[]>(() => {
+    const stored = getPrefJson<unknown>(APP_PREF_KEYS.projectOrder);
+    return Array.isArray(stored) ? [...new Set(stored.filter((root): root is string => typeof root === "string"))] : [];
+  });
+  const draggedProjectRef = useRef<string | null>(null);
+  const [draggedProject, setDraggedProject] = useState<string | null>(null);
+  const [projectDrop, setProjectDrop] = useState<{ root: string; edge: "before" | "after" } | null>(null);
+  const endProjectDrag = () => {
+    draggedProjectRef.current = null;
+    setDraggedProject(null);
+    setProjectDrop(null);
+  };
   // Pins and archive of sessions, chats and projects live in the server's
   // `pi-web-session-state.json` (#272), never in localStorage: the desktop
   // webview's storage belongs to one `127.0.0.1:<port>` origin, and a new port
@@ -1517,7 +1530,10 @@ export function SessionSidebar({ selectedSessionId, onSelectSession, onNewSessio
     : orderedChatFamilies.filter((family) => archivedChats.has(family.root.id));
   const sessionFamilies = listSessionFamilies(projectSessions);
   const sessionsById = useMemo(() => new Map(allSessions.map((session) => [session.id, session])), [allSessions]);
-  const allProjects = groupByProject(projectSessions, { runningIds: runningSessionIds, unreadIds: unreadSessionIds });
+  const allProjects = orderProjects(
+    groupByProject(projectSessions, { runningIds: runningSessionIds, unreadIds: unreadSessionIds }),
+    projectOrder,
+  );
   const activeProjects = pinnedFirst(
     allProjects.filter((group) => !archivedProjectRoots.has(group.projectRoot)),
     (group) => pinnedProjects.has(group.projectRoot),
@@ -1679,7 +1695,44 @@ export function SessionSidebar({ selectedSessionId, onSelectSession, onNewSessio
     const displayName = (archived ? archivedDisplayNames : projectDisplayNames).get(group.projectRoot) ?? group.displayName;
 
     return (
-      <div key={group.projectRoot} className={`sidebar-project-tree-group${isCollapsed ? " is-collapsed" : ""}${isActive ? " is-active" : ""}${archived ? " is-archived" : ""}`}>
+      <div
+        key={group.projectRoot}
+        data-project-root={group.projectRoot}
+        className={`sidebar-project-tree-group${isCollapsed ? " is-collapsed" : ""}${isActive ? " is-active" : ""}${archived ? " is-archived" : ""}${draggedProject === group.projectRoot ? " is-dragging" : ""}${projectDrop?.root === group.projectRoot ? ` drop-${projectDrop.edge}` : ""}`}
+        onDragOver={(e) => {
+          if (archived || !draggedProjectRef.current) return;
+          e.preventDefault();
+          e.stopPropagation();
+          e.dataTransfer.dropEffect = "move";
+          if (draggedProjectRef.current === group.projectRoot) {
+            setProjectDrop(null);
+            return;
+          }
+          const row = e.currentTarget.querySelector(".sidebar-project-tree-row")?.getBoundingClientRect();
+          if (!row) return;
+          const edge = e.clientY < row.top + row.height / 2 ? "before" : "after";
+          setProjectDrop((prev) => (prev?.root === group.projectRoot && prev.edge === edge ? prev : { root: group.projectRoot, edge }));
+        }}
+        onDragLeave={(e) => {
+          if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setProjectDrop(null);
+        }}
+        onDrop={(e) => {
+          const source = draggedProjectRef.current;
+          if (archived || !source) return;
+          e.preventDefault();
+          e.stopPropagation();
+          const row = e.currentTarget.querySelector(".sidebar-project-tree-row")?.getBoundingClientRect();
+          const edge = row && e.clientY < row.top + row.height / 2 ? "before" : "after";
+          const roots = allProjects.map((project) => project.projectRoot);
+          const fullOrder = [...projectOrder, ...roots.filter((root) => !projectOrder.includes(root))];
+          const next = moveProject(fullOrder, source, group.projectRoot, edge);
+          if (next !== fullOrder) {
+            setProjectOrder(next);
+            setPrefJson(APP_PREF_KEYS.projectOrder, next);
+          }
+          endProjectDrag();
+        }}
+      >
         <div
           className={`sidebar-project-tree-row${isMenuOpen ? " is-menu-open" : ""}`}
           onContextMenu={(e) => openProjectMenu(e, group.projectRoot, archived)}
@@ -1687,6 +1740,15 @@ export function SessionSidebar({ selectedSessionId, onSelectSession, onNewSessio
           <button
             type="button"
             className="sidebar-project-tree-row-main"
+            draggable={!archived}
+            onDragStart={(e) => {
+              if (archived) return;
+              draggedProjectRef.current = group.projectRoot;
+              setDraggedProject(group.projectRoot);
+              e.dataTransfer.effectAllowed = "move";
+              e.dataTransfer.setData("text/plain", group.projectRoot);
+            }}
+            onDragEnd={endProjectDrag}
             data-sidebar-tree-row
             tabIndex={0}
             role="treeitem"
