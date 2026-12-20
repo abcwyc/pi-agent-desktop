@@ -39,7 +39,7 @@ test("floats the scroll-to-latest button above the composer, clear of the minima
   assert.match(container, /pointerEvents: "none"/);
   assert.match(cssSource, /\.chat-scroll-to-bottom\.is-visible \{[\s\S]*?pointer-events: auto;/);
   assert.match(cssSource, /\.chat-scroll-to-bottom:focus-visible \{[\s\S]*?outline: 2px solid var\(--accent\)/);
-  assert.match(block, /onClick=\{\(\) => scrollToBottom\("smooth"\)\}/);
+  assert.match(block, /onClick=\{resumeLiveFollow\}/);
 });
 
 test("keeps the visible button faint until hover or focus", () => {
@@ -70,7 +70,7 @@ test("jumps to the live tail with the shared smooth scroll helper", () => {
   const block = elementBlock();
 
   assert.match(block, /aria-label=\{t\("chat.scrollToLatest"\)\}/);
-  assert.match(source, /scrollToBottom, scrollToMessage,/);
+  assert.match(hookSource, /scrollToBottom, scrollUserMsgToTop, scrollToMessage, resumeLiveFollow,/);
 });
 
 test("exposes the detached-tail flag from the session hook without a ref read", () => {
