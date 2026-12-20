@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { useI18n } from "@/hooks/useI18n";
 import { AGENT_BEHAVIOR_DEFAULTS, QUEUE_MODES, type AgentBehaviorSettings } from "@/lib/agent-behavior-settings";
+import { handleRadioGroupKeyDown, radioTabIndex } from "@/lib/radio-group";
 import { ConfigButton, ConfigSwitch } from "./SettingsUi";
 
 const ENDPOINT = "/api/agent-behavior";
@@ -77,15 +78,18 @@ export function AgentBehaviorSection() {
         {(["steeringMode", "followUpMode"] as const).map((key) => (
           <div key={key} className="settings-chat-option settings-chat-choice-option">
             <span>{t(`settings.${key}`)}</span>
-            <div className="settings-choice-group" role="radiogroup" aria-label={t(`settings.${key}`)}>
-              {QUEUE_MODES.map((mode) => (
+            <div className="settings-choice-group" role="radiogroup" onKeyDown={handleRadioGroupKeyDown} aria-label={t(`settings.${key}`)}>
+              {QUEUE_MODES.map((mode, index) => (
                 <button
                   key={mode}
                   type="button"
                   role="radio"
                   aria-checked={settings !== null && settings[key] === mode}
                   className="settings-choice-option"
-                  disabled={settings === null || saving}
+                  tabIndex={radioTabIndex(settings?.[key] === mode, index, settings !== null)}
+                  disabled={settings === null}
+                  // Not `disabled`: that would drop the keyboard's focus during every save.
+                  aria-disabled={saving || undefined}
                   onClick={() => { if (shown[key] !== mode) void save({ [key]: mode }); }}
                 >
                   {t(`settings.queueMode.${mode}`)}

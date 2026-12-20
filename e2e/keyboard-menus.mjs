@@ -52,5 +52,46 @@ export async function checkKeyboardMenus(page, artifacts) {
   await page.keyboard.press("Escape");
   await item.waitFor({ state: "detached" });
   assert.ok(await focused(trigger), "focus returns to Session actions");
+  // Settings: Tab stays out of the page behind in both directions, arrows pick a choice.
+  const gear = page.getByRole("button", { name: "Settings", exact: true });
+  assert.equal(await page.locator("main").count(), 1, "the page has one main landmark");
+  await gear.focus();
+  await page.keyboard.press("Enter");
+  const settings = page.locator(".settings-dialog-backdrop");
+  await settings.waitFor();
+  assert.equal(await page.locator("main").count(), 1, "Settings adds no second main landmark");
+  const behind = () => page.evaluate(() => Boolean(document.querySelector(".app-sidebar, .center-content")
+    ?.closest("[data-modal-background]")?.contains(document.activeElement)));
+  for (const key of ["Shift+Tab", "Tab"]) {
+    await settings.focus();
+    for (let i = 0; i < 60; i += 1) {
+      await page.keyboard.press(key);
+      assert.equal(await behind(), false, `${key} ${i + 1} left Settings for the page behind it`);
+    }
+  }
+  const general = settings.locator(".settings-section-tabs").getByRole("button", { name: "General", exact: true });
+  await general.click();
+  for (const label of ["Diff display", "Deliver steering messages"]) {
+    const group = settings.getByRole("radiogroup", { name: label });
+    const checked = group.locator('[aria-checked="true"]');
+    await checked.waitFor();
+    const before = await checked.innerText();
+    for (const key of ["ArrowRight", "ArrowLeft"]) {
+      await checked.focus();
+      const from = await checked.innerText();
+      await page.keyboard.press(key);
+      await page.waitForFunction(({ name, text }) => {
+        const radios = [...document.querySelectorAll(`[role="radiogroup"][aria-label="${name}"] [role="radio"]`)];
+        const active = radios.find((radio) => radio.getAttribute("aria-checked") === "true");
+        return active && active.innerText !== text && active === document.activeElement
+          && radios.every((radio) => radio.getAttribute("aria-disabled") !== "true");
+      }, { name: label, text: from });
+    }
+    assert.equal(await checked.innerText(), before);
+  }
+  await page.keyboard.press("Escape");
+  await settings.waitFor({ state: "detached" });
+  assert.ok(await focused(gear), "focus returns to the gear");
+  console.log("PASS: Settings keeps the keyboard inside, and its choices answer to arrows");
   console.log("PASS: project chooser and session menu work from the keyboard");
 }

@@ -7,7 +7,7 @@
 
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { useI18n } from "@/hooks/useI18n";
-import { listenForPanelEscape } from "@/lib/stacked-dialog";
+import { holdModalBackground, listenForPanelEscape } from "@/lib/stacked-dialog";
 
 interface ProjectPickerModalProps {
   title: string;
@@ -26,8 +26,10 @@ export function ProjectPickerModal({ title, onClose, children }: ProjectPickerMo
 
   useLayoutEffect(() => {
     const dialog = dialogRef.current;
+    const releaseBackground = holdModalBackground(document, dialog);
     if (dialog && !dialog.contains(document.activeElement)) dialog.focus({ preventScroll: true });
     return () => {
+      releaseBackground();
       const active = document.activeElement;
       // Focus the user moved elsewhere stays there.
       if (active && active !== document.body && !dialog?.contains(active)) return;

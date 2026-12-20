@@ -30,6 +30,7 @@ export async function checkLoginPage(browser, { root, env }) {
     page.on("response", (response) => { if (response.status() === 401) refused.push(new URL(response.url()).pathname); });
     await page.goto(`${base}/`, { waitUntil: "networkidle" });
     assert.equal(new URL(page.url()).pathname, "/login");
+    assert.equal(await page.locator("h1").innerText(), "Pi Agent");
     assert.deepEqual(refused, [], "the login page makes no request that needs a session");
     await page.locator("#web-login-password").fill(password);
     await page.keyboard.press("Enter");

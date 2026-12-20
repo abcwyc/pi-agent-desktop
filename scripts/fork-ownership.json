@@ -1501,6 +1501,7 @@
     "components/desktop/",
     "components/ProjectPicker.tsx",
     "components/ProjectPickerModal.tsx",
+    "lib/radio-group.ts",
     "components/UpdateReminder.tsx",
     "components/AppUpdatesSection.tsx",
     "components/path-ui.tsx",

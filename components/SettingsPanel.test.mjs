@@ -227,7 +227,7 @@ test("uses top navigation on desktop and a drill-down of full-screen levels on a
   // The phone header is upstream's Back | title | close grid; the picker's overrides are gone.
   assert.doesNotMatch(nativeThemeSource, /settings-mobile-section-picker/);
   assert.doesNotMatch(panelSource, /width: isMobile \? "100%" : 188/);
-  assert.match(panelSource, /<main ref=\{mainRef\} className="settings-dialog-main">/);
+  assert.match(panelSource, /<div ref=\{mainRef\} className="settings-dialog-main">/);
   assert.doesNotMatch(panelSource, /<style>/);
   assert.doesNotMatch(panelSource, /style=\{\{/);
 });

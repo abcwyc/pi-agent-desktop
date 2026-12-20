@@ -2446,7 +2446,7 @@ export function AppShell() {
           </button>
         </div>
       )}
-      <div style={{ display: "flex", flex: 1, minHeight: 0, overflow: "hidden" }}>
+      <div data-modal-background="" style={{ display: "flex", flex: 1, minHeight: 0, overflow: "hidden" }}>
       {/* Mobile overlay backdrop */}
       <div
         className={`sidebar-overlay-backdrop${mobileSidebarReady ? "" : " sidebar-mobile-pending"}`}
@@ -3176,7 +3176,7 @@ export function AppShell() {
       {/* Center: chat */}
       <div ref={centerColumnRef} inert={rightPanelFullWidth} style={{ flex: 1, display: "flex", flexDirection: "column", overflow: "hidden", minWidth: 0, position: "relative" }}>
         {/* The chat and the pages covering it; the terminal dock below stays clear of both. */}
-        <div className="center-content">
+        <main className="center-content">
         {isMobile && renderProjectTrustWarning(true)}
 
         {/* Chat content */}
@@ -3311,7 +3311,7 @@ export function AppShell() {
             onContinueInNewChat={handleContinueArtifact}
           />
         )}
-        </div>
+        </main>
         <TerminalDock
           visible={terminalDockVisible}
           columnRef={centerColumnRef}
