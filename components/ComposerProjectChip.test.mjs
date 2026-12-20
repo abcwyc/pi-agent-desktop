@@ -51,3 +51,21 @@ test("uses full-width margins on mobile", () => {
   assert.equal(layout.style.left, 8);
   assert.equal(layout.style.right, 8);
 });
+
+test("the tooltip offers switching only where the chip can switch", async () => {
+  const React = await jiti.import("react");
+  const { renderToStaticMarkup } = await jiti.import("react-dom/server");
+  const { I18nProvider } = await jiti.import("@/hooks/useI18n");
+  const { ComposerProjectChip } = await jiti.import("./ComposerProjectChip.tsx");
+  const render = (props) => renderToStaticMarkup(React.createElement(I18nProvider, null,
+    React.createElement(ComposerProjectChip, {
+      menuRef: { current: null }, open: false, onOpenChange() {}, label: "app", projectPath: "/work/app", maxWidth: 200, projectOptions: [], ...props,
+    })));
+  const openSession = render({});
+  assert.match(openSession, /title="Current project: \/work\/app"/);
+  assert.match(openSession, /disabled=""/);
+  for (const props of [{ projectOptions: ["/work/app"], onProjectChange() {} }, { onSelectProject() {} }]) {
+    assert.match(render(props), /title="Switch project · Current project: \/work\/app"/);
+    assert.doesNotMatch(render(props), /disabled=""/);
+  }
+});
