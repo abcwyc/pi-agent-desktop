@@ -75,3 +75,10 @@ test("composer and message columns share one padding and one max width", () => {
   );
   assert.equal(inputSource.split(maxWidth).length - 1, 1, "the composer shares the appearance width");
 });
+
+test("the chat window is not a query container, which would capture fixed menus in older browsers", async () => {
+  const theme = (await readFile(new URL("../app/native-theme.css", import.meta.url), "utf8")).replace(/\r\n/g, "\n");
+  const rule = /^\.chat-window \{([^}]*)\}/m.exec(theme)?.[1];
+  assert.match(rule ?? "", /--chat-column-padding: clamp\(16px, 3%, 32px\);/);
+  assert.doesNotMatch(rule, /container-type\s*:/);
+});
