@@ -10,6 +10,7 @@ From WSL, the helper opens the Windows default browser with `powershell.exe -NoP
 npm run web
 npm run web -- --no-open
 npm run web -- -p 8080
+npm run web -- --restart
 npm run web -- --verbose
 ```
 
@@ -18,6 +19,28 @@ npm run web -- --verbose
 Production `pi-web` uses the same handoff. The printed URL is always `http://127.0.0.1:<port>`.
 
 The npm package ships `lib/browser-open.js` and no other file from `lib/`.
+
+## When the port is in use
+
+`npm run web` checks the port before it starts Next, and never stops a program
+that is not this checkout's own dev server:
+
+- **This checkout's dev server, still responding or still attached to its
+  launcher:** it is left running and the command exits with the listener's PID.
+  Pass `--restart` to stop it and start a new one. Agent sessions run inside the
+  server process, so this also ends any run in progress.
+- **This checkout's dev server, orphaned and no longer responding:** it is
+  stopped automatically.
+- **Anything else:** the command exits with the PID, even with `--restart`. Stop
+  that program yourself, or choose another port with `-p`.
+
+A dev server counts as this checkout's own only when it holds `.next/dev/lock`
+for the same port. It is stopped with `SIGTERM`, never `SIGKILL`; if the port is
+still busy after 2.5 seconds, the command exits with an error.
+
+On Windows this ownership check is not available, so `--restart` has no effect:
+an occupied port always ends in the error with the PID. `--restart` belongs to
+`npm run web` only; `npm run dev` and production `pi-web` do not have it.
 
 ## Terminal logging
 
