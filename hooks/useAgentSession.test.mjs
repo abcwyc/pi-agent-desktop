@@ -806,6 +806,15 @@ test("keeps prompt anchor measurement outside the React update cycle", () => {
   assert.match(chatWindowSource, /<div ref=\{messageContentRef\}[^>]*style=\{\{/);
 });
 
+test("new sessions center only the welcome and keep the composer and status at the bottom", () => {
+  const region = chatWindowSource.slice(chatWindowSource.indexOf("ref={chatContentRegionRef}"));
+  const composer = region.indexOf("ref={composerOverlayRef}");
+  assert.ok(composer > 0);
+  assert.match(region.slice(0, composer), /isEmptyNew && \(\s*<div className="my-auto w-full min-w-0"[^>]*>\s*<NewSessionWelcome/);
+  assert.match(region.slice(composer), /\{chatInputElement\}[\s\S]*?<ExtensionStatusLine/);
+  assert.doesNotMatch(region.slice(composer), /<NewSessionWelcome|isEmptyNew && <div className="min-h-0 flex-1"/);
+});
+
 test("sizes the floating-composer spacer without a React render", () => {
   assert.match(chatWindowSource, /<div ref=\{promptAnchorSpacerRef\} aria-hidden="true" \/>\s*<div ref=\{composerOverlaySpacerRef\} aria-hidden="true" \/>/);
   // Upstream's state-driven spacer (bottomComposerHeight) made streaming
@@ -813,8 +822,8 @@ test("sizes the floating-composer spacer without a React render", () => {
   assert.doesNotMatch(chatWindowSource, /bottomComposer(?:Ref|Height|ScrollFrameRef)/);
   assert.match(chatWindowSource, /spacer\.style\.height = `\$\{next\}px`/);
   assert.match(chatWindowSource, /if \(atBottom\) container\.scrollTop = container\.scrollHeight/);
-  // chat-composer-overlay only carries the fade above the composer; the positioning classes are what matter.
-  assert.match(chatWindowSource, /className=\{isEmptyNew \? "relative shrink-0" : "chat-composer-overlay absolute inset-x-0 z-20"\}/);
+  // Both layouts share the background and fade. Only the transcript needs absolute positioning.
+  assert.ok(chatWindowSource.includes('className={`chat-composer-overlay z-20 ${isEmptyNew ? "relative shrink-0" : "absolute inset-x-0"}`}'));
 });
 
 test("keeps a detached viewport in place when streaming completes", () => {

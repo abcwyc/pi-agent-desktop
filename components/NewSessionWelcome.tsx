@@ -18,7 +18,7 @@ function greetingKey(hour: number): string {
 }
 
 /**
- * Empty new-session state above the centred composer: a greeting, where the
+ * Empty new-session state centred above the bottom composer: a greeting, where the
  * session will run. Carries no product branding
  * (the fork removed upstream's icon + name header on purpose).
  */

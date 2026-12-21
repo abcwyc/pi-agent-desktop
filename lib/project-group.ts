@@ -22,6 +22,17 @@ export interface ProjectGroup {
   branches: string[];
 }
 
+// Stable sort keeps new projects in activity order above the saved ones.
+// The sidebar partitions this list by pin status without disturbing either order.
+export function orderProjectGroups<T extends { projectRoot: string }>(
+  groups: T[], order: readonly string[] = [], keys: ReadonlyMap<string, string> = new Map(),
+): T[] {
+  if (!order.length) return groups;
+  const ranks = new Map(order.map((key, index) => [key, index]));
+  const rank = (root: string) => ranks.get(keys.get(root) ?? root) ?? -1;
+  return [...groups].sort((a, b) => rank(a.projectRoot) - rank(b.projectRoot));
+}
+
 function basenameOf(path: string): string {
   const normalized = path.replace(/\\/g, "/");
   const trimmed = normalized.replace(/\/+$/, "");

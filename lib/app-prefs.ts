@@ -35,6 +35,7 @@ export const APP_PREF_KEYS = {
   expandedSubagentRows: "pi-web:expanded-subagent-rows",
   /** Projects header fold; independent of individual project/archive folds. */
   collapsedProjectsSection: "pi-web:collapsed-projects-section",
+  collapsedPinnedProjectsSection: "pi-web:collapsed-pinned-projects-section",
   /** Additional five-chat pages shown past the Chats preview cap. */
   chatSessionPages: "pi-web:chat-session-pages",
   /** Chat session ids pinned to the top of the Chats section. */

@@ -65,7 +65,7 @@ test("archived projects sit in a folded Archive group and need a restore before 
   assert.match(source, /onContextMenu=\{\(e\) => openProjectMenu\(e, group\.projectRoot, archived\)\}/);
   assert.match(source, /onRestore=\{\(\) => restoreProject\(projectMenu\.root\)\}/);
   // The group sits after the project list and unfolds for a search.
-  assert.match(source, /activeProjects\.map\(\(group\) => renderProjectGroup\(group\)\)\)\}\s*\{!projectsSectionFolded && archivedProjects\.length > 0 && \(\s*<ArchivedProjectsSection/);
+  assert.match(source, /regularProjects\.map\(\(group\) => renderProjectGroup\(group\)\)\)\}\s*\{!projectsSectionFolded && archivedProjects\.length > 0 && \(\s*<ArchivedProjectsSection/);
   assert.match(source, /const archiveShown = archiveExpanded \|\| Boolean\(trimmedSessionQuery\)/);
   // Unfolding an archived project must not select it (that opens a composer there).
   assert.match(source, /if \(archived\) \{\s*setExpandedArchivedProjects\(\(prev\) => toggleId\(prev, group\.projectRoot\)\);\s*return;\s*\}/);
@@ -199,7 +199,7 @@ test("Projects section hydrates safely, folds archive, and still works when stor
   assert.match(source, /const projectsSectionFolded = !trimmedSessionQuery && projectsSectionCollapsed/);
   assert.match(source, /aria-expanded=\{!projectsSectionFolded\}/);
   assert.match(source, /writeProjectsSectionCollapsed\(!projectsSectionCollapsed\)/);
-  assert.match(source, /sidebar-project-tree-count">\(\{activeProjects\.length\}\)/);
+  assert.match(source, /sidebar-project-tree-count">\(\{regularProjects\.length\}\)/);
   assert.match(source, /!projectsSectionFolded && archivedProjects\.length > 0 &&/);
   assert.match(source, /onToggle=\{\(\) => setArchiveExpanded\(!archiveExpanded\)\}/);
 });
@@ -392,7 +392,7 @@ test("Projects pane chooses between grouped and chronological views", () => {
   assert.match(source, /setPref\(APP_PREF_KEYS\.projectViewMode, mode\)/);
   assert.match(
     source,
-    /projectViewMode === "timeline"\s*\? renderTimeline\(\)\s*: activeProjects\.map\(\(group\) => renderProjectGroup\(group\)\)/,
+    /projectViewMode === "timeline"\s*\? renderTimeline\(\)\s*: regularProjects\.map\(\(group\) => renderProjectGroup\(group\)\)/,
   );
 });
 
@@ -429,6 +429,14 @@ test("a project's sessions can be pinned to the top of it, kept by the server (S
   // The native menu and the DOM menu both offer it, and the row shows the pin.
   assert.match(source, /\.\.\.\(pin\s*\? \[\{ label: t\(pin\.pinned \? "sidebar\.unpinChat" : "sidebar\.pinChat"\), onSelect: pin\.onTogglePin \}\]/);
   assert.match(source, /\{pin\?\.pinned && \(\s*<svg className="session-item-pin"/);
+});
+
+test("pinned projects have their own fold and count above regular projects, including in timeline mode", () => {
+  assert.ok(source.includes("const pinnedGroups = activeProjects.filter((group) => pinnedProjects.has(group.projectRoot))"));
+  assert.ok(source.includes("const regularProjects = activeProjects.filter((group) => !pinnedProjects.has(group.projectRoot))"));
+  assert.ok(source.includes("const pinnedSectionFolded = !trimmedSessionQuery && pinnedSectionCollapsed"));
+  assert.match(source, /pinnedGroups\.length > 0 && \([\s\S]*?sidebar\.pinnedProjects[\s\S]*?\{pinnedGroups\.length\}[\s\S]*?!pinnedSectionFolded && pinnedGroups\.map[\s\S]*?sidebar\.projects"/);
+  assert.ok(source.includes("!pinnedProjects.has(family.root.projectRoot || family.root.cwd)"));
 });
 
 test("projects can be pinned above the others from both project menus (S2)", async () => {

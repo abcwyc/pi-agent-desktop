@@ -5435,6 +5435,10 @@ html.dark {
   background: var(--bg);
 }
 
+.extension-status-shelf > .extension-status-line {
+  padding-inline-start: 12px;
+}
+
 .message-user {
   margin-bottom: 18px !important;
 }
@@ -12298,3 +12302,26 @@ html.dark .artifacts-thumb[data-tone="data"] { --tone: #4fc1d6; }
 }
 /* The file panel toggle follows: the first of the two does the pushing. */
 .terminal-toggle ~ .main-file-toggle { margin-left: 0; }
+
+.sidebar-project-tree-row-main[data-project-band] {
+  user-select: none;
+}
+
+/* Leave the folder and remaining row available for touch scrolling. */
+.sidebar-project-tree-row-main[data-project-band] .sidebar-project-tree-name {
+  touch-action: none;
+  cursor: grab;
+}
+
+.sidebar-project-tree-row-main[data-project-dragging] .sidebar-project-tree-name {
+  cursor: grabbing;
+  opacity: 0.55;
+}
+
+.sidebar-project-tree-group:has([data-project-drop="before"]) {
+  box-shadow: inset 0 2px var(--accent);
+}
+
+.sidebar-project-tree-group:has([data-project-drop="after"]) {
+  box-shadow: inset 0 -2px var(--accent);
+}

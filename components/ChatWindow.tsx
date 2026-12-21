@@ -1422,6 +1422,11 @@ export function ChatWindow({ session, workspaceKind, searchTarget, onSearchTarge
         {extensionCustomUi && (
           <ExtensionCustomPanel key={extensionCustomUi.id} request={extensionCustomUi} waitingCount={waitingExtensionCustomUiCount} onInput={sendExtensionCustomInput} />
         )}
+        {isEmptyNew && (
+          <div className="my-auto w-full min-w-0" style={{ paddingInline: scrollbarGutter }}>
+            <NewSessionWelcome cwd={newSessionCwd} isChat={chatOnly} />
+          </div>
+        )}
         {!isEmptyNew && <>
         <div
           ref={scrollContainerRef}
@@ -1824,7 +1829,7 @@ export function ChatWindow({ session, workspaceKind, searchTarget, onSearchTarge
           the max column width. */}
       <div
         ref={composerOverlayRef}
-        className={isEmptyNew ? "relative shrink-0" : "chat-composer-overlay absolute inset-x-0 z-20"}
+        className={`chat-composer-overlay z-20 ${isEmptyNew ? "relative shrink-0" : "absolute inset-x-0"}`}
         style={{
           ...(isEmptyNew ? {} : { bottom: "env(safe-area-inset-bottom)" }),
           ...(scrollbarGutter > 0 ? { paddingInline: scrollbarGutter } : {}),
@@ -1875,12 +1880,6 @@ export function ChatWindow({ session, workspaceKind, searchTarget, onSearchTarge
             }}
           />
         )}
-        {isEmptyNew && (
-          <NewSessionWelcome
-            cwd={newSessionCwd}
-            isChat={chatOnly}
-          />
-        )}
         {chatInputElement}
         {(belowEditorWidgets.length > 0 || hasExtensionStatus) && (
           <div className={`extension-status-shelf${belowEditorWidgets.length > 0 ? " has-widgets" : ""}${hasExtensionStatus ? " has-status" : ""}`}>
@@ -1889,7 +1888,6 @@ export function ChatWindow({ session, workspaceKind, searchTarget, onSearchTarge
           </div>
         )}
       </div>
-      {isEmptyNew && <div className="min-h-0 flex-1" />}
     </div>
   );
 }

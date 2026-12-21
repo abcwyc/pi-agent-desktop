@@ -39,7 +39,8 @@ import {
 import { useProjectWorktreeActions } from "@/hooks/useProjectWorktreeActions";
 import { getRecentProjects, PathLabel } from "./path-ui";
 import { APP_PREF_KEYS, getPref, getPrefJson, removePref, setPref, setPrefJson } from "@/lib/app-prefs";
-import { groupByProject } from "@/lib/project-group";
+import { groupByProject, orderProjectGroups } from "@/lib/project-group";
+import { startProjectDrag } from "./project-drag";
 import { getProjectDisplayName, getProjectDisplayNames } from "@/lib/project-display";
 import { notifyDesktop } from "@/lib/desktop-notify";
 import { revealItemInDirNative } from "@/lib/desktop-native";
@@ -76,7 +77,7 @@ import {
   readLegacySessionUiFlags,
   type LegacySessionUiFlags,
 } from "@/lib/session-ui-legacy";
-import type { SessionUiStateRequest } from "@/lib/session-ui-state-shared";
+import { chunkForSessionUiRequests, type SessionUiStateRequest } from "@/lib/session-ui-state-shared";
 import {
   archiveProjectRoot,
   bindArchivedProjects,
@@ -458,6 +459,9 @@ export function SessionSidebar({ selectedSessionId, onSelectSession, onNewSessio
   // Archived projects open folded; this holds the ones unfolded this visit.
   const [expandedArchivedProjects, setExpandedArchivedProjects] = useState<Set<string>>(() => new Set());
   const [projectViewMode, setProjectViewMode] = useState<ProjectViewMode>(loadProjectViewMode);
+  const [pinnedSectionCollapsed, setPinnedSectionCollapsed] = useState(
+    () => getPref(APP_PREF_KEYS.collapsedPinnedProjectsSection) === "1",
+  );
   const [projectViewMenuOpen, setProjectViewMenuOpen] = useState(false);
   const [projectViewMenuPos, setProjectViewMenuPos] = useState<{ top: number; left: number } | null>(null);
   const [projectViewMenuAnchor, setProjectViewMenuAnchor] = useState<MenuAnchor | null>(null);
@@ -1511,7 +1515,6 @@ export function SessionSidebar({ selectedSessionId, onSelectSession, onNewSessio
     setProjectRevealError(null);
   }, [closeProjectMenu, hideProjectPathHint, projectMenu, resetWorktreeActions, showNativeProjectMenu]);
 
-  // Phase A: project tree — groups sessions by project root. Sorting is
   const trimmedSessionQuery = sessionQuery.trim().toLowerCase();
   // Runs of scheduled tasks live under Scheduled, not in the project tree: an
   // hourly task would otherwise bury the sessions the user started themselves.
@@ -1538,22 +1541,42 @@ export function SessionSidebar({ selectedSessionId, onSelectSession, onNewSessio
     : orderedChatFamilies.filter((family) => archivedChats.has(family.root.id));
   const sessionFamilies = listSessionFamilies(projectSessions);
   const sessionsById = useMemo(() => new Map(allSessions.map((session) => [session.id, session])), [allSessions]);
-  const allProjects = groupByProject(projectSessions, { runningIds: runningSessionIds, unreadIds: unreadSessionIds });
+  const projectKeys = new Map(Object.entries(sessionUi.state.projects).map(([key, entry]) => [entry.root, key]));
+  const projectKeyFor = (root: string) => projectKeys.get(root) ?? root;
+  const recentGroups = groupByProject(projectSessions, { runningIds: runningSessionIds, unreadIds: unreadSessionIds });
+  const allProjects = orderProjectGroups(recentGroups, sessionUi.state.projectOrder, projectKeys);
   const activeProjects = pinnedFirst(
     allProjects.filter((group) => !archivedProjectRoots.has(group.projectRoot)),
     (group) => pinnedProjects.has(group.projectRoot),
   );
   const activeProjectRoots = activeProjects.map((group) => group.projectRoot);
+  const pinnedGroups = activeProjects.filter((group) => pinnedProjects.has(group.projectRoot));
+  const regularProjects = activeProjects.filter((group) => !pinnedProjects.has(group.projectRoot));
+  const moveProject = (root: string, anchor: string, position: "before" | "after") => {
+    if (pinnedProjects.has(root) !== pinnedProjects.has(anchor)) return;
+    // Record the initial order on the first move, including projects hidden by search.
+    const roots = trimmedSessionQuery
+      ? groupByProject(treeSessions.filter((s) => s.workspaceKind !== "chat" && !isChatCwd(s.cwd)))
+          .map((group) => group.projectRoot).filter((path) => !archivedProjectRoots.has(path))
+      : activeProjectRoots;
+    const saved = new Set(sessionUi.state.projectOrder);
+    const batches = chunkForSessionUiRequests(roots.map(projectKeyFor).filter((key) => !saved.has(key)));
+    // Each batch is prepended, so enqueue the tail first.
+    const add = batches.shift() ?? [];
+    for (const keys of batches.reverse()) applySessionUiChange({ action: "add-projects", keys });
+    applySessionUiChange({ action: "move-project", projectKey: projectKeyFor(root), anchorKey: projectKeyFor(anchor), position, add });
+  };
   const projectDisplayNames = getProjectDisplayNames(activeProjectRoots);
   // A search looks inside the archive too, and unfolds it to show the matches.
-  const archivedProjects = allProjects.filter((group) => archivedProjectRoots.has(group.projectRoot));
+  const archivedProjects = recentGroups.filter((group) => archivedProjectRoots.has(group.projectRoot));
   const archivedDisplayNames = getProjectDisplayNames(archivedProjects.map((group) => group.projectRoot));
   const archiveShown = archiveExpanded || Boolean(trimmedSessionQuery);
   const canCollapseAllProjects = activeProjects.some((group) => !collapsedProjects.has(group.projectRoot));
   const canExpandAllProjects = activeProjects.some((group) => collapsedProjects.has(group.projectRoot));
   const timelineFamilies = projectViewMode === "timeline"
     ? sessionFamilies.filter((family) => (trimmedSessionQuery || !archivedSessions.has(family.root.id)) && (
-        !archivedProjectRoots.has(family.root.projectRoot ?? family.root.cwd)
+        !archivedProjectRoots.has(family.root.projectRoot || family.root.cwd)
+        && !pinnedProjects.has(family.root.projectRoot || family.root.cwd)
       )).sort((a, b) => b.root.modified.localeCompare(a.root.modified))
     : [];
   const timelineRootNodes = new Map<string, SessionTreeNode>();
@@ -1574,6 +1597,7 @@ export function SessionSidebar({ selectedSessionId, onSelectSession, onNewSessio
   const chatsFolded = !trimmedSessionQuery && chatsCollapsed;
   // Search reveals both active and archived matches without overwriting folds.
   const projectsSectionFolded = !trimmedSessionQuery && projectsSectionCollapsed;
+  const pinnedSectionFolded = !trimmedSessionQuery && pinnedSectionCollapsed;
   let visibleChatFamilies = trimmedSessionQuery
     ? chatFamilies
     : chatFamilies.slice(0, MAX_VISIBLE_CHAT_SESSIONS * (chatSessionPages + 1));
@@ -1708,6 +1732,11 @@ export function SessionSidebar({ selectedSessionId, onSelectSession, onNewSessio
           <button
             type="button"
             className="sidebar-project-tree-row-main"
+            data-project-band={archived ? undefined : pinnedProjects.has(group.projectRoot) ? "pinned" : "regular"}
+            data-project-root={archived ? undefined : group.projectRoot}
+            onPointerDown={archived || !sessionUi.synced ? undefined : (event) => {
+              if (listScrollRef.current) startProjectDrag(event, listScrollRef.current, moveProject);
+            }}
             data-sidebar-tree-row
             tabIndex={0}
             role="treeitem"
@@ -2319,6 +2348,27 @@ export function SessionSidebar({ selectedSessionId, onSelectSession, onNewSessio
         </div>
         )}
 
+        {pinnedGroups.length > 0 && (
+          <>
+            <div className="sidebar-project-tree-header sidebar-pinned-projects-header">
+              <button
+                type="button"
+                className="sidebar-chats-title"
+                data-sidebar-tree-row
+                aria-expanded={!pinnedSectionFolded}
+                onClick={() => {
+                  setPinnedSectionCollapsed(!pinnedSectionCollapsed);
+                  setPref(APP_PREF_KEYS.collapsedPinnedProjectsSection, pinnedSectionCollapsed ? "0" : "1");
+                }}
+              >
+                <span className="sidebar-project-tree-title">{t("sidebar.pinnedProjects")}</span>
+                <span className="sidebar-project-tree-count">({pinnedGroups.length})</span>
+              </button>
+            </div>
+            {!pinnedSectionFolded && pinnedGroups.map((group) => renderProjectGroup(group))}
+          </>
+        )}
+
         <div className={`sidebar-project-tree-header${projectViewMenuOpen ? " is-menu-open" : ""}`}>
           <button
             type="button"
@@ -2329,8 +2379,7 @@ export function SessionSidebar({ selectedSessionId, onSelectSession, onNewSessio
             onClick={() => writeProjectsSectionCollapsed(!projectsSectionCollapsed)}
           >
             <span className="sidebar-project-tree-title">{t("sidebar.projects")}</span>
-            {/* Count active project groups, not sessions or archived projects. */}
-            <span className="sidebar-project-tree-count">({activeProjects.length})</span>
+            <span className="sidebar-project-tree-count">({regularProjects.length})</span>
           </button>
           <div className="sidebar-project-tree-tools">
             <button
@@ -2405,7 +2454,7 @@ export function SessionSidebar({ selectedSessionId, onSelectSession, onNewSessio
           </div>
         ) : projectViewMode === "timeline"
           ? renderTimeline()
-          : activeProjects.map((group) => renderProjectGroup(group)))}
+          : regularProjects.map((group) => renderProjectGroup(group)))}
         {!projectsSectionFolded && archivedProjects.length > 0 && (
           <ArchivedProjectsSection
             count={archivedProjects.length}
