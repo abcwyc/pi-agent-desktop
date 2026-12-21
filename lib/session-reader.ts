@@ -581,9 +581,9 @@ function slimCachedEntries(sm: SessionManager): boolean {
   let slimmed = false;
   for (const entry of sm.getEntries()) {
     if (entry.type !== "message") continue;
-    const message = entry.message as unknown as { role?: unknown; details?: unknown };
+    const message = entry.message as unknown as { role?: unknown; toolName?: unknown; details?: unknown };
     if (message.role !== "toolResult" || message.details === undefined) continue;
-    const projected = projectToolResultDetails(message.details);
+    const projected = projectToolResultDetails(message.details, message.toolName);
     if (projected === message.details) continue;
     if (projected === undefined) delete message.details;
     else message.details = projected;

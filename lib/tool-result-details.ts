@@ -11,6 +11,7 @@
 // - `patch` / `diff`           MessageView getResultDiff (edit/write diffs)
 // - `preview` / `result`       apply_patch rendering + lib/turn-written-files.ts
 // - `kind === "pi-web-subagent"` details are kept whole (MessageView subagent card)
+// - `save_to_downloads` keeps the file metadata needed by SavedFileCard
 
 const KEPT_DETAIL_KEYS = ["patch", "diff", "preview", "result"] as const;
 
@@ -25,10 +26,16 @@ function isRecord(value: unknown): value is Record<string, unknown> {
  * none of it is used. Returns the input object itself when nothing would be
  * dropped, so unchanged results keep their identity.
  */
-export function projectToolResultDetails(details: unknown): unknown {
+export function projectToolResultDetails(details: unknown, toolName?: unknown): unknown {
   if (details === undefined || details === null) return details;
   if (!isRecord(details)) return undefined;
   if (details.kind === SUBAGENT_DETAILS_KIND) return details;
+  if (toolName === "save_to_downloads") {
+    const { path, name, size } = details;
+    if (typeof path === "string" && typeof name === "string" && typeof size === "number") {
+      return Object.keys(details).length === 3 ? details : { path, name, size };
+    }
+  }
 
   let dropped = false;
   for (const key in details) {
@@ -56,7 +63,7 @@ export function projectToolResultDetails(details: unknown): unknown {
  */
 export function slimToolResultMessage<T>(message: T): T {
   if (!isRecord(message) || message.role !== "toolResult" || !("details" in message)) return message;
-  const projected = projectToolResultDetails(message.details);
+  const projected = projectToolResultDetails(message.details, message.toolName);
   if (projected === message.details) return message;
   const { details: _details, ...rest } = message;
   void _details;
