@@ -263,6 +263,6 @@ test("a built-in provider's model rows edit the context window in the Models dra
   assert.match(source, /\{contextSettings && provider\.models\.length > 0 && <div id=\{contextNoteId\} className="enabled-models-note">\{t\("models\.contextOverrideHelp"\)\}<\/div>\}/);
   assert.match(modelsConfigSource, /setConfig\(withContextWindowOverride\(config, providerId, modelId, value\)\)/);
   // The override lives in models.json under the built-in id; it is not a second, custom provider.
-  assert.match(modelsConfigSource, /function isOverridesOnly\(entry: ProviderEntry\): boolean \{\s*return Object\.keys\(entry\)\.length === 1 && Object\.keys\(entry\.modelOverrides \?\? \{\}\)\.length > 0;/);
+  assert.match(modelsConfigSource, /function isOverridesOnly\(entry: ProviderEntry\): boolean \{\s*return Object\.keys\(entry\)\.every\(\(key\) => \(MODEL_OVERRIDE_KEYS as readonly string\[\]\)\.includes\(key\)\)\s*&& MODEL_OVERRIDE_KEYS\.some\(\(key\) => Object\.keys\(entry\[key\] \?\? \{\}\)\.length > 0\);/);
   assert.match(modelsConfigSource, /if \(!isOverridesOnly\(entry\) \|\| savedNames\.has\(id\)\) return true;[\s\S]*?return authListed && !managed;/);
 });

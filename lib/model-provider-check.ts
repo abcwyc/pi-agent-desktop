@@ -28,6 +28,9 @@ export class ProviderEntryError extends Error {
   }
 }
 
+/** The override maps of a provider entry: chat models', then (pi >= 1.11) image and decision models'. */
+export const MODEL_OVERRIDE_KEYS = ["modelOverrides", "imageModelOverrides", "classifierModelOverrides"] as const;
+
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
@@ -45,7 +48,10 @@ export function checkProviderEntries(config: { providers?: unknown }): void {
     if (!isRecord(entry)) continue;
     if (entry.oauth && !entry.baseUrl) throw new ProviderEntryError(providerId, "baseUrl");
     const hasModels = Array.isArray(entry.models) && entry.models.some(isWrittenModel);
-    const hasOverrides = isRecord(entry.modelOverrides) && Object.keys(entry.modelOverrides).length > 0;
+    const hasOverrides = MODEL_OVERRIDE_KEYS.some((key) => {
+      const overrides = entry[key];
+      return isRecord(overrides) && Object.keys(overrides).length > 0;
+    });
     if (!hasModels && !entry.baseUrl && !entry.headers && !entry.compat && !hasOverrides
       && !entry.apiKey && !entry.oauth && entry.authHeader === undefined) {
       throw new ProviderEntryError(providerId, "empty");

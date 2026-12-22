@@ -290,7 +290,7 @@ export const forkEnLocale = withForkMessages(enLocale, {
     "chat.branchSummaryFailed": "Couldn't summarize the branch: {error}",
     "chat.attachFiles": "Add files",
     "chat.dropFilesHint": "Drop to add to chat",
-    "chat.dropFilesDetail": "Images attach to the message. Other files are copied into the project and inserted as @paths.",
+    "chat.dropFilesDetail": "Images attach to the message. Other files are copied into the project and inserted as paths.",
     "chat.dropImagesHint": "Drop to attach images, text or Word files",
     "chat.dropImagesDetail": "Chats accept images and text files. Open a project to work with other files.",
     "chat.dropNeedsProject": "Open a project before dropping files into chat",

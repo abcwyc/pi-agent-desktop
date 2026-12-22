@@ -1,6 +1,7 @@
 // Pure helpers for the chat input's @ file autocomplete. Mirrors the pi TUI's
 // behavior: @ triggers at line start or after whitespace, entries are ranked
-// with the TUI's scoreEntry ladder, and completions insert "@relative/path ".
+// with the TUI's scoreEntry ladder, and completions insert "relative/path "
+// without the "@".
 
 export interface AtQueryMatch {
   /** Index of the "@" character in the text */
@@ -129,7 +130,7 @@ function isSubsequence(needle: string, haystack: string): boolean {
  * fuzzy queries like "chinp" still find components/ChatInput.tsx.
  *
  * Queries containing "/" are ranked against the full relative path instead of
- * the basename — this is what makes drill-down work: after inserting "@src/",
+ * the basename — this is what makes drill-down work: after completing "@src/",
  * the query "src/" prefix-matches every entry inside src/ (and excludes the
  * src directory itself, since "src" does not start with "src/").
  */
@@ -205,35 +206,66 @@ export interface AtInsertion {
   cursorOffset: number;
 }
 
+/** Whitespace and CJK punctuation end an unquoted path, as in pi's TUI (`autocompleteSeparatorRegex`). */
+const PATH_NEEDS_QUOTES = /[\s\u2014\u2018\u2019\u201C\u201D\u2026\u3001-\u3003\u3008-\u3011\u3014-\u301F\uFF01-\uFF0F\uFF1A-\uFF20\uFF3B-\uFF40\uFF5B-\uFF65]/;
+
 /**
- * Replacement for the @token when a suggestion is confirmed. Mirrors the
- * TUI's buildCompletionValue/applyCompletion:
- * - Files close the token: "@path " (quoted when the path contains spaces),
- *   caret after the trailing space.
- * - Directories keep the menu open for drill-down: "@dir/" with no trailing
- *   space. Quoted directories are inserted CLOSED (@"my dir/") with the caret
- *   placed before the closing quote, so both further typing and manual
- *   completion keep the token well-formed.
+ * A path as it goes into the prompt: plain, without the "@" (pi >= 1.11, whose file tools
+ * keep a leading "@" as part of the name, so a model that copied "@src/a.ts" would miss the
+ * file). As in the TUI, a path that would read as a command at the start of a prompt is
+ * written so that it cannot: `./!date` for `!date`, `"/export"` for `/export`.
  */
-export function buildAtInsertText(entryPath: string, isDir: boolean, forceQuotes = false): AtInsertion {
-  const p = isDir ? `${entryPath}/` : entryPath;
-  const needsQuotes = forceQuotes || p.includes(" ");
-  if (isDir) {
-    const text = needsQuotes ? `@"${p}"` : `@${p}`;
-    return { text, cursorOffset: needsQuotes ? text.length - 1 : text.length };
-  }
-  const text = needsQuotes ? `@"${p}" ` : `@${p} `;
-  return { text, cursorOffset: text.length };
+function promptPath(path: string, forceQuotes = false): string {
+  const text = path.startsWith("!") ? `./${path}` : path;
+  return forceQuotes || PATH_NEEDS_QUOTES.test(text) || /^\/[^/]+$/.test(text) ? `"${text}"` : text;
 }
 
 /**
- * Closed @mention for one-shot inserts (e.g. the file explorer's @ button).
+ * Replacement for the @token when a suggestion is confirmed. Mirrors the TUI:
+ * - Files close the token: "path " (quoted when needed), caret after the space.
+ * - Directories keep the menu open for drill-down: "dir/" with no trailing
+ *   space. Quoted directories are inserted CLOSED ("my dir/") with the caret
+ *   placed before the closing quote, so both further typing and manual
+ *   completion keep the token well-formed. The "@" is gone from the text, so
+ *   the caller keeps an `OpenDirectory` for `extractFileQuery()`.
+ */
+export function buildAtInsertText(entryPath: string, isDir: boolean, forceQuotes = false): AtInsertion {
+  if (!isDir) {
+    const text = `${promptPath(entryPath, forceQuotes)} `;
+    return { text, cursorOffset: text.length };
+  }
+  const text = promptPath(`${entryPath}/`, forceQuotes);
+  return { text, cursorOffset: text.endsWith('"') ? text.length - 1 : text.length };
+}
+
+/** A completed directory whose token is still open although its "@" was removed. */
+export interface OpenDirectory {
+  /** The text before the path. */
+  before: string;
+  /** The inserted text up to the caret (`src/`, `"my dir/`). */
+  inserted: string;
+}
+
+/**
+ * The file query before the cursor: an "@" token, or the path of a directory just completed.
+ * The latter ends once the text before it changes, the inserted path is shortened, or the
+ * token is closed, so a path that was not completed here never opens the menu.
+ */
+export function extractFileQuery(textBeforeCursor: string, open: OpenDirectory | null): AtQueryMatch | null {
+  if (open && textBeforeCursor.startsWith(open.before + open.inserted)) {
+    const match = extractAtQuery(`${open.before}@${textBeforeCursor.slice(open.before.length)}`);
+    if (match?.start === open.before.length) return match;
+  }
+  return extractAtQuery(textBeforeCursor);
+}
+
+/**
+ * Closed file path for one-shot inserts (e.g. the file explorer's @ button).
  * Unlike buildAtInsertText there is no drill-down: directories are closed
  * too, with a trailing "/" and a trailing space.
  */
 export function buildAtMentionText(entryPath: string, isDir: boolean): string {
-  const p = isDir ? `${entryPath}/` : entryPath;
-  return p.includes(" ") ? `@"${p}" ` : `@${p} `;
+  return `${promptPath(isDir ? `${entryPath}/` : entryPath)} `;
 }
 
 /** Closed # mention for a session. The id is resolved to content at send time. */
@@ -244,13 +276,12 @@ export function buildSessionMentionText(sessionName: string): string {
     : `#${name} `;
 }
 
-/** Closed file @mention scoped to one logical line or an inclusive line range. */
+/** Closed file mention scoped to one logical line or an inclusive line range. */
 export function buildFileLineMentionText(entryPath: string, startLine: number, endLine: number): string {
   const firstLine = Math.max(1, Math.min(startLine, endLine));
   const lastLine = Math.max(1, Math.max(startLine, endLine));
-  const pathMention = entryPath.includes(" ") ? `@"${entryPath}"` : `@${entryPath}`;
   const lineSuffix = firstLine === lastLine ? `:${firstLine}` : `:${firstLine}-${lastLine}`;
-  return `${pathMention}${lineSuffix} `;
+  return `${promptPath(entryPath)}${lineSuffix} `;
 }
 
 export function buildFileAtMentionsText(entryPaths: string[]): string {

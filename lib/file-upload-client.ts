@@ -84,7 +84,7 @@ export function splitDroppedItems(items: DroppedItem[]): { images: File[]; files
 }
 
 /**
- * The `@` mentions for files now in the working directory, in drop order.
+ * The paths, as `@` completion inserts them, of files now in the working directory, in drop order.
  * @param files The dropped files
  * @param present Names the upload reports as written or already there
  * @returns Mentions ready to insert, or an empty string
