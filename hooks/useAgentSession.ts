@@ -3469,6 +3469,7 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
     defaultModel: newSessionDefaultModel,
     savedDefaultThinkingLevel,
     agentPhase,
+    observedRunStart: agentRunning ? runStatsRef.current?.startedAt : undefined,
     isNew,
     editEntryId,
     promptAnchorActive,

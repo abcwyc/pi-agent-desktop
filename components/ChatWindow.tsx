@@ -29,6 +29,7 @@ import { AnsiText } from "./AnsiText";
 import { useI18n } from "@/hooks/useI18n";
 import { useIsMobile } from "@/hooks/useIsMobile";
 import { phaseLabel } from "@/lib/chat-phase-label";
+import { ExecutionOverview, type ExecutionTarget } from "./tasks/ExecutionOverview";
 import { useAgentSession, type AgentEndInfo, type NoticeItem } from "@/hooks/useAgentSession";
 import { useDragDrop } from "@/hooks/useDragDrop";
 import { useScrollbarVisibility } from "@/hooks/useScrollbarVisibility";
@@ -57,6 +58,7 @@ import { visibleExtensionWidgets } from "@/lib/extension-widgets";
 
 interface Props {
   session: SessionInfo | null;
+  executionTarget?: ExecutionTarget;
   workspaceKind?: SessionWorkspaceKind;
   searchTarget?: { sessionId: string; entryId: string; blockIndex?: number } | null;
   onSearchTargetHandled?: (target: { sessionId: string; entryId: string }) => void;
@@ -298,7 +300,7 @@ function ProcessDetailsGroup({ messageCount, toolCallCount, defaultExpanded = fa
   );
 }
 
-export function ChatWindow({ session, workspaceKind, searchTarget, onSearchTargetHandled, initialScrollPosition, onScrollPositionChange, sessionRunning, newSessionCwd, newSessionDraftKey, onAgentEnd, onSessionEnded, onAttentionNeeded, onSessionCreated, onSessionForked, modelsRefreshKey, workspaceUnavailable, onRecheckWorkspace, chatInputRef, onBranchDataChange, onSystemPromptChange, onSystemToolsChange, onSystemInfoLoaderChange, onSessionStatsChange, onSessionStatsPanelOpen, onOpenSettings, onOpenModelsConfig, onContextUsageChange, onOpenFile, onOpenSession, panel = false, onSideSession, onSelectProject, projectOptions, onProjectChange, onProjectFilesImported, quoteSelectionEnabled = true, conversationNavigatorEnabled = true, initialPrompt, onInitialPromptConsumed, soundEnabled = true, playDoneSound = () => {}, unlockAudio }: Props) {
+export function ChatWindow({ session, executionTarget, workspaceKind, searchTarget, onSearchTargetHandled, initialScrollPosition, onScrollPositionChange, sessionRunning, newSessionCwd, newSessionDraftKey, onAgentEnd, onSessionEnded, onAttentionNeeded, onSessionCreated, onSessionForked, modelsRefreshKey, workspaceUnavailable, onRecheckWorkspace, chatInputRef, onBranchDataChange, onSystemPromptChange, onSystemToolsChange, onSystemInfoLoaderChange, onSessionStatsChange, onSessionStatsPanelOpen, onOpenSettings, onOpenModelsConfig, onContextUsageChange, onOpenFile, onOpenSession, panel = false, onSideSession, onSelectProject, projectOptions, onProjectChange, onProjectFilesImported, quoteSelectionEnabled = true, conversationNavigatorEnabled = true, initialPrompt, onInitialPromptConsumed, soundEnabled = true, playDoneSound = () => {}, unlockAudio }: Props) {
   const { t } = useI18n();
   const isMobile = useIsMobile();
   const chatOnly = workspaceKind === "chat" || session?.workspaceKind === "chat";
@@ -340,7 +342,7 @@ export function ChatWindow({ session, workspaceKind, searchTarget, onSearchTarge
     isAutoThinkingSelection,
     defaultModel,
     savedDefaultThinkingLevel,
-    agentPhase,
+    agentPhase, observedRunStart,
     addNotice,
     isNew,
     editEntryId,
@@ -1281,6 +1283,12 @@ export function ChatWindow({ session, workspaceKind, searchTarget, onSearchTarge
   if (error) {
     return (
       <div className="flex h-full flex-col items-center justify-center gap-3 px-6 text-center text-red-400">
+        {executionTarget && !chatOnly && createPortal(
+          <div className="execution-overview" role="alert">
+            <p>{error}</p>
+            <button type="button" className="native-button" onClick={retryLoad}>{t("common.retry")}</button>
+          </div>, executionTarget.slot,
+        )}
         <div>{error}</div>
         <button
           type="button"
@@ -1309,6 +1317,26 @@ export function ChatWindow({ session, workspaceKind, searchTarget, onSearchTarge
       onDragLeave={handleDragLeave}
       onDrop={handleDrop}
     >
+      {executionTarget && session && !chatOnly && createPortal(
+        <ExecutionOverview
+          key={session.id}
+          session={session}
+          members={executionTarget.members}
+          runningIds={executionTarget.runningIds}
+          onSelect={executionTarget.onSelect}
+          onReturn={executionTarget.onReturn}
+          messages={messages}
+          anchors={turnAnchors}
+          hasEarlier={hasEarlierMessages}
+          loading={loading}
+          busy={sessionBusy || streamState.isStreaming}
+          waiting={extensionUiWaiting}
+          compacting={isCompacting}
+          retrying={Boolean(retryInfo)}
+          phase={bashRunning ? { kind: "running_command" } : agentPhase}
+          observedStart={observedRunStart}
+        />, executionTarget.slot,
+      )}
       {/* Search owns only rendered transcript text. Reveal the local window on
           open, but keep server history paging explicit and reuse loadContext's
           session/request guards. A leaf switch is a new search scope too. */}

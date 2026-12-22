@@ -198,6 +198,12 @@ Pinned and archived sessions and chats, pinned projects and archived projects ar
 - A signed desktop update installs and relaunches the app, so `AppUpdatesSection` reports `busy` up to `SettingsPanel`, which keeps backdrop clicks and Escape from dismissing the dialog mid-upgrade. That is the reason for the `onBusyChange` prop; don't drop it when refactoring the panel.
 - `UpdateReminder` opens the panel at `general`, where the update status now lives. `components/fork-extractions.test.mjs` pins that the update/desktop code stays in those fork-owned files instead of being regrouped into `SettingsPanel.tsx`.
 
+## Execution overview (#331)
+
+More → Execution overview opens a transient project viewer tab. Never persist it as a file. The portal target must stay empty in AppShell: removing fallback text there can clear the portal's first render. ChatWindow supplies the selected session's existing stream, turn anchors and dialogs, not a second SSE connection. The timer measures local observation only. The latest loaded turn counts results and live top-level calls once per ID; a call with no result or live event is not counted. Only successful `update_plan` calls with a structured `plan` list produce a checklist; the client neither installs a tool nor infers progress from prose. Child rows show direct subagents for the session, not side chats or only those from this turn.
+
+Run `E2E_BROWSER_CHANNEL=chrome node e2e/execution-overview.mjs` against the running dev server; the browser intercepts API requests and uses synthetic sessions.
+
 ## Topbar, chat column, and right panel — who contains whom
 Upstream segment D (0e36743) restructured `AppShell.tsx`'s main region in ways this fork's layout cannot survive; all three are pinned by `components/AppShell.right-panel-row.test.mjs`:
 

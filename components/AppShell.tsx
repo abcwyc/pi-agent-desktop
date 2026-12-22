@@ -137,6 +137,7 @@ type AutoNameStatus =
   | { kind: "error"; message: string };
 const FILE_TREE_DEFAULT_WIDTH = 300;
 const AGENT_PANEL_WIDTH = 420;
+const EXECUTION_TAB = "execution:overview";
 const FILE_TREE_MIN_WIDTH = 220;
 const FILE_TREE_MAX_WIDTH = 520;
 const FILE_TREE_PREVIEW_MIN_WIDTH = 240;
@@ -753,6 +754,9 @@ export function AppShell() {
 
   // Files unmount when inactive; workspace terminals stay mounted until closed.
   const [fileTabs, setFileTabs] = useState<Tab[]>([]);
+  const [executionSlot, setExecutionSlot] = useState<HTMLDivElement | null>(null);
+  // The overview shares the viewer tab lifecycle but never denotes a file on disk.
+  const persistedFileTabs = useMemo(() => fileTabs.filter(tab => tab.kind !== "execution"), [fileTabs]);
   const [activeFileTabId, setActiveFileTabId] = useState<string | null>(null);
   const [terminalTabs, setTerminalTabs] = useState<TerminalTab[]>([]);
   const [terminalsRestored, setTerminalsRestored] = useState(false);
@@ -1203,7 +1207,7 @@ export function AppShell() {
       // this closure may predate the terminal tabs restored from sessionStorage.
       if (currentProject) {
         setFileTabs([]);
-        if (!activeFileTabId || activeFileTabId.startsWith("file:")) {
+        if (!activeFileTabId || activeFileTabId.startsWith("file:") || activeFileTabId === EXECUTION_TAB) {
           setActiveFileTabId(null);
           setRightPanelOpen(false);
         }
@@ -1241,7 +1245,7 @@ export function AppShell() {
       // As in handleCwdChange: a page load has no previous project's tabs to drop.
       if (activeProjectKeyRef.current) {
         setFileTabs([]);
-        if (!activeFileTabId || activeFileTabId.startsWith("file:")) {
+        if (!activeFileTabId || activeFileTabId.startsWith("file:") || activeFileTabId === EXECUTION_TAB) {
           setActiveFileTabId(null);
           setRightPanelOpen(false);
         }
@@ -1894,6 +1898,20 @@ export function AppShell() {
     if (!replacement && !remaining.length && !fileTabs.length && !artifactTabs.length) setRightPanelOpen(false);
   };
 
+  const openExecution = () => {
+    if (!selectedSession || isChatWorkspaceActive) return;
+    setTopMoreOpen(false);
+    setActiveTopPanel(null);
+    const label = translate("execution.title");
+    setFileTabs(tabs => tabs.some(tab => tab.id === EXECUTION_TAB) ? tabs : [
+      ...tabs, { id: EXECUTION_TAB, kind: "execution", label, filePath: label },
+    ]);
+    setActiveFileTabId(EXECUTION_TAB);
+    setFileTreeNarrowOverride(false);
+    setRightPanelOpen(true);
+    if (isMobile) setSidebarOpen(false);
+  };
+
   const handleCloseFileTab = useCallback((tabId: string) => {
     if (tabId.startsWith("agent:")) {
       const sessionId = tabId.slice("agent:".length);
@@ -1925,6 +1943,10 @@ export function AppShell() {
       return remaining.at(-1)?.id ?? panelTerminalTabs.at(-1)?.id ?? artifactTabs.at(-1)?.id ?? null;
     });
   }, [fileTabs, terminalTabs, panelTerminalTabs, artifactTabs, visibleSideTabs]);
+
+  useEffect(() => {
+    if (!selectedSession && fileTabs.some(tab => tab.id === EXECUTION_TAB)) handleCloseFileTab(EXECUTION_TAB);
+  }, [selectedSession, fileTabs, handleCloseFileTab]);
 
   // An extension's ctx.shutdown() ended the session's runtime, as pi quits: leave it the
   // way a deleted session is left (the refreshed list shows whether its file remains).
@@ -2061,8 +2083,8 @@ export function AppShell() {
     sessionId: selectedSession?.id ?? null,
     cwd: isChatWorkspaceActive ? null : selectedSession?.cwd ?? newSessionCwd ?? activeCwd,
     showPlaceholder,
-    fileTabs,
-    activeFileTabId,
+    fileTabs: persistedFileTabs,
+    activeFileTabId: activeFileTabId === EXECUTION_TAB ? null : activeFileTabId,
     rightPanelOpen,
     setFileTabs,
     setActiveFileTabId,
@@ -2649,6 +2671,7 @@ export function AppShell() {
                       onSelect: () => toggleTopPanel("branches"),
                     }] : []),
                     { label: translate("history.full"), disabled: historyDisabled, onSelect: handleViewFullHistory },
+                    ...(selectedSession && !isChatWorkspaceActive ? [{ label: translate("execution.title"), onSelect: openExecution }] : []),
                     { kind: "separator" as const },
                     { label: nameLabel, disabled: nameDisabled, onSelect: () => void handleAutoName() },
                     {
@@ -2724,6 +2747,19 @@ export function AppShell() {
                             : { top: topMorePos.top, right: topMorePos.right }),
                         }}
                       >
+                        {selectedSession && !isChatWorkspaceActive && (
+                          <button className="app-topbar-more-item" type="button" role="menuitem" onClick={openExecution}>
+                            <span className="app-topbar-more-icon">
+                              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" aria-hidden="true">
+                                <path d="M2 12h4l4-9 4 18 4-9h4" />
+                              </svg>
+                            </span>
+                            <span className="app-topbar-more-copy">
+                              <span>{translate("execution.title")}</span>
+                              <small>{translate("execution.hint")}</small>
+                            </span>
+                          </button>
+                        )}
                         {showBranches && (
                           <button
                             className="app-topbar-more-item"
@@ -3195,6 +3231,11 @@ export function AppShell() {
             <ChatWindow
               key={sessionKey}
               session={selectedSession}
+              executionTarget={rightPanelOpen && activeFileTabId === EXECUTION_TAB && executionSlot && !isChatWorkspaceActive ? {
+                slot: executionSlot, members: sessionCatalog, runningIds: runningSessionIds,
+                onSelect: (child) => { handleSelectSession(child); handleRightPanelClose(); },
+                onReturn: handleRightPanelClose,
+              } : undefined}
               workspaceKind={activeWorkspaceKind}
               searchTarget={searchTarget?.sessionId === selectedSession?.id ? searchTarget : null}
               onSearchTargetHandled={handleSearchTargetHandled}
@@ -3584,6 +3625,8 @@ export function AppShell() {
               title={activeArtifactTab.title}
               versionRequest={activeArtifactTab.versionRequest}
             />
+          ) : activeFileTab?.kind === "execution" ? (
+            <div className="execution-slot" ref={setExecutionSlot} />
           ) : activeFileTab?.filePath ? (
             <FileViewer
               key={`${activeFileTab.id}:${activeFileTab.viewerRevision ?? 0}`}

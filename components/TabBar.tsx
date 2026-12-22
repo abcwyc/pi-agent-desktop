@@ -11,7 +11,7 @@ export interface Tab {
   label: string;
   filePath: string;
   /** "side": a side chat opened beside the main chat (C1). */
-  kind?: "terminal" | "artifact" | "side";
+  kind?: "terminal" | "artifact" | "side" | "execution";
   closing?: boolean;
   sourceSessionId?: string | null;
   initialDisplayMode?: FileViewerDisplayMode;
@@ -163,6 +163,10 @@ export function TabBar({ label = "Open files", tabs, activeTabId, onSelectTab, o
               ) : tab.kind === "side" ? (
                 <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                   <path d="M21 12a8 8 0 0 1-8 8H5.5a2 2 0 0 1-1.4-3.4A8 8 0 1 1 21 12z" />
+                </svg>
+              ) : tab.kind === "execution" ? (
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" aria-hidden="true">
+                  <path d="M2 12h4l4-9 4 18 4-9h4" />
                 </svg>
               ) : tab.kind === "artifact" ? (
                 <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
