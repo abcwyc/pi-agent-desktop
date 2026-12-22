@@ -230,6 +230,8 @@ export const forkZhTWLocale = withForkMessages(zhTWLocale, {
     "chat.pastedTextName": "貼上文字",
     "chat.longPasteAttached": "長文字已新增為附件。",
     "chat.attachmentAsText": "改為正文",
+    "chat.attachReason.unreadable-image": "無法讀取（檔案為空、已移動或尚未下載）",
+    "chat.openLinkFailed": "無法開啟此連結：{url}",
     "chat.attachReason.unsupported": "這裡只能新增文字、程式碼與 Word（.docx）檔案（暫不支援 PDF）",
     "chat.attachReason.too-large": "超過 {limit}",
     "chat.attachReason.not-text": "無法以 UTF-8 文字讀取",

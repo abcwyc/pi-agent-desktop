@@ -554,6 +554,22 @@ export async function compressImageFile(file: File): Promise<{ data: string; mim
   }
 }
 
+/**
+ * One file the browser cannot read (empty, moved, a cloud file not downloaded)
+ * is named in `unreadable` and leaves the others attached.
+ */
+export async function readAttachedImages(files: File[]): Promise<{ images: AttachedImage[]; unreadable: string[] }> {
+  const results = await Promise.allSettled(files.map(compressImageFile));
+  const images: AttachedImage[] = [];
+  const unreadable: string[] = [];
+  results.forEach((result, index) => {
+    const file = files[index];
+    if (result.status === "fulfilled") images.push({ ...result.value, previewUrl: URL.createObjectURL(file) });
+    else unreadable.push(file.name);
+  });
+  return { images, unreadable };
+}
+
 function imageToDraftImage(image: AttachedImage): ChatDraftImage {
   return { data: image.data, mimeType: image.mimeType };
 }
@@ -1303,18 +1319,18 @@ export const ChatInput = forwardRef<ChatInputHandle, Props>(function ChatInput({
     const clearVersion = attachmentClearVersionRef.current;
     pendingImageCountRef.current += imageFiles.length;
     try {
-      const newImages = await Promise.all(
-        imageFiles.map(async (file) => ({
-          ...await compressImageFile(file),
-          previewUrl: URL.createObjectURL(file),
-        }))
-      );
+      const { images: newImages, unreadable } = await readAttachedImages(imageFiles);
+      if (unreadable.length > 0) {
+        setPasteNotice({ draftKey, message: t("chat.attachRejected", {
+          detail: `${unreadable.join(", ")}: ${t("chat.attachReason.unreadable-image")}`,
+        }) });
+      }
       if (clearVersion !== attachmentClearVersionRef.current) newImages.forEach(revokeImagePreview);
       else appendAttachedImages(newImages);
     } finally {
       pendingImageCountRef.current -= imageFiles.length;
     }
-  }, [appendAttachedImages, compact]);
+  }, [appendAttachedImages, compact, draftKey, t]);
 
   const removeImage = useCallback((index: number) => {
     setAttachedImages((prev) => {

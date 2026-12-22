@@ -316,6 +316,8 @@ export const forkEnLocale = withForkMessages(enLocale, {
     "chat.removeAttachment": "Remove {name}",
     "chat.savedToDownloads": "Saved to Downloads · {size}",
     "chat.revealSavedFile": "Show in folder",
+    "chat.attachReason.unreadable-image": "could not be read (empty, moved or not downloaded)",
+    "chat.openLinkFailed": "Could not open this link: {url}",
     "chat.attachReason.unsupported": "only text, code and Word (.docx) files can be attached here (no PDF yet)",
     "chat.attachReason.too-large": "larger than {limit}",
     "chat.attachReason.not-text": "not readable as UTF-8 text",

@@ -6,7 +6,7 @@ import { defaultAgentDir as getAgentDir } from "../agent-dir";
 import { writePrivateFileAtomicSync } from "../atomic-file";
 import { userHome } from "../user-home";
 import { getPiWebSettingsPath } from "../artifact-settings";
-import { describeErrorValue } from "./error-value";
+import { describeErrorValue, isCancellation } from "./error-value";
 import { isTelemetryEnabled } from "./settings";
 import {
   isValidUsageName,
@@ -331,6 +331,7 @@ export function recordError(input: TelemetryErrorInput): void {
 }
 
 export function recordErrorValue(source: TelemetryErrorSource, error: unknown, where?: string): void {
+  if (isCancellation(error)) return;
   recordError({ source, ...describeErrorValue(error), where });
 }
 

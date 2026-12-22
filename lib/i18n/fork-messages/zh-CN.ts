@@ -319,6 +319,8 @@ export const forkZhCNLocale = withForkMessages(zhCNLocale, {
     "chat.removeAttachment": "移除 {name}",
     "chat.savedToDownloads": "已保存到“下载”文件夹 · {size}",
     "chat.revealSavedFile": "在文件夹中显示",
+    "chat.attachReason.unreadable-image": "无法读取（文件为空、已移动或尚未下载）",
+    "chat.openLinkFailed": "无法打开此链接：{url}",
     "chat.attachReason.unsupported": "这里只能添加文本、代码和 Word（.docx）文件（暂不支持 PDF）",
     "chat.attachReason.too-large": "超过 {limit}",
     "chat.attachReason.not-text": "无法按 UTF-8 文本读取",
