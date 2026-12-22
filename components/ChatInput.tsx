@@ -1,5 +1,6 @@
 "use client";
 
+import { createPortal } from "react-dom";
 import React, { useRef, useState, useCallback, useEffect, useLayoutEffect, useMemo, useImperativeHandle, forwardRef, KeyboardEvent } from "react";
 import type { BuiltinSlashCommandResult, CompactResultInfo, QueuedMessages, SlashCommandInfo } from "@/hooks/useAgentSession";
 import type { SkillsResponse } from "@/lib/api-types";
@@ -59,6 +60,7 @@ import { SessionMentionMenu } from "./SessionMentionMenu";
 import { SessionActionsMenu } from "./SessionActionsMenu";
 import { ChatAccessRows } from "./ChatAccessRows";
 import type { ChatAccessControls } from "@/hooks/useChatAccess";
+import { ComposerStarters } from "./NewSessionWelcome";
 import { ComposerProjectChip, getProjectLabel } from "./ComposerProjectChip";
 import { ComposerOutbox, type ComposerQueueAction } from "./ComposerOutbox";
 import { useSessionMentionPalette } from "@/hooks/useSessionMentionPalette";
@@ -104,6 +106,7 @@ interface Props {
   onOpenModelsConfig?: () => void;
   onModelChange?: (provider: string, modelId: string) => void;
   modelSwitching?: boolean;
+  modelSettingsSlot?: HTMLElement | null;
   /** The model new sessions start with, starred in the model selector. */
   defaultModel?: { provider: string; modelId: string } | null;
   /** Saves a model as the default for new sessions and selects it here. */
@@ -178,6 +181,8 @@ interface Props {
   onProjectChange?: (projectRoot: string) => void;
   /** Focus the textarea on mount / when this becomes true (e.g. New task page). */
   autoFocus?: boolean;
+  /** Main new-session composer only, never a transcript or a side panel. */
+  showStarters?: boolean;
   /** Live context-window usage (numerator) for the usage ring next to the model selector */
   contextUsage?: ContextUsage | null;
   /** Session token summary shown when hovering the usage ring */
@@ -187,6 +192,7 @@ interface Props {
 }
 
 export interface ChatInputHandle {
+  openSkills: () => void;
   insertText: (text: string) => void;
   /** An extension's `setEditorText()`: the draft becomes `text`, as pi's editor `setText()` does. */
   setText: (text: string) => void;
@@ -849,7 +855,7 @@ export function ModelScopeWarningBanner({
 }
 
 export const ChatInput = forwardRef<ChatInputHandle, Props>(function ChatInput({
-  onClearDraft, onSend, onAttachFiles, onAbort, onSteer, onSideChat, onFollowUp, isStreaming, model, isAutoModelSelection, modelNames, modelList, modelError, workspaceUnavailable, onRecheckWorkspace, modelScopeWarnings, onDismissModelScopeWarnings, onOpenModelsConfig, onModelChange, modelSwitching,
+  onClearDraft, onSend, onAttachFiles, onAbort, onSteer, onSideChat, onFollowUp, isStreaming, model, isAutoModelSelection, modelNames, modelList, modelError, workspaceUnavailable, onRecheckWorkspace, modelScopeWarnings, onDismissModelScopeWarnings, onOpenModelsConfig, onModelChange, modelSwitching, modelSettingsSlot,
   defaultModel, onSetDefaultModel,
   onCompact, onAbortCompaction, isCompacting, compactError, compactNotice, compactResult, summarizationRetry, toolPreset, onToolPresetChange,
   thinkingLevel, isAutoThinkingSelection = false, onThinkingLevelChange, availableThinkingLevels, thinkingLevelMap,
@@ -870,6 +876,7 @@ export const ChatInput = forwardRef<ChatInputHandle, Props>(function ChatInput({
   projectOptions = [],
   onProjectChange,
   autoFocus = false,
+  showStarters = false,
   contextUsage,
   sessionStats,
   onSessionStatsPanelOpen,
@@ -933,6 +940,7 @@ export const ChatInput = forwardRef<ChatInputHandle, Props>(function ChatInput({
   const trimmedValue = value.trimStart();
   const bashMode = !chatOnly && attachedImages.length === 0 && attachedFiles.length === 0 && trimmedValue.startsWith("!");
   const bashExcluded = bashMode && trimmedValue.startsWith("!!");
+  const [skillPickerDraft, setSkillPickerDraft] = useState<string | null>(null);
   const [slashMenuOpen, setSlashMenuOpen] = useState(false);
   const [slashActiveIndex, setSlashActiveIndex] = useState(0);
   const [slashMenuMaxHeight, setSlashMenuMaxHeight] = useState<number | null>(null);
@@ -997,6 +1005,12 @@ export const ChatInput = forwardRef<ChatInputHandle, Props>(function ChatInput({
   attachedImagesRef.current = attachedImages;
 
   useImperativeHandle(ref, () => ({
+    openSkills() {
+      setSkillPickerDraft(valueRef.current);
+      setSlashMenuOpen(true);
+      setSlashActiveIndex(0);
+      requestAnimationFrame(() => textareaRef.current?.focus());
+    },
     setText(text: string) {
       // An extension's setEditorText(): pi's editor setText() replaces the draft (empty clears it).
       // The DOM moves at once, not at the next render: a paste right after reads it.
@@ -1532,7 +1546,9 @@ export const ChatInput = forwardRef<ChatInputHandle, Props>(function ChatInput({
     await submitResolvedMessage(msg, attachedImages, onSend);
   }, [value, attachedImages, workspaceUnavailable, isStreaming, runBuiltinCommand, onSend, onAudioUnlock, submitResolvedMessage]);
 
-  const slashQuery = !compact && value.startsWith("/") && !/\s/.test(value.slice(1))
+  // Opening Skills from Settings leaves the draft intact until a command is chosen.
+  const pickingSkill = skillPickerDraft !== null && value === skillPickerDraft && slashMenuOpen;
+  const slashQuery = pickingSkill ? "skill:" : !compact && value.startsWith("/") && !/\s/.test(value.slice(1))
     ? value.slice(1).toLowerCase()
     : null;
 
@@ -1544,6 +1560,7 @@ export const ChatInput = forwardRef<ChatInputHandle, Props>(function ChatInput({
     const commands = [...builtinCommands, ...(slashCommands ?? [])];
     return [...commands]
       .filter((command) => {
+        if (pickingSkill && command.source !== "skill") return false;
         const name = command.name.toLowerCase();
         const description = getSlashDescription(command, t).toLowerCase();
         return name.includes(slashQuery) || description.includes(slashQuery);
@@ -1568,6 +1585,23 @@ export const ChatInput = forwardRef<ChatInputHandle, Props>(function ChatInput({
   const canQueueStreamingMessage = hasInputText || attachedImages.length > 0 || attachedFiles.length > 0;
   const canSend = canQueueStreamingMessage && !workspaceUnavailable;
   const showStop = isStreaming && !canQueueStreamingMessage;
+  const fresh = showStarters && !compact && !isStreaming && !isCompacting && !extensionUiOpen
+    && !extensionUiWaiting && !workspaceUnavailable && !builtinCommandPending;
+  const projectStarters = !chatOnly && Boolean(cwd) && toolPreset !== "none";
+
+  function pickStarter(text: string) {
+    const editor = textareaRef.current;
+    // An extension, IME or attachment import may have changed the draft since render.
+    if (!editor || editor.value || valueRef.current || draftKeyRef.current !== draftKey
+      || isComposingRef.current || submissionPendingRef.current || pendingImageCountRef.current
+      || attachedImagesRef.current.length || attachedFilesRef.current.length) return;
+    valueRef.current = text;
+    setValue(text);
+    editor.focus();
+    requestAnimationFrame(() => {
+      if (editor.value === text && document.activeElement === editor) editor.setSelectionRange(text.length, text.length);
+    });
+  }
   // Warn when images are attached but the selected model is known not to accept
   // image input (#584), including a resolved default. Unknown models stay silent.
   const showImageUnsupportedWarning = (
@@ -1768,7 +1802,8 @@ export const ChatInput = forwardRef<ChatInputHandle, Props>(function ChatInput({
   }, [setHashQuery, value]);
 
   const applySlashCommand = useCallback((command: SlashCommandPaletteItem) => {
-    const nextValue = `/${command.name} `;
+    const nextValue = `/${command.name} ${pickingSkill ? value : ""}`;
+    setSkillPickerDraft(null);
     setValue(nextValue);
     setSlashMenuOpen(false);
     setSlashActiveIndex(0);
@@ -1780,7 +1815,7 @@ export const ChatInput = forwardRef<ChatInputHandle, Props>(function ChatInput({
       ta.style.height = "auto";
       ta.style.height = `${Math.min(ta.scrollHeight, 200)}px`;
     });
-  }, []);
+  }, [pickingSkill, value]);
 
   const sendToSideChat = useCallback(() => {
     const msg = value.trim();
@@ -2144,6 +2179,7 @@ export const ChatInput = forwardRef<ChatInputHandle, Props>(function ChatInput({
   }, [removeAttachedFile, updateAtQuery, handleInput]);
 
   useEffect(() => {
+    if (!pickingSkill) setSkillPickerDraft(null);
     if (slashQuery === null) {
       setSlashMenuOpen(false);
       setSlashActiveIndex(0);
@@ -2158,7 +2194,7 @@ export const ChatInput = forwardRef<ChatInputHandle, Props>(function ChatInput({
         slashCommandsRequestedRef.current = false;
       });
     }
-  }, [slashQuery, onLoadSlashCommands]);
+  }, [slashQuery, onLoadSlashCommands, pickingSkill]);
 
   // Lazy-load skill dormancy (disable-model-invocation) each time the slash
   // palette opens, so toggles made in the skills panel are reflected on the
@@ -2325,6 +2361,7 @@ export const ChatInput = forwardRef<ChatInputHandle, Props>(function ChatInput({
       disabled={builtinCommandPending}
       aria-busy={builtinCommandPending}
       className={compact ? undefined : "chat-input-shell"}
+      data-fresh={fresh || undefined}
       style={{
         flexShrink: 0,
         minWidth: 0,
@@ -2336,6 +2373,14 @@ export const ChatInput = forwardRef<ChatInputHandle, Props>(function ChatInput({
         transition: "opacity var(--dur-base) var(--ease-native)",
       }}
     >
+      {modelSettingsSlot && onModelChange && modelOptions.length > 0 && createPortal(
+        <div className="settings-session-model">
+          <span>{t("settings.sessionModel")}</span>
+          <ModelSelector variant="field" placement="auto" ariaLabel={t("settings.sessionModel")}
+            options={modelOptions} value={model} onChange={onModelChange}
+            busy={modelSwitching} isAutoSelection={isAutoModelSelection} />
+        </div>, modelSettingsSlot,
+      )}
       {/* Hidden file input */}
       {!compact && <input
         ref={fileInputRef}
@@ -2350,7 +2395,7 @@ export const ChatInput = forwardRef<ChatInputHandle, Props>(function ChatInput({
           e.target.value = "";
         }}
       />}
-      <div style={{ maxWidth: "var(--chat-content-max-width, 820px)", margin: "0 auto" }}>
+      <div className="composer-column" style={{ maxWidth: "var(--chat-content-max-width, 820px)", margin: "0 auto" }}>
         {workspaceUnavailable
           ? <WorkspaceUnavailableBanner workspace={workspaceUnavailable} onRecheck={onRecheckWorkspace} />
           : <ModelErrorBanner error={modelError} />}
@@ -2958,6 +3003,7 @@ export const ChatInput = forwardRef<ChatInputHandle, Props>(function ChatInput({
           <div
             ref={composerRef}
             className="chat-composer"
+            data-layout={compact ? undefined : composerTier}
             // Tints the card's hairline (native-theme.css): a shell command, or a
             // run that will take this message as a steer / follow-up.
             data-state={compact ? undefined : bashMode ? "bash" : undefined}
@@ -2998,7 +3044,7 @@ export const ChatInput = forwardRef<ChatInputHandle, Props>(function ChatInput({
             ref={textareaRef}
             className="chat-input-textarea"
             dir="auto"
-            aria-label={compact ? t("chat.quoteQuestion") : undefined}
+            aria-label={compact ? t("chat.quoteQuestion") : t("welcome.editor")}
             value={value}
             onChange={(e) => {
               valueRef.current = e.target.value;
@@ -3031,6 +3077,7 @@ export const ChatInput = forwardRef<ChatInputHandle, Props>(function ChatInput({
                 : isStreaming ? t("chat.agentPlaceholder")
                 : isNarrow
                 ? (t("chat.messagePlaceholderShort") || "Message…")
+                : fresh && projectStarters ? t("welcome.projectPlaceholder")
                 : t("chat.messagePlaceholder")
             }
             rows={1}
@@ -3108,28 +3155,15 @@ export const ChatInput = forwardRef<ChatInputHandle, Props>(function ChatInput({
             {compact && t(showStop ? "chat.stop" : "chat.send")}
           </button>
           </div>
-          {/* Session controls sit below the input card, not inside it. */}
-          </div>
-
-        {/* Bash mode status label */}
-        {bashMode && (
-          <div className="text-xs px-2 py-1" style={{ color: bashExcluded ? "var(--text-muted)" : "var(--success)", marginTop: 4 }}>
-             {t("chat.shell")} · {bashExcluded ? t("chat.outputLocal") : t("chat.outputModel")}
-          </div>
-        )}
-
-        {/* Bottom bar: left | center (context) | right */}
+        {/* Keep Send outside the collapsible controls, even when it shares their visual row. */}
         {!compact && <div className="chat-composer-controls" style={{
-          marginTop: 6,
           display: isNarrow ? "grid" : "flex",
-          gridTemplateColumns: isNarrow ? "auto minmax(0, 1fr) auto" : undefined,
+          gridTemplateColumns: isNarrow ? "minmax(0, 1fr) auto" : undefined,
           alignItems: "center",
           gap: 6,
         }}>
 
-          {/* LEFT: project context + model selector (idle) or steer/followup toggle (streaming) */}
-
-          <div style={{ flex: isNarrow ? "1 1 auto" : "0 0 auto", minWidth: 0, display: "flex", alignItems: "center", gap: 2 }}>
+          <div className="composer-context-group">
             {projectLabel && (
               <ComposerProjectChip
                 menuRef={projectDropdownRef}
@@ -3168,10 +3202,7 @@ export const ChatInput = forwardRef<ChatInputHandle, Props>(function ChatInput({
             <ContextUsageRing contextUsage={contextUsage} sessionStats={sessionStats} onOpenStats={onSessionStatsPanelOpen} />
           </div>
 
-          {/* spacer */}
-          {!isNarrow && <div style={{ flex: 1 }} />}
-
-          {/* RIGHT: thinking + tools preset + compact + sound (idle) | Stop + sound (streaming) */}
+          {/* Reasoning, tool preset and automation stay independently reachable. */}
           <div ref={controlsMenuRef} style={{
             flex: "0 0 auto",
             display: "flex",
@@ -3493,7 +3524,20 @@ export const ChatInput = forwardRef<ChatInputHandle, Props>(function ChatInput({
           </div>
 
         </div>}
+          </div>
+          {bashMode && (
+            <div className="text-xs px-2 py-1" style={{ color: bashExcluded ? "var(--text-muted)" : "var(--success)", marginTop: 4 }}>
+              {t("chat.shell")} · {bashExcluded ? t("chat.outputLocal") : t("chat.outputModel")}
+            </div>
+          )}
         </div>
+        {fresh && (
+          <div className="composer-starter-slot">
+            {!value && !canQueueStreamingMessage && !historyMenuOpen && (
+              <ComposerStarters project={projectStarters} onPick={pickStarter} />
+            )}
+          </div>
+        )}
       </div>
     </fieldset>
   );

@@ -30,7 +30,7 @@ function FontChoice({ value, kind, installed, onChange }: { value: string; kind:
   const apply = () => { if (valid) onChange(draft.trim()); };
 
   return (
-    <div className="settings-option settings-font-option">
+    <div className="settings-option settings-font-option" data-topic={kind}>
       <span className="settings-option-text" id={`${id}-description`}>
         <span className="settings-option-title">{label}</span>
         <span className="settings-option-hint">{t(kind === "ui" ? "settings.fontUiHint" : "settings.fontMonoHint")}</span>

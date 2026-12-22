@@ -39,6 +39,22 @@ async function assertChoiceGeometry(surface,rows,label){
  return {inset:8,gap:4,radius:5};
 }
 try{
+ for (const [width, theme] of [[1024, 'light'], [320, 'dark']]) {
+  const picker = await browser.newPage({viewport:{width,height:560}, hasTouch:width===320});
+  await picker.goto(base+'/?picker');
+  await picker.evaluate(theme => document.documentElement.classList.toggle('dark', theme === 'dark'), theme);
+  const dialog = picker.getByRole('dialog', {name:'Add project'});
+  const filter = dialog.getByRole('textbox');
+  await dialog.getByText('demo-0',{exact:false}).click({trial:true,timeout:4000});
+  await picker.screenshot({path:`test-results/ui-send/project-picker-${theme}-${width}.png`});
+  await filter.fill('demo-8');
+  await filter.press('Escape');
+  assert.equal(await filter.inputValue(), '');
+  await filter.fill('demo-9');
+  await dialog.getByText('demo-9',{exact:false}).click({timeout:4000});
+  assert.equal(await picker.locator('#root').textContent(),'/projects/demo-9');
+  await picker.close();
+ }
  for(const theme of ['dark','light'])for(const width of [1280,390,320]){
   const page=await browser.newPage({viewport:{width,height:720},hasTouch:width===320,isMobile:width===320,deviceScaleFactor:2,reducedMotion:'reduce'});await page.addInitScript(()=>Object.defineProperty(navigator,'platform',{get:()=>'Linux x86_64'}));/* the vertical Settings navigation is the Windows/Linux layout; macOS draws it as tabs */const errors=[];page.on('pageerror',e=>errors.push(e.message));
   await page.addInitScript(theme=>{localStorage.setItem('pi-locale','zh-CN');localStorage.setItem('pi-theme',theme);},theme);

@@ -7,6 +7,7 @@ import { ImagePreview } from "./ImagePreview";
 import { ThinkingIcon } from "./ThinkingIcon";
 import { copyText } from "@/lib/clipboard";
 import { useI18n } from "@/hooks/useI18n";
+import { PRODUCT_NAME } from "@/lib/branding";
 import { useIsMobile } from "@/hooks/useIsMobile";
 import { useDiffViewMode } from "@/hooks/useDiffViewMode";
 import { useProcessThinking } from "@/hooks/useProcessThinking";
@@ -455,7 +456,7 @@ function UserMessageView({ message, cwd, onOpenFile, entryId, onFork, forking, o
       className="message-user"
       style={{ marginBottom: 16, display: "flex", flexDirection: "column", alignItems: "flex-end" }}
     >
-      <div style={{ display: "flex", alignItems: "flex-end", gap: 6, maxWidth: "min(78%, 660px)" }}>
+      <div className="message-user-frame">
         <div
           className={`message-user-bubble${isEditing ? " is-editing" : ""}`}
           style={{
@@ -793,7 +794,9 @@ function AssistantMessageView({
   // A step that calls a tool is part of the work, not an answer: its text is a
   // line like "let me check the config", and a Copy row under each of a turn's
   // steps took 8% of an open 47-step turn. Answers keep it.
-  const showCopy = Boolean(textContent) && !isStreaming && !blocks.some((block) => block.type === "toolCall");
+  const answer = Boolean(textContent) && !blocks.some((block) => block.type === "toolCall");
+  const showCopy = answer && !isStreaming;
+  const showByline = answer && (!hideModel || isStreaming);
 
   useEffect(() => {
     if (!isStreaming) {
@@ -852,6 +855,7 @@ function AssistantMessageView({
     <div
       className="message-assistant"
       data-message-role="assistant"
+      data-answer={showByline || undefined}
       data-entry-id={entryId}
       style={{ marginBottom: 16 }}
     >
@@ -867,9 +871,11 @@ function AssistantMessageView({
           gap: 6,
         }}
       >
+        {showByline && <strong className="message-author">{PRODUCT_NAME}</strong>}
         {message.provider && (
-          <span>{getModelDisplayName(message.provider, message.model, modelNames)}</span>
+          <span className="message-model-name">{getModelDisplayName(message.provider, message.model, modelNames)}</span>
         )}
+        {showByline && time && !isStreaming && <span className="message-meta">{time}</span>}
         {isStreaming && (() => {
           const est = Math.round(estimatedTokens);
           return (
@@ -1029,7 +1035,7 @@ function AssistantMessageView({
              {copied ? t("i18n.copied") : t("i18n.copy")}
           </button>
         )}
-        {time && !isStreaming && (
+        {!showByline && time && !isStreaming && (
           <span className="message-meta" style={{ fontSize: "var(--fs-micro)", color: "var(--text-dim)", marginLeft: "auto" }}>{time}</span>
         )}
       </div>}

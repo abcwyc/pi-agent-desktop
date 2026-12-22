@@ -36,7 +36,7 @@ const server = createServer((req, res) => {
   res.end(`<html><head><style>${css}\nhtml,body,#root{margin:0;height:100%;width:100%;}</style></head><body><div id="root"></div><script src="/fixture.js"></script></body></html>`);
 });
 await new Promise(resolve => server.listen(0, "127.0.0.1", resolve));
-const browser = await chromium.launch();
+const browser = await chromium.launch({ channel: process.env.E2E_BROWSER_CHANNEL });
 try {
   const page = await browser.newPage({ viewport: { width: 900, height: 650 } });
   const errors = [];

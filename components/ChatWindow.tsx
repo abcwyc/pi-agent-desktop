@@ -19,9 +19,11 @@ import { ToolStepGroup } from "./ToolStepGroup";
 import { useProcessThinking } from "@/hooks/useProcessThinking";
 import { groupToolSteps, stepKind, summarizeToolSteps } from "@/lib/tool-step-groups";
 import { useReportDesktopReady } from "./desktop";
+import { projectLabel, sessionTitle } from "./tasks/tasks-helpers";
 import { MarkdownBody } from "./MarkdownBody";
 import { ChatInput, type ChatInputHandle } from "./ChatInput";
-import { NewSessionWelcome } from "./NewSessionWelcome";
+import { NewSessionWelcome, RecentSessions } from "./NewSessionWelcome";
+import type { RecentWork } from "./recent-work";
 import { ConversationNavigator, type ConversationTurnLocation } from "./ConversationNavigator";
 import { ExtensionWidgets } from "./ExtensionWidgets";
 import { ExtensionStatusLine, formatExtensionStatusLine } from "./ExtensionStatusLine";
@@ -60,8 +62,12 @@ import { visibleExtensionWidgets } from "@/lib/extension-widgets";
 
 interface Props {
   session: SessionInfo | null;
+  onBackToTasks?: () => void;
+  workspacePageOpen?: boolean;
   executionTarget?: ExecutionTarget;
+  modelSettingsSlot?: HTMLElement | null;
   reviewTarget?: ReviewTarget;
+  recentWork?: RecentWork | null;
   workspaceKind?: SessionWorkspaceKind;
   searchTarget?: { sessionId: string; entryId: string; blockIndex?: number } | null;
   onSearchTargetHandled?: (target: { sessionId: string; entryId: string }) => void;
@@ -303,7 +309,7 @@ function ProcessDetailsGroup({ messageCount, toolCallCount, defaultExpanded = fa
   );
 }
 
-export function ChatWindow({ session, executionTarget, reviewTarget, workspaceKind, searchTarget, onSearchTargetHandled, initialScrollPosition, onScrollPositionChange, sessionRunning, newSessionCwd, newSessionDraftKey, onAgentEnd, onSessionEnded, onAttentionNeeded, onSessionCreated, onSessionForked, modelsRefreshKey, workspaceUnavailable, onRecheckWorkspace, chatInputRef, onBranchDataChange, onSystemPromptChange, onSystemToolsChange, onSystemInfoLoaderChange, onSessionStatsChange, onSessionStatsPanelOpen, onOpenSettings, onOpenModelsConfig, onContextUsageChange, onOpenFile, onOpenSession, panel = false, onSideSession, onSelectProject, projectOptions, onProjectChange, onProjectFilesImported, quoteSelectionEnabled = true, conversationNavigatorEnabled = true, initialPrompt, onInitialPromptConsumed, soundEnabled = true, playDoneSound = () => {}, unlockAudio }: Props) {
+export function ChatWindow({ session, onBackToTasks, workspacePageOpen, modelSettingsSlot, executionTarget, reviewTarget, workspaceKind, searchTarget, onSearchTargetHandled, initialScrollPosition, onScrollPositionChange, sessionRunning, newSessionCwd, newSessionDraftKey, onAgentEnd, onSessionEnded, onAttentionNeeded, onSessionCreated, onSessionForked, modelsRefreshKey, workspaceUnavailable, onRecheckWorkspace, chatInputRef, onBranchDataChange, onSystemPromptChange, onSystemToolsChange, onSystemInfoLoaderChange, onSessionStatsChange, onSessionStatsPanelOpen, onOpenSettings, onOpenModelsConfig, onContextUsageChange, onOpenFile, onOpenSession, recentWork, panel = false, onSideSession, onSelectProject, projectOptions, onProjectChange, onProjectFilesImported, quoteSelectionEnabled = true, conversationNavigatorEnabled = true, initialPrompt, onInitialPromptConsumed, soundEnabled = true, playDoneSound = () => {}, unlockAudio }: Props) {
   const { t } = useI18n();
   const isMobile = useIsMobile();
   const chatOnly = workspaceKind === "chat" || session?.workspaceKind === "chat";
@@ -1246,6 +1252,7 @@ export function ChatWindow({ session, executionTarget, reviewTarget, workspaceKi
       onDismissModelScopeWarnings={dismissModelScopeWarnings}
       onOpenModelsConfig={onOpenModelsConfig}
       onModelChange={handleModelChange}
+      modelSettingsSlot={modelSettingsSlot}
       modelSwitching={modelSwitching}
       defaultModel={defaultModel}
       onSetDefaultModel={handleSetDefaultModel}
@@ -1282,6 +1289,7 @@ export function ChatWindow({ session, executionTarget, reviewTarget, workspaceKi
       onBuiltinCommand={handleBuiltinSlashCommand}
       onAudioUnlock={unlockAudio}
       autoFocus={isNew}
+      showStarters={isEmptyNew && !panel}
       draftKey={session?.id ?? newSessionDraftKey ?? undefined}
       cwd={chatOnly ? undefined : session?.cwd ?? newSessionCwd}
       projectPath={chatOnly ? undefined : session?.projectRoot ?? session?.cwd ?? newSessionCwd}
@@ -1328,6 +1336,7 @@ export function ChatWindow({ session, executionTarget, reviewTarget, workspaceKi
     <div
       className="chat-window chat-content relative flex h-full min-w-0 flex-col overflow-hidden"
       data-session-busy={sessionBusy ? "true" : undefined}
+      data-welcome={isEmptyNew || undefined}
       style={{ paddingBottom: "env(safe-area-inset-bottom)" }}
       onDragEnter={handleDragEnter}
       onDragOver={handleDragOver}
@@ -1465,7 +1474,8 @@ export function ChatWindow({ session, executionTarget, reviewTarget, workspaceKi
       {/* Composer overlays the scrollport; trailing spacer clears the last lines. */}
       <div ref={chatContentRegionRef} className="relative flex min-h-0 min-w-0 flex-1 overflow-hidden">
         {extensionDialog && (
-          <ExtensionDialog key={extensionDialog.id} request={extensionDialog} waitingCount={waitingExtensionDialogCount} onRespond={respondToExtensionUi} />
+          <ExtensionDialog key={extensionDialog.id} request={extensionDialog} waitingCount={waitingExtensionDialogCount}
+            session={session} onBackToTasks={onBackToTasks} workspacePageOpen={workspacePageOpen} onRespond={respondToExtensionUi} />
         )}
         {extensionCustomUi && (
           <ExtensionCustomPanel key={extensionCustomUi.id} request={extensionCustomUi} waitingCount={waitingExtensionCustomUiCount} onInput={sendExtensionCustomInput} />
@@ -1939,6 +1949,10 @@ export function ChatWindow({ session, executionTarget, reviewTarget, workspaceKi
           />
         )}
         {chatInputElement}
+        {isEmptyNew && !panel && !extensionUiWaiting && !workspaceUnavailable && onOpenSession
+          && recentWork && recentWork.cwd === newSessionCwd && recentWork.chat === chatOnly && (
+            <RecentSessions items={recentWork.items} onOpen={onOpenSession} />
+          )}
         {(belowEditorWidgets.length > 0 || hasExtensionStatus) && (
           <div className={`extension-status-shelf${belowEditorWidgets.length > 0 ? " has-widgets" : ""}${hasExtensionStatus ? " has-status" : ""}`}>
             {belowEditorWidgets.length > 0 && <ExtensionWidgets widgets={belowEditorWidgets} />}
@@ -2090,10 +2104,16 @@ function ExtensionSizeIcon({ expanded }: { expanded: boolean }) {
 }
 
 function ExtensionDialog({
+  session,
+  onBackToTasks,
+  workspacePageOpen,
   request,
   waitingCount,
   onRespond,
 }: {
+  session: SessionInfo | null;
+  onBackToTasks?: () => void;
+  workspacePageOpen?: boolean;
   request: ExtensionDialogRequest;
   /** Further dialogs queued behind this one; each opens after this one is answered. */
   waitingCount: number;
@@ -2140,6 +2160,13 @@ function ExtensionDialog({
   }, [collapsed]);
   const [now, setNow] = useState(() => Date.now());
   const focusFirstOption = useCallback((element: HTMLDivElement | null) => element?.focus(), []);
+  const confirmation = request.method === "confirm";
+  const cancelRef = useRef<HTMLButtonElement>(null);
+  const wasCovered = useRef(workspacePageOpen);
+  useEffect(() => {
+    if (wasCovered.current && !workspacePageOpen && confirmation) cancelRef.current?.focus({ preventScroll: true });
+    wasCovered.current = workspacePageOpen;
+  }, [workspacePageOpen, confirmation]);
   const summary = getExtensionDialogSummary(request);
   const authorizationUrl = extractMcpAuthorizationUrl(request);
   const remainingSeconds = request.expiresAt === undefined
@@ -2230,6 +2257,7 @@ function ExtensionDialog({
       <div
         ref={dialogRef}
         role="dialog"
+        data-extension-method={request.method}
         aria-label={request.title}
         style={{
           pointerEvents: "auto",
@@ -2247,6 +2275,12 @@ function ExtensionDialog({
       >
         <div style={{ flexShrink: 1, minHeight: 0, display: "flex", alignItems: "flex-start", gap: 8, padding: "12px 14px", borderBottom: "var(--hairline) solid var(--border)", maxHeight: "50vh", overflowY: "auto" }}>
           <div style={{ flex: 1, minWidth: 0 }}>
+            {confirmation && session && (
+              <div className="confirmation-context">
+                <bdi>{sessionTitle(session) || t("appshell.untitledTask")}</bdi>
+                <bdi>{projectLabel(session, t("workspace.chatTitle"))}</bdi>
+              </div>
+            )}
             {/* Pi's TUI shows the title verbatim, newlines included; select/input have no
                 separate message field, so extensions put multi-line text here. */}
             <div style={{ color: "var(--text)", fontSize: 14, fontWeight: "var(--fw-semibold)", lineHeight: 1.45, whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>{request.title}</div>
@@ -2448,7 +2482,11 @@ function ExtensionDialog({
         </div>
 
         <div style={{ flexShrink: 0, display: "flex", justifyContent: "flex-end", gap: 8, padding: "10px 14px", borderTop: "var(--hairline) solid var(--border)", background: "var(--bg-panel)" }}>
+          {confirmation && onBackToTasks && (
+            <button type="button" className="confirmation-back" onClick={onBackToTasks}>{t("tasks.back")}</button>
+          )}
           <button
+            ref={cancelRef}
             autoFocus={request.method === "confirm" || (request.method === "select" && request.options.length === 0)}
             onClick={() => onRespond(request, { cancelled: true })}
             style={{

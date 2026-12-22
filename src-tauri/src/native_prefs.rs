@@ -16,14 +16,13 @@ const LIGHT_WINDOW_BG: Color = Color(247, 247, 245, 255);
 const DARK_WINDOW_BG: Color = Color(28, 28, 30, 255);
 
 /// Persist the UI theme outside the webview origin so cold starts keep the
-/// user's light/dark choice even when the local server port changes.
+/// user's light/dark/system choice even when the local server port changes.
 #[tauri::command]
 pub fn set_ui_theme(app: tauri::AppHandle, theme: String) -> Result<(), String> {
     let theme =
-        normalize_theme(&theme).ok_or_else(|| "theme must be \"light\" or \"dark\"".to_string())?;
-    write_ui_prefs_theme(&app, theme)?;
+        normalize_theme(&theme).ok_or_else(|| "theme must be light, dark or auto".to_string())?;
     apply_window_theme(&app, theme);
-    Ok(())
+    write_ui_prefs_theme(&app, theme)
 }
 
 /// Total size in bytes of every regular file under `path` (0 when missing).
@@ -127,6 +126,7 @@ fn normalize_theme(theme: &str) -> Option<&'static str> {
     match theme {
         "light" => Some("light"),
         "dark" => Some("dark"),
+        "auto" => Some("auto"),
         _ => None,
     }
 }
@@ -275,6 +275,16 @@ pub(crate) fn theme_background_color(theme: &str) -> Color {
     }
 }
 
+// None clears an explicit native appearance. Otherwise WebKit reports the
+// forced window theme as the system preference, even after an OS change.
+pub(crate) fn native_theme(theme: &str) -> Option<Theme> {
+    match theme {
+        "light" => Some(Theme::Light),
+        "dark" => Some(Theme::Dark),
+        _ => None,
+    }
+}
+
 pub(crate) fn theme_bootstrap_script(theme: &str) -> String {
     // Runs before page scripts so localStorage/class match the persisted
     // preference even on a fresh webview origin (new localhost port). The
@@ -284,7 +294,7 @@ pub(crate) fn theme_bootstrap_script(theme: &str) -> String {
     // must never be clobbered by a (possibly stale) native pref — e.g. after
     // a crash interrupted the toggle before the IPC round-trip landed.
     format!(
-        r#"(function(){{try{{var t=localStorage.getItem("pi-theme");if(!t){{t="{theme}";localStorage.setItem("pi-theme",t);}}var d=t==="dark";document.documentElement.classList.toggle("dark",d);document.documentElement.style.colorScheme=d?"dark":"light";}}catch(e){{}}}})();"#
+        r#"(function(){{try{{var t=localStorage.getItem("pi-theme");if(!t){{t="{theme}";localStorage.setItem("pi-theme",t);}}var d=t==="dark"||(t==="auto"&&matchMedia("(prefers-color-scheme: dark)").matches);document.documentElement.classList.toggle("dark",d);}}catch(e){{}}}})();"#
     )
 }
 
@@ -303,12 +313,7 @@ pub fn apply_window_theme(app: &AppHandle, theme: &str) {
     let Some(window) = app.get_webview_window(WINDOW_LABEL) else {
         return;
     };
-    let tauri_theme = if theme == "dark" {
-        Theme::Dark
-    } else {
-        Theme::Light
-    };
-    let _ = window.set_theme(Some(tauri_theme));
+    let _ = window.set_theme(native_theme(theme));
     // `set_background_color` dereferences a possibly-null GdkSurface under
     // Wayland and segfaults the whole process (frameless WebKitGTK window).
     // The page paints its own opaque background via CSS, so the native chrome
@@ -317,7 +322,8 @@ pub fn apply_window_theme(app: &AppHandle, theme: &str) {
     // opaque native background would hide the vibrancy.
     #[cfg(not(target_os = "macos"))]
     if !is_wayland() {
-        let _ = window.set_background_color(Some(theme_background_color(theme)));
+        let _ =
+            window.set_background_color(native_theme(theme).map(|_| theme_background_color(theme)));
     }
 }
 
@@ -334,4 +340,18 @@ pub fn same_origin(candidate: &Url, app_url: &Url) -> bool {
     candidate.scheme() == app_url.scheme()
         && candidate.host_str() == app_url.host_str()
         && candidate.port_or_known_default() == app_url.port_or_known_default()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn system_is_a_stored_preference_but_not_a_window_override() {
+        assert_eq!(normalize_theme("auto"), Some("auto"));
+        assert_eq!(normalize_theme("invalid"), None);
+        assert_eq!(native_theme("auto"), None);
+        assert_eq!(native_theme("light"), Some(Theme::Light));
+        assert_eq!(native_theme("dark"), Some(Theme::Dark));
+    }
 }

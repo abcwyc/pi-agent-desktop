@@ -1,12 +1,11 @@
-import { getRunningRpcSessionIds, subscribeRunningSessions } from "@/lib/rpc-manager";
+import { getRunningRpcSessionIds, getWaitingTaskSessionIds, subscribeRunningSessions } from "@/lib/rpc-manager";
 import { getSessionListVersion } from "@/lib/session-reader";
 import { getSessionUiStateRevision } from "@/lib/session-ui-state";
 
 export const dynamic = "force-dynamic";
 
-// GET /api/agent/running/events - SSE stream of the set of currently-running
-// session ids. Pushes an update whenever any session starts or stops working,
-// so the sidebar never has to poll.
+// GET /api/agent/running/events - Stream running and waiting session IDs.
+// A dialog opening or closing can change the waiting set without changing the running set.
 export async function GET(req: Request) {
   let dispose = () => {};
   const stream = new ReadableStream({
@@ -46,6 +45,7 @@ export async function GET(req: Request) {
       const frame = (ids: string[]) => ({
         type: "running",
         runningSessionIds: ids,
+        waitingTaskSessionIds: getWaitingTaskSessionIds(),
         sessionListVersion: getSessionListVersion(),
         sessionUiStateRevision: getSessionUiStateRevision(),
       });

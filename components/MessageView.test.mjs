@@ -856,9 +856,12 @@ test("a step that calls a tool has no Copy row; an answer keeps it", () => {
     content: [{ type: "text", text: "Let me check the config." }, { type: "toolCall", toolCallId: "call-copy-step", toolName: "bash", input: { command: "ls" } }],
   });
   assert.doesNotMatch(step, /message-copy-action/);
+  assert.doesNotMatch(step, /message-author/, 'working steps do not repeat the answer byline');
   assert.doesNotMatch(step, /message-assistant-footer/, "an empty footer leaves no gap");
   const answer = renderMessage({ role: "assistant", provider: "anthropic", model: "claude-test", content: [{ type: "text", text: "Done." }] });
   assert.match(answer, /message-copy-action/);
+  assert.match(answer, /class="message-author">Pi Agent<\/strong>/);
+  assert.match(answer, /class="message-model-name">anthropic\/claude-test<\/span>/);
 });
 
 test("hideModel leaves out the model name, except while streaming", () => {

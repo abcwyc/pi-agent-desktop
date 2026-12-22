@@ -1,10 +1,13 @@
 import React,{useRef,useState} from 'react';
 import {createRoot} from 'react-dom/client';
+import {createPortal} from 'react-dom';
 import {AppSelect} from '../components/AppSelect';
 import {AppCombobox} from '../components/AppCombobox';
 import {McpConfigView} from '../components/McpConfig';
 import {ChatInput} from '../components/ChatInput';
 import {ProjectContextMenuPanel} from '../components/ProjectContextMenu';
+import {ProjectPicker} from '../components/ProjectPicker';
+import {ProjectPickerModal} from '../components/ProjectPickerModal';
 import {ProjectViewMenu} from '../components/ProjectViewMenu';
 import {SettingsPanel} from '../components/SettingsPanel';
 import {I18nProvider,useI18n} from '../hooks/useI18n';
@@ -55,4 +58,14 @@ function Gallery(){
  </form>:<McpConfigView cwd={null} embedded load={{state:'loaded',data:overview}} selected={'global\0github'} refreshing={false} onSelect={()=>{}} onRefresh={()=>{}} onClose={()=>{}} onCodemodeChange={()=>{}} onExposureChange={(_,next)=>setExposure(next)}/>}
  </div></I18nProvider>;
 }
-createRoot(document.getElementById('root')).render(<Gallery/>);
+function PickerFixture() {
+  const [result, setResult] = useState(null);
+  const close = () => setResult('closed');
+  return <I18nProvider>{result ?? createPortal(
+    <ProjectPickerModal title="Add project" onClose={close}>
+      <ProjectPicker variant="panel" recentProjects={Array.from({length:10}, (_, i) => '/projects/demo-' + i)}
+        selectedCwd={null} selectedProject={null} homeDir="" onSelectCwd={setResult} onRequestClose={close}/>
+    </ProjectPickerModal>, document.body,
+  )}</I18nProvider>;
+}
+createRoot(document.getElementById('root')).render(location.search==='?picker'?<PickerFixture/>:<Gallery/>);

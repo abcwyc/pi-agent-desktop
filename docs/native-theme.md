@@ -66,7 +66,7 @@ the intent described here.
 MIT license are retained in [third-party notices](../public/THIRD_PARTY_NOTICES.txt).
 Settings › Appearance separates light/dark/system
 mode; there is no background picker. The sidebar/canvas and Settings chrome share one flat, neutral
-`--canvas-background` (`--bg-panel`, `#f0f0f1` / `#19191a`); no gradients or tinted washes; reading surfaces stay white in light
+`--canvas-background` (`--bg-panel`, `#f6f6f8` / `#19191a`); no gradients or tinted washes; reading surfaces stay white in light
 mode and neutral graphite `#242424` in dark mode. Popovers are opaque white / `#262626`.
 The accent (`--menu-selection-color`) follows the system accent colour through the CSS `AccentColor`
 keyword, falling back to blue `#3b6cf6` / `#6b93ff` where unsupported. It is shared by selection pills, default stars,
@@ -74,8 +74,7 @@ settings switches/sliders, text selection and focus. Primary action fills retain
 neutral foreground/background pair. The semantic gray text is slightly darkened in light mode
 where needed: ordinary labels and metadata target 4.5:1, dim labels 3:1, and sidebar
 labels 4.5:1 on the canvas. Do not use faint decorative gray on small labels.
-Colors stay in `native-theme.css`; the 8px choice inset, 4px row gap, fonts and composer
-geometry are preserved.
+Colors stay in `native-theme.css`. Selected sessions mix the system accent into the panel, not the entire canvas. Use `--accent-contrast` on opaque primary, danger and success fills, including hover. Chat font preferences and composer geometry are independent of the 14px workbench label, 16px panel title and 22px page heading tiers. The shared `--space-*` scale counts 4px units.
 Edges come in two tiers: `--border` outlines a surface (cards, inputs, code blocks) and `--separator`
 divides rows inside one; both are set above a 7% black so the 0.5px retina hairline stays visible.
 Shadows are pure black, grays are neutral (no blue cast), radii use `--radius-sm/md/lg` and sizes `--fs-*`.
@@ -104,7 +103,7 @@ file in `scripts/inline-style-baseline.json`; after removing some, lower it with
 **Settings choices.** Config sidebars (Agents, Models, Skills, Plugins and MCP) reuse
 the 8px choice inset, 4px row gap and 5px row radius. Selected and hovered neighbors
 must remain separate; hovering the selected row must preserve its selected fill.
-Segmented controls (mode, language, send shortcut, Diff, scope and file/artifact view mode) share `--segment-*`:
+Segmented controls (mode, language, send shortcut, Diff, scope, task/calendar and file/artifact view mode) share `--segment-*`:
 4px inset and gap (both reference the settings row gap), 5px inner / 9px outer corners,
 and a quiet raised selected surface.
 Their normal height is 32px (24px for small scope controls); coarse pointers retain
@@ -126,7 +125,7 @@ the control. This applies to sidebar chrome buttons, the topbar actions, the pan
 right-panel header row and the file-panel expand button.
 
 **Sidebar.** It runs the full window height. On macOS its header hosts the traffic lights.
-- Header rows (New chat / folder / branch) are flat and full-width, Claude-Desktop style.
+- New Session, the search field and the Tasks / Scheduled / Artifacts group share the tree's 10px inset. The desktop shell alone shows the new-session shortcut. Search remains outside the titlebar drag region.
 - Refresh stays hidden until you hover the folder row.
 - Projects render as a Codex-style tree. Session rows are 28px, matching the view-switcher
   tabs. Project and session rows share one inset pill (10px margin, 8px radius); a project row
@@ -135,7 +134,7 @@ right-panel header row and the file-panel expand button.
   hidden chat glyph in layout so running / unread indicators land in the same slot.
 - The section label ("Projects") is sentence case, 12px semibold, not tracked capitals; row
   titles are Regular (400) even when selected.
-- A selected row has no accent ring: its border blends into the selected background.
+- A selected session has a short inset accent mark, not a ring. Waiting (exclamation), running (spinner) and unread (dot) share the same slot in that order. Folded groups prioritize waiting over running. Run `node e2e/sidebar-workspace.mjs` against synthetic data.
 - A row's "…" menu is always visible on touch devices.
 
 **Topbar.** There is one right-aligned toolbar group (history / branches / more). The "More"
@@ -175,8 +174,7 @@ Windows and a GNOME round close on Linux. Switches and sliders use the shared bl
 when on; buttons keep the neutral accent. Phone and ≤640px picker layouts are untouched.
 ⌘, / Ctrl+, opens it at the last section.
 
-**Chat.** The composer aligns with the message column. Markdown tables wrap within the panel
-instead of scrolling (this reverts upstream #650). While a run is busy, fork/navigate actions
+**Chat.** The composer aligns with the message column. Markdown tables wrap paths and prose within the panel. `MarkdownBody` marks short headings and numeric measurements such as `128 KB` as `data-compact-cell` without changing their text. Only tables too wide for those minimums scroll inside their wrapper. Verify with `node e2e/streaming-markdown.mjs`. While a run is busy, fork/navigate actions
 on user messages are hidden with CSS (`data-session-busy`), not props, so message memoization
 survives.
 

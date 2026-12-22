@@ -10,6 +10,8 @@ export const extensionSource = `export default function (pi) {
         result = await ctx.ui.input("E2E after timeout");
       } else if (mode === "select") {
         result = await ctx.ui.select("E2E select", Array.from({ length: 30 }, (_, i) => "Option " + (i + 1)));
+      } else if (mode === "waiting") {
+        result = await ctx.ui.confirm("E2E waiting", "Approve this change?");
       } else if (mode === "prose") {
         result = await ctx.ui.confirm("E2E prose", "A long sentence that wraps. ".repeat(60));
       } else if (mode === "code") {
@@ -79,6 +81,29 @@ export async function checkExtensionDialogs(page, artifacts, width) {
     await page.keyboard.press("Enter");
     await select.waitFor({ state: "hidden" });
     await finish("select", "Option 30");
+
+    if (width > 600) {
+      // A second window receives the prompt state even when the run stays idle.
+      const observer = await page.context().browser().newPage({ locale: "en-US" });
+      try {
+        await observer.goto(new URL("/", page.url()).href, { waitUntil: "domcontentloaded" });
+        const tasks = observer.locator(".sidebar-tasks-row");
+        await tasks.waitFor();
+        await observer.evaluate(() => localStorage.setItem("pi-web:tasks-mode", "calendar"));
+        const dialog = await start("waiting");
+        const badge = tasks.getByText("1 waiting", { exact: true });
+        await badge.waitFor();
+        await tasks.click();
+        await observer.locator('[aria-labelledby="tasks-waiting"] button:focus').waitFor();
+        assert.equal(await observer.evaluate(() => localStorage.getItem("pi-web:tasks-mode")), "calendar");
+        await dialog.getByRole("button", { name: "Cancel", exact: true }).click();
+        await finish("waiting", "false");
+        await badge.waitFor({ state: "detached" });
+        await observer.locator("#tasks-waiting").waitFor({ state: "detached" });
+      } finally {
+        await observer.close();
+      }
+    }
 
     for (const mode of ["select", "confirm", "input", "editor"]) {
       const dialog = await start(mode);

@@ -736,7 +736,7 @@ export class AgentSessionWrapper {
     return this.isRunning() && this.hasBlockingUiRequest();
   }
 
-  private hasBlockingUiRequest(): boolean {
+  hasBlockingUiRequest(): boolean {
     for (const request of this.pendingUiRequests.values()) {
       if (isBlockingExtensionUiRequest(request as unknown as ExtensionUiRequest)) return true;
     }
@@ -1075,6 +1075,7 @@ export class AgentSessionWrapper {
 
   private notifyAttentionNeeded(request: ExtensionUiRequestBody): void {
     if (this.suppressCompletionNotifications || !BLOCKING_UI_METHODS.has(request.method)) return;
+    notifyRunningChange();
     const prompt = typeof request.title === "string" ? request.title
       : typeof request.message === "string" ? request.message
         : "";
@@ -2821,6 +2822,7 @@ export class AgentSessionWrapper {
     custom.settled = true;
     this.activeCustomUis.delete(id);
     this.pendingUiRequests.delete(id);
+    notifyRunningChange();
     try {
       custom.component.dispose?.();
     } catch {
@@ -2967,6 +2969,7 @@ export class AgentSessionWrapper {
         abortSignal.removeEventListener("abort", onAbort);
         this.pendingUiRequests.delete(id);
         this.pendingUiResponses.delete(id);
+        notifyRunningChange();
         this.emit({ type: "extension_ui_closed", id });
       };
       const settle = (value: T) => {
@@ -3822,6 +3825,8 @@ export async function destroyRpcSessionsForCwd(cwd: string): Promise<number> {
 
 declare global {
   var __piRunningListeners: Set<(ids: string[]) => void> | undefined;
+  // Like the listeners, deduplication must span route bundles (open and answer may be in different ones).
+  var __piLastRunningSnapshot: string | undefined;
 }
 
 function getRunningListeners(): Set<(ids: string[]) => void> {
@@ -3835,26 +3840,34 @@ export function subscribeRunningSessions(listener: (ids: string[]) => void): () 
   return () => { listeners.delete(listener); };
 }
 
-let lastRunningSnapshot = "";
+/** Tasks also lists blocking extension dialogs outside runs. Never stream their contents. */
+export function getWaitingTaskSessionIds(): string[] {
+  const ids = new Set<string>();
+  for (const [id, session] of getRegistry()) {
+    if (session.hasBlockingUiRequest?.() && session.isAlive() && !session.hasSuppressedCompletionNotifications()) {
+      ids.add(session.sessionId || id);
+    }
+  }
+  return [...ids];
+}
 
-/**
- * Recompute the running-session-id set and, if it changed since the last
- * notification, broadcast it to subscribers.
- */
+/** Broadcast changes in running sessions, waiting tasks or the session catalogue. */
 export function notifyRunningChange(): void {
   const listeners = getRunningListeners();
   if (listeners.size === 0) {
     // A future subscriber receives its own initial snapshot. Clear this one so
     // its first state transition cannot match stale state from an old listener.
-    lastRunningSnapshot = "";
+    globalThis.__piLastRunningSnapshot = undefined;
     return;
   }
   const ids = getRunningRpcSessionIds();
   // List changes (including an unpersisted prompt appearing/disappearing)
   // must reach every window even when the running id set stays unchanged.
-  const snapshot = JSON.stringify({ ids: [...ids].sort(), version: getSessionListVersion() });
-  if (snapshot === lastRunningSnapshot) return;
-  lastRunningSnapshot = snapshot;
+  const snapshot = JSON.stringify({
+    ids: [...ids].sort(), waiting: getWaitingTaskSessionIds().sort(), version: getSessionListVersion(),
+  });
+  if (snapshot === globalThis.__piLastRunningSnapshot) return;
+  globalThis.__piLastRunningSnapshot = snapshot;
   for (const listener of listeners) {
     try { listener(ids); } catch { /* ignore listener errors */ }
   }

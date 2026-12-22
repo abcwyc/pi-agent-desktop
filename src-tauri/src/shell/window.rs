@@ -1,8 +1,7 @@
 use std::env;
 
 use tauri::{
-    webview::NewWindowResponse, Manager, Theme, Url, WebviewUrl, WebviewWindow,
-    WebviewWindowBuilder,
+    webview::NewWindowResponse, Manager, Url, WebviewUrl, WebviewWindow, WebviewWindowBuilder,
 };
 
 use super::webview_recovery;
@@ -10,7 +9,7 @@ use super::webview_recovery;
 use super::window_appkit::{self, set_title_keeping_traffic_lights};
 use crate::logging::{desktop_log, since_process_start_ms};
 use crate::native_prefs::{
-    is_inline_frame_document, read_stored_theme, same_origin, theme_bootstrap_script,
+    is_inline_frame_document, native_theme, read_stored_theme, same_origin, theme_bootstrap_script,
 };
 #[cfg(not(target_os = "macos"))]
 use crate::native_prefs::{is_wayland, theme_background_color};
@@ -96,18 +95,13 @@ pub fn build_window(app: &tauri::AppHandle, app_url: Url) -> tauri::Result<Webvi
     // before the page paints — otherwise macOS dark mode flashes a black
     // webview while the user has chosen light mode.
     if let Some(theme) = stored_theme {
-        let tauri_theme = if theme == "dark" {
-            Theme::Dark
-        } else {
-            Theme::Light
-        };
         builder = builder
-            .theme(Some(tauri_theme))
+            .theme(native_theme(theme))
             .initialization_script(theme_bootstrap_script(theme));
         // Skip the native background color on Wayland: it can NULL-deref the
         // GdkSurface during window creation and crash the process.
         #[cfg(not(target_os = "macos"))]
-        if !is_wayland() {
+        if native_theme(theme).is_some() && !is_wayland() {
             builder = builder.background_color(theme_background_color(theme));
         }
     }

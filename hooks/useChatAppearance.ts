@@ -11,12 +11,16 @@ export const CHAT_CONTENT_FONT_SIZE_MIN = 12;
 export const CHAT_CONTENT_FONT_SIZE_MAX = 24;
 export const CHAT_CONTENT_FONT_SIZE_STORAGE_KEY = "pi-chat-content-font-size";
 
+const COMPACT_KEY = "pi-chat-compact";
+
 interface ChatAppearance {
+  compact: boolean;
   width: number;
   fontSize: number;
 }
 
 const DEFAULT_APPEARANCE: ChatAppearance = {
+  compact: false,
   width: CHAT_CONTENT_WIDTH_DEFAULT,
   fontSize: CHAT_CONTENT_FONT_SIZE_DEFAULT,
 };
@@ -44,8 +48,9 @@ function readStoredPreference(key: string): string | null {
   }
 }
 
-function applyAppearance({ width, fontSize }: ChatAppearance): void {
+function applyAppearance({ width, fontSize, compact }: ChatAppearance): void {
   if (typeof document === "undefined") return;
+  document.documentElement.toggleAttribute("data-compact-chat", compact);
   document.documentElement.style.setProperty("--chat-content-max-width", `${width}px`);
   document.documentElement.style.setProperty("--chat-content-font-size", `${fontSize}px`);
 }
@@ -54,6 +59,7 @@ function getSnapshot(): ChatAppearance {
   if (typeof window === "undefined") return DEFAULT_APPEARANCE;
   if (!appearance) {
     appearance = {
+      compact: readStoredPreference(COMPACT_KEY) === "true",
       width: clampChatContentWidth(readStoredPreference(CHAT_CONTENT_WIDTH_STORAGE_KEY)),
       fontSize: clampChatContentFontSize(readStoredPreference(CHAT_CONTENT_FONT_SIZE_STORAGE_KEY)),
     };
@@ -67,25 +73,24 @@ function subscribe(listener: () => void): () => void {
   return () => { listeners.delete(listener); };
 }
 
-function setPreference(key: keyof ChatAppearance, value: number): void {
-  const nextValue = key === "width" ? clampChatContentWidth(value) : clampChatContentFontSize(value);
-  appearance = { ...getSnapshot(), [key]: nextValue };
+const storageKeys = { compact: COMPACT_KEY, width: CHAT_CONTENT_WIDTH_STORAGE_KEY, fontSize: CHAT_CONTENT_FONT_SIZE_STORAGE_KEY };
+
+function setPreference<K extends keyof ChatAppearance>(key: K, value: ChatAppearance[K]): void {
+  appearance = { ...getSnapshot(), [key]: value };
   applyAppearance(appearance);
   try {
-    window.localStorage.setItem(
-      key === "width" ? CHAT_CONTENT_WIDTH_STORAGE_KEY : CHAT_CONTENT_FONT_SIZE_STORAGE_KEY,
-      String(nextValue),
-    );
+    window.localStorage.setItem(storageKeys[key], String(value));
   } catch {
     // Best-effort browser preference persistence.
   }
   listeners.forEach((listener) => listener());
 }
 
-const setWidth = (value: number) => setPreference("width", value);
-const setFontSize = (value: number) => setPreference("fontSize", value);
+const setCompact = (compact: boolean) => setPreference("compact", compact);
+const setWidth = (value: number) => setPreference("width", clampChatContentWidth(value));
+const setFontSize = (value: number) => setPreference("fontSize", clampChatContentFontSize(value));
 
 export function useChatAppearance() {
   const snapshot = useSyncExternalStore(subscribe, getSnapshot, () => DEFAULT_APPEARANCE);
-  return { ...snapshot, setWidth, setFontSize };
+  return { ...snapshot, setWidth, setFontSize, setCompact };
 }

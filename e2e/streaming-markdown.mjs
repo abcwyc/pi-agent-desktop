@@ -143,6 +143,53 @@ try {
     await page.close();
   }
 
+  // Reproduce a narrow conversation next to the file workbench, not just a narrow window.
+  for (const [width, theme] of [[820, "light"], [436, "dark"], [280, "light"]]) {
+    const page = await pageFor();
+    await page.evaluate(({ width, theme }) => {
+      document.documentElement.classList.toggle("dark", theme === "dark");
+      document.querySelector(".markdown-body").style.width = `${width}px`;
+    }, { width, theme });
+    const report = [
+      "## 项目文件概览", "", "本次检查涉及 **配置文件** 和 `sessionStore`。以下是各文件的用途。", "",
+      "| 文件 | 大小 | 说明 |", "| --- | ---: | --- |",
+      `| ${"workspace-".repeat(8)}config.json | 128 KB | ${"记录当前工作区的配置和历史版本。".repeat(4)} |`,
+      "| README.md | **1.5 MiB** | 项目说明与快速开始 |", "",
+      "### 验证步骤", "", "- 读取配置并核对版本。", "- 检查测试输出。", "",
+      "```typescript", `const name = '${"workspace-".repeat(12)}';`, "```",
+    ].join("\n");
+    for (const streaming of [true, false]) {
+      await set(page, report, streaming);
+      await page.locator("tbody tr").nth(1).waitFor();
+      const layout = await page.locator(".markdown-body").evaluate(body => {
+        const table = body.querySelector(".markdown-table-wrap");
+        const lines = [...body.querySelectorAll("tr > :nth-child(2)")].map(cell => {
+          const range = document.createRange();
+          range.selectNodeContents(cell);
+          return Math.round(range.getBoundingClientRect().height / parseFloat(getComputedStyle(cell).lineHeight));
+        });
+        return { lines, tableOverflow: table.scrollWidth - table.clientWidth, overflow: body.scrollWidth - body.clientWidth };
+      });
+      if (!streaming) await page.locator(".markdown-body").screenshot({path:`${out}/reading-${theme}-${width}.png`});
+      assert.deepEqual(layout.lines, [1, 1, 1], `size header and amounts at ${width}px (streaming=${streaming})`);
+      assert.ok(layout.tableOverflow <= 1 && layout.overflow <= 1, JSON.stringify(layout));
+    }
+    const wrap = page.locator(".markdown-code-action[aria-pressed]");
+    if (await wrap.getAttribute("aria-pressed") === "true") await wrap.click();
+    assert.equal(await wrap.getAttribute("aria-pressed"), "false");
+    await wrap.click();
+    assert.equal(await wrap.getAttribute("aria-pressed"), "true");
+    assert.ok(await page.locator(".markdown-code-body pre").evaluate(el => el.scrollWidth <= el.clientWidth + 1));
+    if (width === 280) {
+      await set(page, "| 指标 | 一月 | 二月 | 三月 | 四月 |\n|---|---|---|---|---|\n| 大小 | 128 MiB | 256 MiB | 512 MiB | 1024 MiB |", false);
+      assert.ok(await page.locator(".markdown-body").evaluate(body => {
+        const table = body.querySelector(".markdown-table-wrap");
+        return table.scrollWidth > table.clientWidth && body.scrollWidth <= body.clientWidth + 1;
+      }), "a wide table scrolls locally, not the whole reply");
+    }
+    await page.close();
+  }
+
   const page = await pageFor();
   for (const text of [
     "[manual][ref]\n\n[ref]: https://example.com",

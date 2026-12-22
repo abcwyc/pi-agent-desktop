@@ -61,18 +61,22 @@ function ensureState(): ThemeState {
   // the theme stored in the app config, which can disagree with this origin's
   // localStorage (another server port, a dev build, an interrupted toggle).
   // Align it once with what the page actually shows.
-  void persistNativeTheme(theme);
+  void persistNativeTheme(preference);
   return state;
 }
 
-// The desktop shell mirrors the resolved theme into its config via the
+// Mirror the preference, not the resolved colour: forcing a native appearance
+// also changes what WKWebView reports for prefers-color-scheme. The shell uses
 // `set_ui_theme` command: the packaged server's port (and therefore the
 // WebView origin, and therefore localStorage) can change between cold starts.
-async function persistNativeTheme(theme: ResolvedTheme): Promise<void> {
+async function persistNativeTheme(preference: ThemePreference): Promise<void> {
   if (!isTauriDesktop()) return;
   try {
     const { invoke } = await import("@tauri-apps/api/core");
-    await invoke("set_ui_theme", { theme: theme === "dark" ? "dark" : "light" });
+    if (state?.preference !== preference) return;
+    await invoke("set_ui_theme", { theme: preference });
+    // Switching back to System can change the media query after the click.
+    if (preference === "auto") syncAutoThemeFromSystem();
   } catch {
     // Tauri IPC may not be ready on the very first tick; next toggle retries.
   }
@@ -81,7 +85,6 @@ async function persistNativeTheme(theme: ResolvedTheme): Promise<void> {
 function setThemeState(preference: ThemePreference, theme: ResolvedTheme, persist: boolean): void {
   applyDomTheme(theme);
   if (persist) {
-    void persistNativeTheme(theme);
     try {
       setPref(APP_PREF_KEYS.theme, preference);
     } catch {
@@ -89,6 +92,7 @@ function setThemeState(preference: ThemePreference, theme: ResolvedTheme, persis
     }
   }
   state = { preference, theme };
+  if (persist) void persistNativeTheme(preference);
   emit();
 }
 
@@ -98,8 +102,6 @@ function syncAutoThemeFromSystem(): void {
   const theme = getSystemTheme();
   if (theme === current.theme) return;
   setThemeState("auto", theme, false);
-  // "Follow system" switching the page must switch the native window with it.
-  void persistNativeTheme(theme);
 }
 
 function ensureSystemListener(): void {

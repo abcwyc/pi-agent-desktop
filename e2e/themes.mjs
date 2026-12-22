@@ -15,8 +15,12 @@ function parseColor(value) {
   const text = value.trim();
   if (text === "transparent") return [0, 0, 0, 0];
   if (text.startsWith("#")) {
-    const digits = text.length === 4 ? [...text.slice(1)].map((digit) => digit + digit).join("") : text.slice(1);
-    return [...digits.match(/../g).map((part) => parseInt(part, 16)), 1];
+    // Next's CSS optimizer can emit #RGBA or #RRGGBBAA for translucent tokens.
+    const hex = text.slice(1);
+    assert.match(hex, /^(?:[\da-f]{3,4}|[\da-f]{6}|[\da-f]{8})$/i, `Unsupported color token: ${value}`);
+    const digits = hex.length <= 4 ? [...hex].map(digit => digit + digit).join("") : hex;
+    const [r, g, b, alpha = 255] = digits.match(/../g).map(part => parseInt(part, 16));
+    return [r, g, b, alpha / 255];
   }
   const match = text.match(/^rgba?\(([^)]+)\)$/);
   assert.ok(match, `Unsupported color token: ${value}`);
@@ -29,7 +33,7 @@ function composite(color, base) {
   return [0, 1, 2].map((i) => [r, g, b][i] * a + base[i] * (1 - a));
 }
 
-function contrast(a, b, baseToken) {
+export function contrast(a, b, baseToken) {
   const base = composite(parseColor(baseToken), [255, 255, 255]);
   const resolve = (token) => composite(parseColor(token), base);
   const luminance = (rgb) => {
@@ -93,7 +97,8 @@ export async function checkThemes({ browser, base }) {
           // docs/native-theme.md: text-dim is the one token held to a 3:1 floor (timestamps,
           // tags); everything else is body text and must meet the 4.5:1 AA ratio.
           const floor = foreground === "text-dim" ? 3 : 4.5;
-          assert.ok(contrast(colors[foreground], colors[background], colors.bg) >= floor, `${theme}: ${foreground} on ${background} must reach ${floor}:1`);
+          const ratio = contrast(colors[foreground], colors[background], colors.bg);
+          assert.ok(ratio >= floor, `${theme}: ${foreground} on ${background} is ${ratio.toFixed(2)}:1, expected at least ${floor}:1`);
         }
       }
       for (const background of ["accent", "accent-hover"]) {
@@ -148,10 +153,10 @@ export async function checkThemes({ browser, base }) {
           .map((key) => [key, style.getPropertyValue(`--${key}`).trim()]));
       });
       assert.deepEqual(darkSurfaces, {
-        bg: "#19191a", "workbench-bg": "#242424",
-        "surface-elevated": "#262626", "menu-selection-color": darkSurfaces["menu-selection-color"],
+        bg: "#15171b", "workbench-bg": "#1b1d22",
+        "surface-elevated": "#1b1d22", "menu-selection-color": darkSurfaces["menu-selection-color"],
       }, "The palette keeps its neutral graphite surfaces in dark mode");
-      assert.ok(["#6b93ff", "AccentColor"].includes(darkSurfaces["menu-selection-color"]), "Selection colour is the system accent or its blue fallback");
+      assert.ok(["#9aacff", "AccentColor"].includes(darkSurfaces["menu-selection-color"]), "Selection colour is the system accent or its blue fallback");
     }
     assert.deepEqual(errors, []);
     console.log(`PASS ${width}px: palettes, contrast, persistence, system preference, keyboard navigation`);
@@ -160,7 +165,7 @@ export async function checkThemes({ browser, base }) {
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  const browser = await chromium.launch();
+  const browser = await chromium.launch({ channel: process.env.E2E_BROWSER_CHANNEL });
   try {
     await checkThemes({ browser, base: process.env.E2E_BASE_URL || "http://127.0.0.1:30141" });
   } finally {

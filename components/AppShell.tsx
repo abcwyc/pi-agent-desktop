@@ -9,6 +9,7 @@ import { useEditHistoryShortcut } from "@/hooks/useEditHistoryShortcut";
 import { useNativeAppMenu } from "@/hooks/useNativeAppMenu";
 import { selectProjectDirectoryNative } from "./ProjectPicker";
 import { SessionSidebar } from "./SessionSidebar";
+import type { RecentWork } from "./recent-work";
 import { ChatWindow } from "./ChatWindow";
 import { AppNoticeShelf } from "./AppNoticeShelf";
 import { appNotify, updateAppNotice } from "@/lib/notification-store";
@@ -216,6 +217,7 @@ export function AppShell() {
   // The Scheduled and Artifacts pages cover the chat area without unmounting
   // it, so the open session keeps its state. At most one is open (`?view=`).
   const [workspaceView, setWorkspaceView] = useState<WorkspaceView>(() => parseWorkspaceView(searchParams?.get("view")));
+  const [taskSessionId, setTaskSessionId] = useState<string | null>(null);
   const tasksOpen = workspaceView === "tasks";
   const scheduledOpen = workspaceView === "scheduled";
   const artifactsOpen = workspaceView === "artifacts";
@@ -248,6 +250,7 @@ export function AppShell() {
   const [changesCount, setChangesCount] = useState(0);
   const [changesCollapsed, setChangesCollapsed] = useState(true);
   const [sessionCatalog, setSessionCatalog] = useState<SessionInfo[]>([]);
+  const [recentWork, setRecentWork] = useState<RecentWork | null>(null);
   const [availableProjectRoots, setAvailableProjectRoots] = useState<string[]>([]);
   const handleSessionsChange = useCallback((sessions: SessionInfo[]) => {
     setSessionCatalog(sessions);
@@ -775,6 +778,7 @@ export function AppShell() {
 
   // Files unmount when inactive; workspace terminals stay mounted until closed.
   const [fileTabs, setFileTabs] = useState<Tab[]>([]);
+  const [modelSettingsSlot, setModelSettingsSlot] = useState<HTMLDivElement | null>(null);
   const [reviewShortcutSlot, setReviewShortcutSlot] = useState<HTMLDivElement | null>(null);
   const [executionSlot, setExecutionSlot] = useState<HTMLDivElement | null>(null);
   const [reviewSlot, setReviewSlot] = useState<HTMLDivElement | null>(null);
@@ -1248,7 +1252,10 @@ export function AppShell() {
 
   const handleSelectSession = useCallback((session: SessionInfo, isRestore = false, entryId?: string, blockIndex?: number) => {
     // Picking a session means leaving Scheduled / Artifacts; a cold-start restore must not.
-    if (!isRestore) setWorkspaceView(null);
+    if (!isRestore) {
+      setWorkspaceView(null);
+      setTaskSessionId(null);
+    }
     setNewSessionWorkspaceKind(
       session.workspaceKind
       ?? (chatWorkspaceCwd && session.cwd === chatWorkspaceCwd ? "chat" : "project"),
@@ -1283,6 +1290,7 @@ export function AppShell() {
       const sameProject =
         workspaceKeyOf(selectedSession) === workspaceKeyOf(session);
       if (selectedSession.id === session.id && sameProject) {
+        if (pageOpenRef.current) router.replace(`?session=${encodeURIComponent(session.id)}`, { scroll: false });
         if (isMobile) setSidebarOpen(false);
         return;
       }
@@ -1329,6 +1337,7 @@ export function AppShell() {
     const resolvedWorkspaceKind = workspaceKind
       ?? (chatWorkspaceCwd && cwd === chatWorkspaceCwd ? "chat" : newSessionWorkspaceKind);
     setWorkspaceView(null);
+    setTaskSessionId(null);
     invalidateWorkspaceRestore();
     setNewSessionWorkspaceKind(resolvedWorkspaceKind);
     // "New task" is an explicit reset. A cwd-based blank-task draft would
@@ -1519,12 +1528,13 @@ export function AppShell() {
       .catch(() => {});
   }, []);
 
-  const handleOpenSession = useCallback(async (sessionId: string, entryId?: string) => {
+  const handleOpenSession = useCallback(async (sessionId: string, entryId?: string, fromTasks = false) => {
     // Prefer the catalogue the sidebar already delivered: selecting from it
     // avoids a full detail round trip just to obtain the SessionInfo.
     const catalogued = sessionCatalog.find((s) => s.id === sessionId);
     if (catalogued && !catalogued.transient) {
       handleSelectSession(catalogued, false, entryId);
+      if (fromTasks) setTaskSessionId(sessionId);
       return;
     }
     try {
@@ -1532,6 +1542,7 @@ export function AppShell() {
       const data = await response.json() as { info?: SessionInfo; error?: string };
       if (!response.ok || !data.info) throw new Error(data.error ?? `HTTP ${response.status}`);
       handleSelectSession(data.info, false, entryId);
+      if (fromTasks) setTaskSessionId(sessionId);
     } catch (error) {
       console.error("[pi-web] failed to open session:", error instanceof Error ? error.message : error);
     }
@@ -1545,7 +1556,13 @@ export function AppShell() {
       router.replace(`?view=${view}`, { scroll: false });
     }
   }, [isMobile, router]);
-  const handleOpenTasks = useCallback(() => openWorkspaceView("tasks"), [openWorkspaceView]);
+  const [waitingTasksKey, setWaitingTasksKey] = useState("[]");
+  const [tasksFocus, setTasksFocus] = useState({ waiting: false, seq: 0 });
+  const handleOpenTasks = useCallback((waiting: boolean) => {
+    // A waiting badge is a one-time shortcut, not a change to the preferred list/calendar mode.
+    setTasksFocus((current) => ({ waiting, seq: current.seq + (waiting ? 1 : 0) }));
+    openWorkspaceView("tasks");
+  }, [openWorkspaceView]);
   // The task the Scheduled page opens on; null opens its list. Bumped per open so
   // picking the same task again from the Tasks calendar still remounts on it.
   const [scheduledFocus, setScheduledFocus] = useState<{ taskId: string; seq: number } | null>(null);
@@ -2104,6 +2121,13 @@ export function AppShell() {
     activeNewSessionDraftKeyRef.current = newSessionDraftKey;
   }, [newSessionDraftKey]);
   const showChat = selectedSession !== null || effectiveNewSessionCwd !== null;
+  const fromTasks = selectedSession?.id === taskSessionId;
+  const returnToChat = () => {
+    setWorkspaceView(null);
+    const url = selectedSession ? `?session=${encodeURIComponent(selectedSession.id)}`
+      : effectiveNewSessionCwd ? `?cwd=${encodeURIComponent(effectiveNewSessionCwd)}` : window.location.pathname;
+    router.replace(url, { scroll: false });
+  };
   const projectTrustCwd = isChatWorkspaceActive
     ? null
     : selectedSession?.cwd ?? effectiveNewSessionCwd;
@@ -2238,6 +2262,8 @@ export function AppShell() {
       : showChat
         ? translate(isChatWorkspaceActive ? "sidebar.newChatTitle" : "appshell.newTask")
         : PRODUCT_NAME;
+  const showProjectCrumb = !pageOpen && !isChatWorkspaceActive && Boolean(activeCwdName);
+  const topBarBranch = showProjectCrumb ? selectedSession?.branch : undefined;
   const topBarSubtitle = pageOpen
     ? ""
     : isChatWorkspaceActive
@@ -2251,23 +2277,9 @@ export function AppShell() {
 
   useEffect(() => keepDocumentTitle(document, windowTitle), [windowTitle]);
 
-  // Settings + collapse controls at the sidebar's own top-right (Claude Desktop
-  // style). When the sidebar is closed, the topbar shows a reopen button.
   const sidebarHeaderControls = (
     <>
-      <button
-        type="button"
-        className="sidebar-chrome-button"
-        onClick={openSettingsAtLastSection}
-        title={translate("common.settings")}
-        aria-label={translate("common.settings")}
-        aria-haspopup="dialog"
-      >
-        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-          <circle cx="12" cy="12" r="3" />
-          <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z" />
-        </svg>
-      </button>
+      {!desktopChrome.isMacOS && <span className="sidebar-brand"><span aria-hidden="true" />Pi Agent</span>}
       <button
         className="sidebar-chrome-button"
         onClick={handleSidebarToggle}
@@ -2300,7 +2312,10 @@ export function AppShell() {
         onBackgroundTaskDone={handleBackgroundTaskDone}
         onRunningSessionIdsChange={handleRunningSessionIdsChange}
         onSessionsChange={handleSessionsChange}
+        recentCwd={selectedSession ? null : effectiveNewSessionCwd}
+        onRecentWork={setRecentWork}
         onOpenTasks={handleOpenTasks}
+        onWaitingTasksChange={setWaitingTasksKey}
         tasksOpen={tasksOpen}
         onOpenScheduled={handleOpenScheduled}
         scheduledOpen={scheduledOpen}
@@ -2308,6 +2323,20 @@ export function AppShell() {
         artifactsOpen={artifactsOpen}
         onChatWorkspaceCwdChange={setChatWorkspaceCwd}
       />
+      <button
+        type="button"
+        className="sidebar-header-row sidebar-settings"
+        onClick={openSettingsAtLastSection}
+        title={translate("common.settings")}
+        aria-label={translate("common.settings")}
+        aria-haspopup="dialog"
+      >
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+          <circle cx="12" cy="12" r="3" />
+          <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z" />
+        </svg>
+        {translate("common.settings")}
+      </button>
     </>
   );
 
@@ -2594,50 +2623,38 @@ export function AppShell() {
               </svg>
             </button>
           )}
-          <div className="app-topbar-title" title={topBarTitle}>
-            <span>{topBarTitle}</span>
-            <small>{topBarSubtitle}</small>
+          <div className="app-topbar-title" title={topBarTitle} data-project={showProjectCrumb || undefined}>
+            {topBarSubtitle && <small title={topBarSubtitle}>
+              {showProjectCrumb && <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinejoin="round" aria-hidden="true"><path d="M3 6a2 2 0 0 1 2-2h5l2 3h7a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" /></svg>}
+              <bdi>{topBarSubtitle}</bdi>
+              {showProjectCrumb && <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><path d="m9 5 7 7-7 7" /></svg>}
+            </small>}
+            <span dir="auto">{topBarTitle}</span>
           </div>
-          {showChat && !pageOpen && projectTrust?.requiresTrust && !projectTrust.trusted && (
-            <button
-              type="button"
-              onClick={() => {
-                setProjectTrustError(null);
-                setProjectTrustDialogOpen(true);
-              }}
-              title={translate("trust.resourcesNotLoaded")}
-              aria-label={translate("trust.resourcesNotLoaded")}
-              style={{
-                position: "relative",
-                display: "flex",
-                alignItems: "stretch",
-                flex: 1,
-                minWidth: 0,
-                height: "100%",
-              }}
-            >
-              <svg
-                width="13"
-                height="13"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                aria-hidden="true"
-              >
-                <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10Z" />
-                <path d="M12 8v4" />
-                <path d="M12 16h.01" />
-              </svg>
-              {/* One line: with the terminal switch beside the open panel's toggle, a narrow column
-                  wrapped it into two. */}
-              {!isMobile && <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{translate("trust.resourcesNotLoaded")}</span>}
-            </button>
+          {pageOpen && (
+            <div className="app-topbar-actions">
+              <button type="button" className="native-toolbar-button workspace-return" onClick={returnToChat}>
+                <span aria-hidden="true">‹</span>{translate("execution.return")}
+              </button>
+            </div>
           )}
           {showChat && !pageOpen && (
             <div className="app-topbar-actions" style={{ display: "flex", alignItems: "stretch", height: "100%" }}>
+              {fromTasks && (
+                <button type="button" className="native-toolbar-button workspace-return" onClick={() => handleOpenTasks(tasksFocus.waiting)}
+                  title={translate("tasks.back")} aria-label={translate("tasks.back")}>
+                  <span aria-hidden="true">‹</span>{!isMobile && translate("tasks.back")}
+                </button>
+              )}
+              {topBarBranch && (
+                <span className="workbench-branch" title={`${translate("session.gitBranch")}: ${topBarBranch}`}>
+                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" aria-hidden="true">
+                    <circle cx="6" cy="5" r="2.5" /><circle cx="6" cy="19" r="2.5" /><circle cx="18" cy="6" r="2.5" />
+                    <path d="M6 7.5v9m12-8c0 6-12 1-12 8" />
+                  </svg>
+                  <bdi>{topBarBranch}</bdi>
+                </span>
+              )}
               {selectedSession && !isChatWorkspaceActive && (
                 <button type="button" className="native-toolbar-button workbench-overview-toggle"
                   aria-label={translate("execution.title")} title={translate("execution.title")}
@@ -3278,6 +3295,8 @@ export function AppShell() {
             <ChatWindow
               key={sessionKey}
               session={selectedSession}
+              onBackToTasks={fromTasks ? undefined : () => handleOpenTasks(true)}
+              workspacePageOpen={pageOpen}
               executionTarget={rightPanelOpen && activeFileTabId === EXECUTION_TAB && executionSlot && !isChatWorkspaceActive ? {
                 slot: executionSlot, members: sessionCatalog, runningIds: runningSessionIds,
                 onSelect: (child) => { handleSelectSession(child); handleRightPanelClose(); },
@@ -3299,6 +3318,7 @@ export function AppShell() {
               initialScrollPosition={selectedSession ? sessionScrollPositionsRef.current.get(selectedSession.id) ?? null : null}
               onScrollPositionChange={handleSessionScrollPositionChange}
               sessionRunning={Boolean(selectedSession && runningSessionIds.has(selectedSession.id))}
+              recentWork={recentWork}
               newSessionCwd={effectiveNewSessionCwd}
               newSessionDraftKey={newSessionDraftKey}
               onAgentEnd={handleAgentEnd}
@@ -3310,6 +3330,7 @@ export function AppShell() {
               workspaceUnavailable={unavailableWorkspace}
               onRecheckWorkspace={recheckWorkspace}
               chatInputRef={chatInputRef}
+              modelSettingsSlot={modelSettingsSlot}
               conversationNavigatorEnabled={!rightPanelOpen}
               onBranchDataChange={isChatWorkspaceActive ? undefined : handleBranchDataChange}
               onSystemPromptChange={handleSystemPromptChange}
@@ -3379,9 +3400,12 @@ export function AppShell() {
 
         {tasksOpen && (
           <TasksView
+            key={tasksFocus.seq}
+            focusWaiting={tasksFocus.waiting}
+            waitingTasksKey={waitingTasksKey}
             sessions={sessionCatalog}
             runningSessionIds={runningSessionIds}
-            onOpenSession={(sessionId, entryId) => void handleOpenSession(sessionId, entryId)}
+            onOpenSession={(sessionId, entryId) => void handleOpenSession(sessionId, entryId, true)}
             onOpenScheduledTask={handleOpenScheduledTask}
           />
         )}

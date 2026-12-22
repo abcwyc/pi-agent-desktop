@@ -500,6 +500,23 @@ test("an extension message keeps its line breaks and indents, as pi's TUI prints
   assert.match(html, /├─ step one<br\/>/);
 });
 
+test("compact table cells keep short headers and measurements intact without rewriting text", () => {
+  const table = [
+    "| 文件 | 大小 | Longer description |", "| --- | --- | --- |",
+    "| report.md | **1.5 MiB** | 128 KB of text |",
+    "| src/very-long-path/file.json | 128 KB | 12,345 ms |",
+    "| README.md | 1024 | 99.5% |",
+  ].join("\n");
+  const html = renderMarkdown(table);
+  assert.match(html, /<th data-compact-cell="true">大小<\/th>/);
+  assert.match(html, /<th>Longer description<\/th>/);
+  assert.match(html, /<td data-compact-cell="true"><strong>1.5 MiB<\/strong><\/td>/);
+  for (const text of ["128 KB", "12,345 ms", "1024", "99.5%"])
+    assert.ok(html.includes(`<td data-compact-cell="true">${text}</td>`));
+  assert.match(html, /<td>128 KB of text<\/td>/);
+  assert.match(html, /<td>src\/very-long-path\/file.json<\/td>/);
+});
+
 test("quotes, lists and tables take their own direction without flipping the message (#1895)", () => {
   const html = renderMarkdown("> سلام!\n\nEnglish explanation.\n\n1. اول\n\n| ستون |\n| --- |\n| مقدار |");
   assert.match(html, /^<div class="markdown-body markdown-bidi"><blockquote dir="auto">/);

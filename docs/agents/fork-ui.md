@@ -56,6 +56,15 @@ optimistic/delivered/history updates, real ChatInput text/attachment admission,
 cancel, edit drafts and resend without a model call.
 This is a MessageView integration replay, not a full authenticated SSE round trip.
 
+## New-session suggestions (#331)
+
+Only the empty main composer gets `showStarters` from `ChatWindow`. `ComposerStarters` in
+`components/NewSessionWelcome.tsx` offers project prompts or general writing prompts (Chats
+and the no-tools preset). Picking one fills the current draft, never sends it or changes tool
+permissions. Keep the guard against draft changes, IME input and pending image imports; the
+usual editor effects handle sizing and persistence. The wave and suggestions yield to a phone
+keyboard. Run `E2E_BROWSER_CHANNEL=chrome node e2e/composer-starters.mjs` with installed Chrome.
+
 ## Composer input history (↑)
 
 `lib/composer-history.ts` builds the ↑ menu from the transcript. Each entry keeps
@@ -181,6 +190,10 @@ Pinned and archived sessions and chats, pinned projects and archived projects ar
 - Migration (`lib/session-ui-legacy.ts`): the sidebar reads an older build's keys (`pi-web:pinned-sessions`, `pinned-chats`, `archived-sessions`, `archived-chats`, `pinned-projects`, `archived-projects`) at mount and shows them merged with the server state, so nothing flashes. Once the hook is `synced` it sends them (pins first, then archives, so a row that was both stays archived) and removes the keys only when every write landed; a failure leaves them for the next launch. Another origin's leftover keys migrate again when that origin is used, which can bring back a pin removed elsewhere; losing pins was the worse failure.
 - Other windows: the `/api/agent/running/events` frames carry `sessionUiStateRevision` for `noteRevision()`, and a window refetches when it becomes visible.
 
+## Local settings filters (#331)
+- `ConfigListFilter` narrows Skills, Plugins, Sub-agents and MCP rows by explicit names only, never paths, URLs, commands, prompt contents or credentials. Plugin discovery and skill installation searches are separate. Selection, profile precedence, MCP notices, totals and detail edits use the unfiltered data.
+- While a query is active, group headings show match counts instead of switches and plugin Update all waits for a clear filter. Individual controls retain all existing trust and busy checks. Escape clears a nonempty filter outside IME composition. See `e2e/settings-controls.mjs`.
+
 ## Plugins and skills
 - `/api/plugins` uses pi's `SettingsManager` + `DefaultPackageManager` for global/project package install, remove, update, enable, and disable. Disabling writes empty `extensions/skills/prompts/themes` arrays for that package entry.
 - `/api/skills` uses `DefaultResourceLoader` so settings paths, package skills, and project `.agents/skills` are listed the same way the runtime sees them.
@@ -198,6 +211,23 @@ Pinned and archived sessions and chats, pinned projects and archived projects ar
 - A signed desktop update installs and relaunches the app, so `AppUpdatesSection` reports `busy` up to `SettingsPanel`, which keeps backdrop clicks and Escape from dismissing the dialog mid-upgrade. That is the reason for the `onBusyChange` prop; don't drop it when refactoring the panel.
 - `UpdateReminder` opens the panel at `general`, where the update status now lives. `components/fork-extractions.test.mjs` pins that the update/desktop code stays in those fork-owned files instead of being regrouped into `SettingsPanel.tsx`.
 
+### Resource pages and search (#331)
+
+- Keep the seven routes. The prototype’s notifications and permissions are search aliases for the existing completion sound and Chats tool list, not new global policies. Project tools still belong to the composer. The Appearance previews are decorations inside the three real mode radios; System previews the OS preference.
+- Resource pages share a desktop introduction and the existing `ConfigSplitView`. Phones use the home descriptions and drill-down instead. Keep the add action before the filter in DOM and tab order. `ConfigSidebarText.summary` sits outside `.config-sidebar-text` so the phone detail title stays the name alone. Show transport only for MCP subtitles, never configuration values, and never index resource subtitles in Settings search.
+
+`SettingsSearch` lives in the desktop caption row or the phone's home list, outside the roving section navigation. Search indexes translated labels and aliases, never form values or credentials. Selecting a result reuses section activation and phone history; match the destination only inside the visible section host after React commits, and focus the row rather than activating a control. `AppCombobox.onPickOption` accepts prefiltered navigation results; omitting it keeps the free-text behavior of worktree completion. `E2E_BROWSER_CHANNEL=chrome node e2e/settings-controls.mjs` checks navigation without calling live services.
+
+## Workspace chrome and conversation (#331)
+
+The topbar uses the available chat column, not window width, to show the project breadcrumb, the catalogue branch and a direct Execution overview toggle. Chats never render project identifiers here. More remains available on small screens. The overview defaults to 360px and has its own resize preference; switching back to a file restores the file workbench width. Keep both in the same viewer slot and only attach the active resizer.
+
+Text answers show the app name, model and available time together. Tool steps keep the existing compact model label. The main composer groups its controls under the editor inside the same card; Send/Stop is still outside the collapsible controls. When the mobile keyboard opens, keep an open model picker reachable and otherwise return Send to the editor row. Check `e2e/execution-overview.mjs`, `e2e/composer-starters.mjs` and `e2e/composer-outbox.mjs`.
+
+## Recent work (#331)
+
+The fresh main composer shows up to three recent session roots below the starters. `SessionSidebar` derives them from its catalogue, the synced archive and the existing running/waiting sets, independently of sidebar search or folds. `recent-work.ts` uses the current project root (including worktrees) or the server's chat identity. Never list scheduled, nested, transient, archived or pending rows. Idle rows show time, not inferred completion. Reuse `handleOpenSession`, never start a prompt.
+
 ## Execution overview (#331)
 
 More → Execution overview opens a transient project viewer tab. Never persist it as a file. The portal target must stay empty in AppShell: removing fallback text there can clear the portal's first render. ChatWindow supplies the selected session's existing stream, turn anchors and dialogs, not a second SSE connection. The timer measures local observation only. The latest loaded turn counts results and live top-level calls once per ID; a call with no result or live event is not counted. Only successful `update_plan` calls with a structured `plan` list produce a checklist; the client neither installs a tool nor infers progress from prose. Child rows show direct subagents for the session, not side chats or only those from this turn.
@@ -209,6 +239,8 @@ Plan segments reflect individual reported steps. File rows use the same successf
 Run `E2E_BROWSER_CHANNEL=chrome node e2e/execution-overview.mjs` against the running dev server; the browser intercepts API requests and uses synthetic sessions.
 
 ## Per-turn summaries and review (#331)
+
+The workspace pages (`TasksView`, `ScheduledView` and `ArtifactsView`) keep list state separate from runtime state: task and schedule filters only narrow rendered rows, run history refreshes supersede pagination responses, and artifact search/filter reloads never change preview sandbox rules. Tasks expose waiting/running/recent status with stopped and failed outcomes, Scheduled exposes task and loaded-run filters with retryable history, and Artifacts keeps selected previews visible with an outside-results notice and a reset action. `e2e/workspace-pages.mjs` covers 1280px (light, zh-CN), 390px (dark, en) and 320px (dark, zh-TW).
 
 `ChatWindow` renders `tasks/TurnSummary` under each fully loaded project turn with tool activity and a persisted terminal assistant entry. Reconstruct cards from the loaded branch using `getTurnAnchors`; a busy tail suppresses only its own card. Never append synthetic summary entries to the session. The execution overview reads only the last anchor, not the last available summary. A single session/entry key owns the viewer review bar even when multiple turns edited the same file. Count confirmed results separately from proposals, sum only recorded assistant model costs (unknown for missing or zero pricing), and measure only from a stored user timestamp to the last request time plus its recorded duration. Stop, errors and truncation are not a successful completion. `extractTurnWrittenFiles` receives only this turn's calls and final results. The review defaults to recorded writes, replacements and applied patches in call order. The workspace toggle loads current Git diffs on demand, which may include edits from other turns. File titles open the existing viewer with its normal source fallback and file authorization. Manual checks belong to the mounted session and final entry only, not a persisted approval of any version of the file.
 

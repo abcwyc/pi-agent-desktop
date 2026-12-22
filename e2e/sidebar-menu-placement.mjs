@@ -25,7 +25,7 @@ const server = createServer((req,res) => {
 });
 await new Promise(resolve => server.listen(0,"127.0.0.1",resolve));
 const base = `http://127.0.0.1:${server.address().port}`;
-const browser = await chromium.launch();
+const browser = await chromium.launch({ channel: process.env.E2E_BROWSER_CHANNEL });
 
 /** The menu must sit fully inside the window, and it must open upward when
  *  the space below its anchor cannot hold it. */
