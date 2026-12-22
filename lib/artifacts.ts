@@ -51,7 +51,9 @@ export interface ArtifactEntry {
 const OPEN_RE = /^ {0,3}:::artifact[ \t]*\{(.*)\}[ \t]*$/;
 const CLOSE_RE = /^ {0,3}:::[ \t]*$/;
 const FENCE_OPEN_RE = /^ {0,3}(`{3,}|~{3,})(.*)$/;
-const ATTRIBUTE_RE = /([A-Za-z][\w-]*)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"']+))/g;
+// Models writing Chinese sometimes open a value with a curly quote and close it
+// with either kind (`title=“Report"`).
+const ATTRIBUTE_RE = /([A-Za-z][\w-]*)\s*=\s*(?:"([^"]*)"|'([^']*)'|[“”]([^"“”]*)["“”]|([^\s"']+))/g;
 
 const TYPE_ALIASES: Record<string, ArtifactType> = {
   html: "html",
@@ -85,7 +87,7 @@ const TYPE_LANG: Record<Exclude<ArtifactType, "code" | "react">, string> = {
 export function parseArtifactAttributes(raw: string): Record<string, string> {
   const attributes: Record<string, string> = {};
   for (const match of raw.matchAll(ATTRIBUTE_RE)) {
-    attributes[match[1].toLowerCase()] = match[2] ?? match[3] ?? match[4] ?? "";
+    attributes[match[1].toLowerCase()] = match[2] ?? match[3] ?? match[4] ?? match[5] ?? "";
   }
   return attributes;
 }

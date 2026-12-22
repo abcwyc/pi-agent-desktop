@@ -64,7 +64,7 @@ const SNIPPET_CONTEXT = 80;
 // The SDK writes `type`, `id`, `parentId` first; enough for the branch walk.
 const ENTRY_PREFIX_RE = /^\{"type":"([^"\\]+)","id":"([^"\\]+)","parentId":(?:null|"([^"\\]*)")/;
 /** Bump when IndexedArtifact or the parser's output changes; older files are ignored. */
-const PERSIST_VERSION = 3;
+const PERSIST_VERSION = 4;
 const PERSIST_DELAY_MS = 2_000;
 
 export interface IndexedArtifactVersion {

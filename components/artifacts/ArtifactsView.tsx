@@ -551,6 +551,7 @@ export function ArtifactsView({ runningCount, onOpenInConversation, onContinueIn
             {currentArtifact && <div className="artifacts-detail-body">
               <ArtifactView
                 key={selectedKey}
+                sessionId={currentArtifact.sessionId}
                 identifier={currentArtifact.identifier}
                 title={currentArtifact.title}
                 versions={versions}

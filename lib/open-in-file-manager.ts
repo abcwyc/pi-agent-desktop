@@ -1,5 +1,6 @@
-import { spawn } from "child_process";
+import { execFile, spawn } from "child_process";
 import { isIP } from "net";
+import { dirname } from "path";
 
 const FILE_MANAGER_BY_PLATFORM = new Map<string, string>([
   ["win32", "explorer.exe"],
@@ -98,8 +99,68 @@ export function launchFileManager(
     ? fileManagerCommand("win32", windowsPathForWsl(target, distro))
     : fileManagerCommand(platform, target);
   if (!spec) return Promise.reject(new Error(`Unsupported platform: ${platform}`));
+  return launch(spec);
+}
+
+interface LaunchSpec {
+  command: string;
+  args: string[];
+  /** Windows: the arguments are already quoted the way the program parses them. */
+  verbatim?: boolean;
+}
+
+/**
+ * Builds the command that shows a file selected in the OS file manager. Linux
+ * has no common way to select a file, so its folder opens instead.
+ */
+export function revealFileCommand(platform: string, target: string): LaunchSpec | null {
+  if (platform === "darwin") return { command: "open", args: ["-R", target] };
+  // Explorer splits an unquoted path at commas, and Node would quote the whole
+  // `/select,...` token, which Explorer does not understand.
+  if (platform === "win32") return { command: "explorer.exe", args: [`/select,"${target}"`], verbatim: true };
+  return fileManagerCommand(platform, dirname(target));
+}
+
+/** Selects a file in the OS file manager (the caller checks access). */
+export async function revealInFileManager(target: string): Promise<void> {
+  const distro = process.platform === "linux" ? wslDistroName() : "";
+  const spec = distro
+    // No Windows quoting here: WSL's interop quotes arguments itself, only when they need it.
+    ? { command: "explorer.exe", args: [`/select,${windowsPathForWsl(target, distro)}`] }
+    : revealFileCommand(process.platform, target);
+  if (!spec) throw new Error(`Unsupported platform: ${process.platform}`);
+  await launch(spec);
+}
+
+const DEFAULT_BROWSER_SCRIPT = 'ObjC.import("AppKit");'
+  + '$.NSWorkspace.sharedWorkspace.URLForApplicationToOpenURL($.NSURL.URLWithString("https://example.com")).path.js';
+
+/** The macOS app that handles https links, or null when the system does not say. */
+function defaultMacBrowser(): Promise<string | null> {
+  return new Promise((resolve) => {
+    execFile("osascript", ["-l", "JavaScript", "-e", DEFAULT_BROWSER_SCRIPT], { timeout: 5000 }, (error, stdout) => {
+      const path = stdout.trim();
+      resolve(!error && path.startsWith("/") ? path : null);
+    });
+  });
+}
+
+/**
+ * Opens a local .html file in the default browser. On macOS the browser is
+ * named, because the app set for .html files is often an editor.
+ */
+export async function openInDefaultBrowser(target: string): Promise<void> {
+  const browser = process.platform === "darwin" ? await defaultMacBrowser() : null;
+  await (browser ? launch({ command: "open", args: ["-a", browser, target] }) : launchFileManager(target));
+}
+
+function launch(spec: LaunchSpec): Promise<void> {
   return new Promise((resolve, reject) => {
-    const child = spawn(spec.command, spec.args, { detached: true, stdio: "ignore" });
+    const child = spawn(spec.command, spec.args, {
+      detached: true,
+      stdio: "ignore",
+      windowsVerbatimArguments: spec.verbatim,
+    });
     // explorer.exe can exit with code 1 even on success, so only a failed spawn counts.
     child.once("error", reject);
     child.once("spawn", () => {

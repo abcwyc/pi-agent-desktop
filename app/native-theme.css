@@ -6334,31 +6334,80 @@ html.dark .chart-block {
 .artifact-card {
   display: flex;
   align-items: center;
-  gap: 10px;
   width: 100%;
   max-width: 440px;
   margin: 8px 0;
-  padding: 8px 12px 8px 8px;
   border: var(--hairline) solid var(--border);
   border-radius: var(--radius-lg);
   background: var(--surface);
   box-shadow: var(--shadow-control);
   color: var(--text);
-  font: inherit;
-  text-align: left;
-  cursor: pointer;
   transition: background var(--dur-fast) var(--ease-native), border-color var(--dur-fast) var(--ease-native), transform var(--dur-fast) var(--ease-native);
 }
 .artifact-card:hover {
   border-color: var(--border);
   background: var(--bg-hover);
 }
-.artifact-card:active {
+.artifact-card:has(> .artifact-card-main:active) {
   transform: scale(0.99);
 }
-.artifact-card:focus-visible {
+/* The part that opens the panel; the file menu button sits beside it. */
+.artifact-card-main {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  padding: 8px 12px 8px 8px;
+  border: 0;
+  border-radius: inherit;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.artifact-card-main:focus-visible,
+.artifact-card-menu:focus-visible {
   outline: 3px solid var(--focus-ring);
   outline-offset: 1px;
+}
+.artifact-card-menu {
+  display: inline-flex;
+  flex: 0 0 28px;
+  align-items: center;
+  justify-content: center;
+  height: 28px;
+  margin-right: 8px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: none;
+  color: var(--text-muted);
+  cursor: pointer;
+}
+.artifact-card-menu:hover {
+  background: var(--bg-selected);
+  color: var(--text);
+}
+@media (pointer: coarse) {
+  .artifact-card-menu {
+    flex-basis: 40px;
+    height: 40px;
+  }
+}
+.artifact-inline-menu {
+  display: inline-flex;
+  align-items: center;
+}
+.artifact-file-error {
+  overflow: hidden;
+  min-width: 0;
+  max-width: 180px;
+  color: var(--danger);
+  font-size: var(--fs-caption);
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .artifact-card-icon {
   display: inline-flex;
