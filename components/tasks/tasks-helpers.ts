@@ -29,6 +29,16 @@ export function describeActivity(activity: AgentTaskSnapshot["activity"], t: Tra
   return t(`tasks.activity.${activity.kind}`);
 }
 
+function isTaskSession(session: SessionInfo): boolean {
+  return session.relation?.kind !== "subagent" && !session.transient;
+}
+
+/** Count only sessions the Tasks page can actually open, not individual dialogs. */
+export function waitingTaskCount(sessions: SessionInfo[], waitingIds: ReadonlySet<string>): number {
+  if (!waitingIds.size) return 0;
+  return sessions.filter((session) => waitingIds.has(session.id) && isTaskSession(session)).length;
+}
+
 /**
  * Sort sessions into the page's three lists. Waiting beats running (a dialog
  * blocks the run). Sub-agent runs stay with their parent, and a session the
@@ -42,7 +52,7 @@ export function groupTasks(
   const byId = new Map(snapshots.map((snapshot) => [snapshot.sessionId, snapshot]));
   const groups: Record<TaskGroup, TaskRow[]> = { waiting: [], running: [], recent: [] };
   const visible = sessions
-    .filter((session) => session.relation?.kind !== "subagent" && !session.transient)
+    .filter(isTaskSession)
     .sort((a, b) => Date.parse(b.modified) - Date.parse(a.modified));
   for (const session of visible) {
     const snapshot = byId.get(session.id) ?? null;

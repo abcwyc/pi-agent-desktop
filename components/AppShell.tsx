@@ -1519,7 +1519,13 @@ export function AppShell() {
       router.replace(`?view=${view}`, { scroll: false });
     }
   }, [isMobile, router]);
-  const handleOpenTasks = useCallback(() => openWorkspaceView("tasks"), [openWorkspaceView]);
+  const [waitingTasksKey, setWaitingTasksKey] = useState("[]");
+  const [tasksFocus, setTasksFocus] = useState({ waiting: false, seq: 0 });
+  const handleOpenTasks = useCallback((waiting: boolean) => {
+    // A waiting badge is a one-time shortcut, not a change to the preferred list/calendar mode.
+    setTasksFocus((current) => ({ waiting, seq: current.seq + (waiting ? 1 : 0) }));
+    openWorkspaceView("tasks");
+  }, [openWorkspaceView]);
   // The task the Scheduled page opens on; null opens its list. Bumped per open so
   // picking the same task again from the Tasks calendar still remounts on it.
   const [scheduledFocus, setScheduledFocus] = useState<{ taskId: string; seq: number } | null>(null);
@@ -2242,6 +2248,7 @@ export function AppShell() {
         onRunningSessionIdsChange={handleRunningSessionIdsChange}
         onSessionsChange={handleSessionsChange}
         onOpenTasks={handleOpenTasks}
+        onWaitingTasksChange={setWaitingTasksKey}
         tasksOpen={tasksOpen}
         onOpenScheduled={handleOpenScheduled}
         scheduledOpen={scheduledOpen}
@@ -3281,6 +3288,9 @@ export function AppShell() {
 
         {tasksOpen && (
           <TasksView
+            key={tasksFocus.seq}
+            focusWaiting={tasksFocus.waiting}
+            waitingTasksKey={waitingTasksKey}
             sessions={sessionCatalog}
             runningSessionIds={runningSessionIds}
             onOpenSession={(sessionId, entryId) => void handleOpenSession(sessionId, entryId)}

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-const { describeActivity, groupTasks, projectLabel, sessionTitle } = await import("./tasks-helpers.ts");
+const { describeActivity, groupTasks, projectLabel, sessionTitle, waitingTaskCount } = await import("./tasks-helpers.ts");
 
 const session = (id, modified, extra = {}) => ({
   id, path: `/s/${id}.jsonl`, cwd: "/code/app", projectRoot: "/code/app", created: modified, modified,
@@ -29,6 +29,14 @@ test("waiting beats running, sub-agents and transient sessions stay out, recent 
   assert.deepEqual(groups.waiting.map((row) => row.session.id), ["ask"]);
   assert.deepEqual(groups.running.map((row) => row.session.id), ["run", "streamed"]);
   assert.deepEqual(groups.recent.map((row) => row.session.id), ["new", "old"]);
+});
+
+test("the waiting badge counts only sessions the task list can display", () => {
+  const sessions = [session("ask"), session("run"), session("child", null, { relation: { kind: "subagent" } }), session("draft", null, { transient: true })];
+  const waiting = new Set(["ask", "child", "draft", "removed"]);
+  assert.equal(waitingTaskCount(sessions, waiting), 1);
+  waiting.delete("ask");
+  assert.equal(waitingTaskCount(sessions, waiting), 0);
 });
 
 test("recent is capped", () => {

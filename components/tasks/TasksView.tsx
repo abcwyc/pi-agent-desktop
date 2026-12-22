@@ -10,6 +10,8 @@ import { TaskCalendar } from "./TaskCalendar";
 
 interface Props {
   sessions: SessionInfo[];
+  focusWaiting: boolean;
+  waitingTasksKey: string;
   /** From the sidebar's running stream; a change refetches at once. */
   runningSessionIds: ReadonlySet<string>;
   /** `entryId` scrolls the opened session to that message. */
@@ -28,9 +30,9 @@ const LIVE_REFRESH_MS = 3000;
  * what finished lately. Built for following work from a phone (Settings › Remote
  * access); opening a row goes to the session, where its dialog can be answered.
  */
-export function TasksView({ sessions, runningSessionIds, onOpenSession, onOpenScheduledTask }: Props) {
+export function TasksView({ sessions, runningSessionIds, focusWaiting, waitingTasksKey, onOpenSession, onOpenScheduledTask }: Props) {
   const { t, locale } = useI18n();
-  const [mode, setModeState] = useState<TasksMode>(() => (getPref(APP_PREF_KEYS.tasksMode) === "calendar" ? "calendar" : "list"));
+  const [mode, setModeState] = useState<TasksMode>(() => (!focusWaiting && getPref(APP_PREF_KEYS.tasksMode) === "calendar" ? "calendar" : "list"));
   const [snapshots, setSnapshots] = useState<AgentTaskSnapshot[] | null>(null);
   const [failed, setFailed] = useState(false);
   const rootRef = useRef<HTMLElement>(null);
@@ -62,19 +64,29 @@ export function TasksView({ sessions, runningSessionIds, onOpenSession, onOpenSc
       },
     });
     const onVisible = () => void poller.onVisibilityChange();
-    void poller.start();
+    if (document.visibilityState === "visible") void poller.start();
     document.addEventListener("visibilitychange", onVisible);
     return () => {
       cancelled = true;
       poller.stop();
       document.removeEventListener("visibilitychange", onVisible);
     };
-  }, [runningKey]);
+  }, [runningKey, waitingTasksKey]);
 
   const groups = useMemo(
     () => groupTasks(sessions, snapshots ?? [], runningSessionIds),
     [sessions, snapshots, runningSessionIds],
   );
+
+  const pendingFocus = useRef(focusWaiting);
+  useEffect(() => {
+    if (!pendingFocus.current || snapshots === null) return;
+    pendingFocus.current = false;
+    // Don't steal focus if the user switched views or moved on while snapshots loaded.
+    if (document.activeElement === rootRef.current) {
+      rootRef.current?.querySelector<HTMLButtonElement>('[aria-labelledby="tasks-waiting"] button')?.focus();
+    }
+  }, [snapshots]);
 
   const renderRow = (row: TaskRow) => {
     const { session, snapshot } = row;

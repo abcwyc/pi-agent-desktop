@@ -9,6 +9,7 @@ import {
 } from "@/lib/session-reader";
 import {
   getAwaitingInputRpcSessionIds,
+  getWaitingTaskSessionIds,
   getCompletionNotificationSuppressedRpcSessionIds,
   getRpcSessionInfos,
   getRunningRpcSessionIds,
@@ -64,6 +65,7 @@ export async function GET(req: Request) {
       sessionListVersion,
       runningSessionIds: getRunningRpcSessionIds(),
       awaitingInputSessionIds: getAwaitingInputRpcSessionIds(),
+      waitingTaskSessionIds: getWaitingTaskSessionIds(),
       completionNotificationSuppressedSessionIds: getCompletionNotificationSuppressedRpcSessionIds(),
       chatWorkspaceCwd,
     };

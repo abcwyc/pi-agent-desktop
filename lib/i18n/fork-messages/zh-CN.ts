@@ -650,6 +650,7 @@ export const forkZhCNLocale = withForkMessages(zhCNLocale, {
     "remoteAccess.pushFailed": "通知设置失败：{error}",
     "sidebar.tasks": "任务",
     "sidebar.tasksRunning": "{count} 个运行中",
+    "sidebar.tasksWaiting": "{count} 待处理",
     "tasks.title": "任务",
     "tasks.subtitle": "所有项目里等你处理的、正在运行的和最近完成的会话。",
     "tasks.loading": "正在加载…",

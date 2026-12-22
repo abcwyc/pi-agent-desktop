@@ -645,6 +645,7 @@ export const forkZhTWLocale = withForkMessages(zhTWLocale, {
     "remoteAccess.pushFailed": "通知設定失敗：{error}",
     "sidebar.tasks": "任務",
     "sidebar.tasksRunning": "{count} 個執行中",
+    "sidebar.tasksWaiting": "{count} 待處理",
     "tasks.title": "任務",
     "tasks.subtitle": "所有專案裡等你處理的、正在執行的和最近完成的工作階段。",
     "tasks.loading": "正在載入…",

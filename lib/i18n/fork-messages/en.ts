@@ -647,6 +647,7 @@ export const forkEnLocale = withForkMessages(enLocale, {
     "remoteAccess.pushFailed": "Couldn't change notifications: {error}",
     "sidebar.tasks": "Tasks",
     "sidebar.tasksRunning": "{count} running",
+    "sidebar.tasksWaiting": "{count} waiting",
     "tasks.title": "Tasks",
     "tasks.subtitle": "What needs you, what's running, and what finished lately, across every project.",
     "tasks.loading": "Loading…",

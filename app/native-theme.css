@@ -8471,6 +8471,12 @@ span.linenumber {
   text-align: center;
 }
 
+.sidebar-tasks-waiting {
+  white-space: nowrap;
+  background: color-mix(in srgb, var(--warning) 14%, var(--bg));
+  color: color-mix(in srgb, var(--warning) 68%, var(--text));
+}
+
 .sidebar-scheduled-dot {
   width: 7px;
   height: 7px;
