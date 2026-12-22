@@ -153,45 +153,41 @@ jobs:
           tagName: v__VERSION__
           releaseName: pi-agent-desktop v__VERSION__
           releaseBody: |
-            ## Pi Agent Desktop 0.9.5
+            ## Pi Agent Desktop 0.9.6
 
             ### New
 
-            - **Reorder projects.** Drag a project's header in the sidebar to put your projects in the order you want. Pinned projects stay on top and have an order of their own.
-            - **Agent behavior settings.** Auto-compaction, auto-retry and how queued messages are delivered moved from the composer menu to Settings › General, because they apply to every session.
+            - **Open pages in your browser.** Pages, images and components that Pi creates in a reply have a "…" menu that opens them in your default browser or shows the file in Finder, Explorer or the file manager. A copy is saved outside your project first.
 
             ### Improved
 
-            - **Lighter start.** The app loads about 30% less code at startup; Settings, the Artifacts page and the Chinese texts now load separately.
-            - **Better keyboard use.** Focus stays inside open dialogs, Escape closes one layer at a time, and arrow keys work in the choices in Settings.
-            - **Adding projects works again.** The Add project dialog shows your recent projects and folder options right away, and the composer's project menu no longer runs off the screen.
-            - **Smoother chat.** "Scroll to latest" keeps following a streaming reply, and messages and the composer keep matching margins at any width.
-            - **Copyable panel text.** Text in the top bar's panels, such as the system prompt and session info, can be selected and copied.
-            - **Cleaner Windows shutdown.** Shutting down Windows while the app is running should no longer show a taskkill error.
-            - **Linux composer fixes.** Ctrl+Z undoes typing, and images copied from a browser can be pasted.
+            - **Safer chats.** A chat could reach files outside its own folder through a file:// address. That is now blocked.
+            - **Plain file paths.** Picking a file with @ now inserts its path without the @, as pi's terminal does.
+            - **Full artifact titles.** Titles that begin with a curly quote are no longer cut off after the first word.
+            - **Reliable updates.** Updates download through direct links, so a shared network no longer runs into GitHub's hourly limit.
+            - **Saved file cards.** In older chats, the card for a file saved to Downloads stays after the reply ends or the chat is reopened.
+            - **pi 1.11.0.** Adds Claude Opus 5.6 and Sonnet 5.6, and file names that contain full-width spaces now work.
 
-            Bundled components: pi 1.10.0, pi-web 0.15.0 with upstream fixes through 0.21.0.
+            Bundled components: pi 1.11.0, pi-web 0.15.0 with upstream fixes through 0.21.0.
 
             ---
 
-            ## Pi Agent Desktop 0.9.5
+            ## Pi Agent Desktop 0.9.6
 
             ### 新增
 
-            - **拖动项目排序。** 在侧边栏拖动项目标题，就能按自己的习惯排列项目。置顶项目始终在最上面，有自己单独的顺序。
-            - **Agent 行为设置。** 自动压缩、自动重试和排队消息的发送方式从输入框菜单移到了「设置 › 常规」，因为它们对所有会话生效。
+            - **浏览器打开。** Pi 在回复中生成的网页、图片和组件多了「…」菜单，可以用默认浏览器打开，也可以在访达、资源管理器或文件管理器中显示文件。应用会先在项目之外保存一份副本。
 
             ### 改进
 
-            - **启动更轻。** 启动时加载的代码减少约 30%，设置、产物页面和中文文案改为单独加载。
-            - **键盘操作更顺。** 焦点会留在打开的对话框里，Esc 一次只关闭一层，设置中的选项可以用方向键切换。
-            - **添加项目恢复正常。** 「添加项目」对话框会直接显示最近项目和文件夹选项，输入框的项目菜单也不再超出屏幕。
-            - **聊天更顺畅。** 点「回到最新消息」后会继续跟随正在生成的回复，消息和输入框在任何宽度下边距都一致。
-            - **面板文字可复制。** 顶栏面板里的文字（如系统提示词、会话信息）现在可以选中和复制。
-            - **Windows 关机更干净。** 应用运行时关闭 Windows，不应再弹出 taskkill 错误。
-            - **Linux 输入框修复。** Ctrl+Z 可以撤销输入，从浏览器复制的图片也能粘贴。
+            - **聊天更安全。** 聊天原本可能通过 file:// 地址访问自己文件夹之外的文件，现在会被拦下。
+            - **纯文件路径。** 用 @ 选中文件后，输入框里只插入路径，不再保留 @，与 pi 终端一致。
+            - **标题完整。** 以中文引号开头的产物标题，不再只显示第一个词。
+            - **更新更稳定。** 更新包改用直接下载链接，多人共用网络时不再受 GitHub 每小时次数限制影响。
+            - **保存卡片保留。** 在旧版聊天里，回复结束或重新打开聊天后，「已保存到下载」的文件卡片不再消失。
+            - **pi 1.11.0。** 新增 Claude Opus 5.6 和 Sonnet 5.6，文件名含全角空格时也能正常读写。
 
-            内置组件版本：pi 1.10.0、pi-web 0.15.0（含上游至 0.21.0 的修复）。
+            内置组件版本：pi 1.11.0、pi-web 0.15.0（含上游至 0.21.0 的修复）。
           releaseDraft: true
           prerelease: false
           uploadUpdaterJson: true
