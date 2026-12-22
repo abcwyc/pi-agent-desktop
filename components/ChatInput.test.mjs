@@ -11,7 +11,7 @@ const jiti = createJiti(import.meta.url, {
 });
 const React = await jiti.import("react");
 const { renderToStaticMarkup } = await jiti.import("react-dom/server");
-const { ChatInput, ModelErrorBanner, ModelScopeWarningBanner, canClearBuiltinCommandInput, canRestoreUserMessage, canRunBuiltinSlashCommandWhileStreaming, compressImageFile, cycleListIndex, filterModelOptions, getTopbarBoundary, getUpwardMenuMaxHeight, getUserMessageText, getUserMessageDraftImages, isExactSlashCommand, modelSupportsImageInput, replaceLinksWithMarkdown, shouldCompressImageFile, offersBuiltinSlashCommandWhileStreaming, submitsSlashCommandOnEnter} = await jiti.import("./ChatInput.tsx");
+const { ChatInput, ModelErrorBanner, ModelScopeWarningBanner, canClearBuiltinCommandInput, canRestoreUserMessage, canRunBuiltinSlashCommandWhileStreaming, compressImageFile, cycleListIndex, filterModelOptions, getTopbarBoundary, getUpwardMenuMaxHeight, getUserMessageText, getUserMessageDraftImages, isExactSlashCommand, modelSupportsImageInput, replaceLinksWithMarkdown, shouldCompressImageFile, offersBuiltinSlashCommandWhileStreaming, readAttachedImages, submitsSlashCommandOnEnter} = await jiti.import("./ChatInput.tsx");
 
 const { isBareMcpCommand } = await jiti.import("@/lib/mcp-command.ts");
 const { composeMessageWithAttachedFiles } = await jiti.import("@/lib/chat-attachments.ts");
@@ -553,6 +553,27 @@ test("compresses large images while preserving small images and GIFs", async () 
     globalThis.FileReader = originals.FileReader;
     globalThis.createImageBitmap = originals.createImageBitmap;
     globalThis.document = originals.document;
+  }
+});
+
+test("an image that cannot be read is named and leaves the others attached", async () => {
+  const original = globalThis.FileReader;
+  globalThis.FileReader = class {
+    readAsDataURL(file) {
+      // What a browser gives for an empty file: a data URL with nothing after the prefix.
+      this.result = file.size === 0 ? "data:" : "data:image/png;base64,OK";
+      this.onload();
+    }
+  };
+  try {
+    const good = new File(["x"], "good.png", { type: "image/png" });
+    const empty = new File([], "empty.png", { type: "image/png" });
+    const { images, unreadable } = await readAttachedImages([empty, good]);
+    assert.deepEqual(images.map((image) => image.data), ["OK"]);
+    assert.deepEqual(unreadable, ["empty.png"]);
+    images.forEach((image) => URL.revokeObjectURL(image.previewUrl));
+  } finally {
+    globalThis.FileReader = original;
   }
 });
 

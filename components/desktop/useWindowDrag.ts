@@ -9,6 +9,10 @@ import { useDesktopChrome } from "./useDesktopChrome";
 const NO_DRAG_SELECTOR =
   'button, a, input, textarea, select, [role="button"], [role="tab"], [contenteditable="true"], [data-no-drag]';
 
+function reportFailure(error: unknown): void {
+  console.error("Window drag failed:", error);
+}
+
 /** Element with just enough DOM API to test the drag decision without a browser. */
 interface ClosestTarget {
   closest(selector: string): unknown;
@@ -47,9 +51,9 @@ export function useWindowDrag(): { onMouseDown?: (event: MouseEvent<HTMLElement>
     event.stopPropagation();
 
     if (event.detail === 2) {
-      void toggleMaximizeWindow();
+      toggleMaximizeWindow().catch(reportFailure);
     } else {
-      void startDraggingWindow();
+      startDraggingWindow().catch(reportFailure);
     }
   }, []);
 

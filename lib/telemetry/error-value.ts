@@ -42,6 +42,20 @@ export function errorMessageWithCauses(error: Error): string {
   return [`${head}${suffix}`, ...rest].join("\n");
 }
 
+/**
+ * Whether a thrown value only says that something was cancelled, which is not a
+ * failure to report: an `AbortError` (Stop rejects the dialogs an extension has
+ * open with one), or Node's "aborted" for a client that went away during its
+ * request. Next replaces the listeners of a request whose body the proxy read
+ * (`replaceRequestBody()` in its body-streams.js), so that second one surfaces as
+ * an uncaught exception whenever a page closes with a POST unanswered.
+ */
+export function isCancellation(value: unknown): boolean {
+  if (!(value instanceof Error)) return false;
+  if (value.name === "AbortError") return true;
+  return value.message === "aborted" && (value as NodeJS.ErrnoException).code === "ECONNRESET";
+}
+
 export function describeErrorValue(value: unknown): { kind: string; message: string; stack?: string } {
   if (value instanceof Error) return { kind: value.name, message: errorMessageWithCauses(value), stack: value.stack };
   return { kind: "NonError", message: typeof value === "string" ? value : "" };

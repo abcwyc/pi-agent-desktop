@@ -12,6 +12,10 @@ import {
 
 import { useDesktopChrome } from "./useDesktopChrome";
 
+function reportFailure(error: unknown): void {
+  console.error("Window control failed:", error);
+}
+
 /**
  * Minimize / maximize / close buttons for a frameless desktop window.
  *
@@ -28,7 +32,7 @@ export function WindowControls() {
   useEffect(() => {
     if (!isTauriDesktop() || !drawsOwnControls) return;
 
-    const refresh = () => { void isWindowMaximized().then(setMaximized); };
+    const refresh = () => { void isWindowMaximized().then(setMaximized).catch(reportFailure); };
     refresh();
     window.addEventListener("resize", refresh);
     return () => window.removeEventListener("resize", refresh);
@@ -47,7 +51,7 @@ export function WindowControls() {
         type="button"
         className="window-control-btn"
         aria-label="Minimize"
-        onClick={() => { void minimizeWindow(); }}
+        onClick={() => { minimizeWindow().catch(reportFailure); }}
       >
         <svg width="10" height="10" viewBox="0 0 10 10" fill="none" stroke="currentColor" strokeWidth="1">
           <line x1="0" y1="5" x2="10" y2="5" />
@@ -57,7 +61,7 @@ export function WindowControls() {
         type="button"
         className="window-control-btn"
         aria-label={maximized ? "Restore" : "Maximize"}
-        onClick={() => { void handleToggleMaximize(); }}
+        onClick={() => { handleToggleMaximize().catch(reportFailure); }}
       >
         {maximized ? (
           <svg width="10" height="10" viewBox="0 0 10 10" fill="none" stroke="currentColor" strokeWidth="1">
@@ -74,7 +78,7 @@ export function WindowControls() {
         type="button"
         className="window-control-btn window-control-btn--close"
         aria-label="Close"
-        onClick={() => { void closeWindow(); }}
+        onClick={() => { closeWindow().catch(reportFailure); }}
       >
         <svg width="10" height="10" viewBox="0 0 10 10" fill="none" stroke="currentColor" strokeWidth="1">
           <line x1="0" y1="0" x2="10" y2="10" /><line x1="10" y1="0" x2="0" y2="10" />
