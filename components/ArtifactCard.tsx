@@ -2,8 +2,11 @@
 
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { useI18n } from "@/hooks/useI18n";
+import { useArtifactFileActions, type ArtifactFileActions } from "@/hooks/useArtifactFileActions";
+import { isTauriDesktop } from "@/lib/desktop-updater";
 import { shouldInlineArtifact, versionIndexOf, type ArtifactBlock, type ArtifactType } from "@/lib/artifacts";
 import { openArtifact, useActiveArtifactSession, useHasArtifactOpener, useSessionArtifact } from "@/lib/artifact-store";
+import { ArtifactFileMenuButton } from "./ArtifactFileMenuButton";
 import { HtmlPreviewBlock } from "./HtmlPreviewBlock";
 import { CodeBlock, MermaidBlock } from "./MermaidBlock";
 
@@ -58,8 +61,9 @@ export function ArtifactCard({ block, isStreaming }: { block: ArtifactBlock; isS
   const stagedRef = useRef(false);
   const [readyHighlight, setReadyHighlight] = useState(false);
   const readyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const cardRef = useRef<HTMLButtonElement>(null);
+  const cardRef = useRef<HTMLDivElement>(null);
   const hasOpener = useHasArtifactOpener();
+  const fileActions = useArtifactFileActions(sessionId, block.identifier, block);
   const handleOpen = useCallback(() => openArtifact({
     identifier: block.identifier,
     title: block.title,
@@ -104,7 +108,7 @@ export function ArtifactCard({ block, isStreaming }: { block: ArtifactBlock; isS
   // A markdown preview outside the chat has no panel. In the chat, diagrams
   // and short documents render in place; apps and scripted pages do not.
   if (!hasOpener || shouldInlineArtifact(block)) {
-    return <InlineArtifact block={block} isStreaming={isStreaming} onOpen={hasOpener ? handleOpen : undefined} />;
+    return <InlineArtifact block={block} isStreaming={isStreaming} onOpen={hasOpener ? handleOpen : undefined} fileActions={fileActions} />;
   }
 
   const versionCount = entry?.versions.length ?? 0;
@@ -116,22 +120,32 @@ export function ArtifactCard({ block, isStreaming }: { block: ArtifactBlock; isS
       ].filter(Boolean).join(" · ");
 
   return (
-    <button
+    <div
       ref={cardRef}
-      type="button"
       className={`artifact-card${generating ? " is-generating" : ""}${readyHighlight ? " artifact-ready" : ""}`}
-      onClick={handleOpen}
-      title={generating ? t("artifacts.generating") : t("artifacts.staged")}
+      // In a browser the browser's own menu stays, as for file links.
+      onContextMenu={fileActions && isTauriDesktop() ? (event) => {
+        event.preventDefault();
+        fileActions.showMenuAt({ x: event.clientX, y: event.clientY });
+      } : undefined}
     >
-      <span className="artifact-card-icon">
-        <ArtifactTypeIcon type={block.type} />
-      </span>
-      <span className="artifact-card-text">
-        <span className="artifact-card-title">{block.title}</span>
-        <span className="artifact-card-subtitle">{subtitle}</span>
-      </span>
-      <span className="artifact-card-action">{t("artifacts.open")}</span>
-    </button>
+      <button
+        type="button"
+        className="artifact-card-main"
+        onClick={handleOpen}
+        title={generating ? t("artifacts.generating") : t("artifacts.staged")}
+      >
+        <span className="artifact-card-icon">
+          <ArtifactTypeIcon type={block.type} />
+        </span>
+        <span className="artifact-card-text">
+          <span className="artifact-card-title">{block.title}</span>
+          <span className="artifact-card-subtitle">{subtitle}</span>
+        </span>
+        <span className="artifact-card-action">{t("artifacts.open")}</span>
+      </button>
+      <ArtifactFileMenuButton actions={fileActions} className="artifact-card-menu" />
+    </div>
   );
 }
 
@@ -139,23 +153,30 @@ function InlineArtifact({
   block,
   isStreaming,
   onOpen,
+  fileActions,
 }: {
   block: ArtifactBlock;
   isStreaming?: boolean;
   onOpen?: () => void;
+  fileActions: ArtifactFileActions | null;
 }) {
   const { t } = useI18n();
   const streaming = Boolean(isStreaming) && !block.complete;
-  const action: ReactNode = onOpen && !streaming ? (
-    <button
-      type="button"
-      className="markdown-code-action artifact-inline-open"
-      title={block.title}
-      onClick={onOpen}
-    >
-      <ArtifactTypeIcon type={block.type} size={12} />
-      {t("artifacts.open")}
-    </button>
+  const action: ReactNode = !streaming && (onOpen || fileActions) ? (
+    <>
+      <ArtifactFileMenuButton actions={fileActions} className="markdown-code-action artifact-inline-menu" />
+      {onOpen && (
+        <button
+          type="button"
+          className="markdown-code-action artifact-inline-open"
+          title={block.title}
+          onClick={onOpen}
+        >
+          <ArtifactTypeIcon type={block.type} size={12} />
+          {t("artifacts.open")}
+        </button>
+      )}
+    </>
   ) : undefined;
   if (block.type === "html" || block.type === "svg" || block.type === "react") {
     return <HtmlPreviewBlock code={block.content} lang={block.lang} kind={block.type} isStreaming={streaming} headerAction={action} />;

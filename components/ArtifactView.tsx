@@ -7,15 +7,19 @@ import { downloadUrlAsFile } from "@/lib/desktop-native";
 import { artifactFileName, artifactHasActiveContent, type ArtifactVersion } from "@/lib/artifacts";
 import { HTML_PREVIEW_SANDBOX, buildHtmlPreviewDocument, htmlPreviewDownloadSource, htmlPreviewFollowsTheme } from "@/lib/html-preview";
 import { useHtmlPreviewErrors, useHtmlPreviewFrameMessages, useHtmlPreviewOptions } from "@/hooks/useHtmlPreviewFrame";
+import { useArtifactFileActions } from "@/hooks/useArtifactFileActions";
 import { usePreviewRuntime } from "@/lib/preview-runtime";
 import { canStreamPreview } from "@/lib/html-preview-stream";
 import { StreamingPreviewFrame } from "./StreamingPreviewFrame";
 import { ArtifactTypeIcon, ARTIFACT_TYPE_LABEL } from "./ArtifactCard";
+import { ArtifactFileMenuButton } from "./ArtifactFileMenuButton";
 import { HtmlPreviewErrorBar, formatPreviewErrors } from "./HtmlPreviewErrorBar";
 import { MarkdownBody } from "./MarkdownBody";
 import { CodeBlock, MermaidBlock } from "./MermaidBlock";
 
 export interface ArtifactViewProps {
+  /** The conversation the artifact belongs to; the file menu is offered only when given. */
+  sessionId?: string;
   identifier: string;
   /** Shown while there is nothing to render. */
   title: string;
@@ -68,7 +72,7 @@ const ICON = ARTIFACT_TOOLBAR_ICON;
  * FileViewer's (same classes), so it reads like a file tab. Used by the
  * right-panel tab and the Artifacts page.
  */
-export function ArtifactView({ identifier, title, versions, versionRequest, onFix, onPrompt, holdActiveContent = false, versionNote, renderControls, emptyMessage }: ArtifactViewProps) {
+export function ArtifactView({ sessionId, identifier, title, versions, versionRequest, onFix, onPrompt, holdActiveContent = false, versionNote, renderControls, emptyMessage }: ArtifactViewProps) {
   const { t } = useI18n();
   const [pinnedIndex, setPinnedIndex] = useState<number | null>(null);
   // null: the default for the version (source when held, else preview).
@@ -86,6 +90,7 @@ export function ArtifactView({ identifier, title, versions, versionRequest, onFi
   const index = pinnedIndex !== null && pinnedIndex >= 0 && pinnedIndex < total ? pinnedIndex : latestIndex;
   const version = index >= 0 ? versions?.[index] : undefined;
   const generating = Boolean(version && !version.complete);
+  const fileActions = useArtifactFileActions(sessionId, identifier, version);
   const previewable = Boolean(version && version.type !== "code");
   const held = Boolean(holdActiveContent && version && artifactHasActiveContent(version));
   const frameKind = version && (version.type === "html" || version.type === "svg" || version.type === "react") ? version.type : null;
@@ -244,6 +249,7 @@ export function ArtifactView({ identifier, title, versions, versionRequest, onFi
               <line x1="12" y1="15" x2="12" y2="3" />
             </svg>
           </button>
+          <ArtifactFileMenuButton actions={fileActions} className="file-viewer-icon-button" />
         </div>
       </div>
       <HtmlPreviewErrorBar

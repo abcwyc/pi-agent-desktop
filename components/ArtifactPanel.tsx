@@ -24,6 +24,7 @@ export function ArtifactPanel({ sessionId, identifier, title, versionRequest }: 
   const promptSessionId = useArtifactPromptSessionId();
   return (
     <ArtifactView
+      sessionId={sessionId}
       identifier={identifier}
       title={title}
       versions={entry?.versions}
