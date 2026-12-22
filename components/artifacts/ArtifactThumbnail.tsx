@@ -5,7 +5,7 @@ import { useTheme } from "@/hooks/useTheme";
 import { readThemeColors, readThemeKit } from "@/hooks/useHtmlPreviewFrame";
 import type { ArtifactSummary, FileOutputSummary, OutputSummary } from "@/lib/artifact-index";
 import { encodeFilePathForApi } from "@/lib/file-paths";
-import { buildHtmlPreviewDocument } from "@/lib/html-preview";
+import { buildHtmlPreviewDocument, htmlPreviewFollowsTheme } from "@/lib/html-preview";
 import { defaultThemeKit, themeKitSvgSource } from "@/lib/preview-theme-kit";
 import { ArtifactTypeIcon } from "../ArtifactCard";
 import { getFileIcon } from "../FileIcons";
@@ -174,6 +174,16 @@ function pageSvg(html: string, isDark: boolean): string {
   const theme = readThemeColors(isDark);
   const doc = new DOMParser().parseFromString(buildHtmlPreviewDocument("html", html, { theme, themeKit: readThemeKit(isDark, theme) }), "text/html");
   for (const element of doc.querySelectorAll("script, noscript, iframe, frame, object, embed, link, base")) element.remove();
+  // Inside foreignObject, :root is the outer SVG. Apply the same canvas to
+  // the XHTML element itself, leaving authored page colours alone.
+  if (theme && htmlPreviewFollowsTheme("html", html)) {
+    const style = doc.documentElement.style;
+    // Contain the first heading's margin so it cannot expose the white SVG backing.
+    if (!style.display) style.display = "flow-root";
+    if (!style.minHeight) style.minHeight = `${PAGE_THUMBNAIL_HEIGHT}px`;
+    if (!style.background) style.backgroundColor = theme.background;
+    if (!style.color) style.color = theme.text;
+  }
   return pageImageSvg(new XMLSerializer().serializeToString(doc.documentElement));
 }
 

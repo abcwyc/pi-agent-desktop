@@ -3858,6 +3858,14 @@ export function AppShell() {
         cwd={projectTrustCwd}
         sessionId={selectedSession?.id ?? null}
         initialSection={settingsSection}
+        modelSlotRef={showChat && !pageOpen ? setModelSettingsSlot : undefined}
+        onChooseSkill={showChat && !pageOpen ? () => {
+          if (isMobile) {
+            setSidebarOpen(false);
+            setRightPanelOpen(false);
+          }
+          chatInputRef.current?.openSkills();
+        } : undefined}
         openAtHome={settingsOpenAtHome}
         quoteSelectionEnabled={quoteSelectionEnabled}
         onQuoteSelectionChange={handleQuoteSelectionChange}

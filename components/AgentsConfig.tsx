@@ -26,6 +26,7 @@ import {
   ConfigField,
   ConfigFooter,
   ConfigListAction,
+  ConfigNotice,
   ConfigPanelShell,
   ConfigSaveTarget,
   ConfigScopeTag,
@@ -39,6 +40,7 @@ import {
   ConfigSwitch,
 } from "./SettingsUi";
 import { ModelSelector } from "./ModelSelector";
+import { ConfigListFilter, useConfigListFilter } from "./ConfigListFilter";
 import { ConfirmDangerButton } from "./ConfirmDangerButton";
 import { projectTrustReloadKey } from "./settings-ui-helpers";
 
@@ -286,7 +288,12 @@ export function AgentsConfig({
     return () => controller.abort();
   }, [cwd, trustKey]);
 
+  const filter = useConfigListFilter();
+  const matchingProfiles = profiles.filter(profile => filter.matches(profile.name, profile.displayName));
+
   const selectProfile = (profile: SubagentProfile) => {
+    // Reopening the current row after filtering must not discard edits.
+    if (selectedKey === profileKey(profile) && !creating) return;
     setSelectedKey(profileKey(profile));
     setDraft(editableProfile(profile));
     setMode(isWritableScope(profile.scope) ? "edit" : "view");
@@ -295,6 +302,7 @@ export function AgentsConfig({
   };
 
   const beginCreate = () => {
+    filter.clear();
     let name = "custom-agent";
     let suffix = 2;
     while (profiles.some((profile) => profile.name === name)) name = `custom-agent-${suffix++}`;
@@ -307,6 +315,7 @@ export function AgentsConfig({
 
   const beginDuplicate = () => {
     if (!selected) return;
+    filter.clear();
     const name = duplicateProfileName(selected.name, profiles);
     setSelectedKey(null);
     setDraft({
@@ -394,7 +403,12 @@ export function AgentsConfig({
       update("enabled", enabled);
       return;
     }
+    await saveEnabled(selected, enabled);
+  };
+
+  const saveEnabled = async (selected: SubagentProfile | null, enabled: boolean) => {
     if (!selected || !isTogglableScope(selected.scope)) return;
+    if (toggling || saving) return;
     setToggling(true);
     setError(null);
     try {
@@ -407,7 +421,9 @@ export function AgentsConfig({
       if (!response.ok || data.error || !data.profile) throw new Error(data.error ?? `HTTP ${response.status}`);
       const saved = data.profile;
       setProfiles((current) => current.map((profile) => profileKey(profile) === profileKey(saved) ? saved : profile));
-      setDraft((current) => ({ ...current, enabled: saved.enabled }));
+      if (selectedKey === profileKey(saved) && !creating) {
+        setDraft((current) => ({ ...current, enabled: saved.enabled }));
+      }
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : String(cause));
     } finally {
@@ -507,26 +523,46 @@ export function AgentsConfig({
       </div>
       <ConfigSplitView>
         <ConfigSidebar>
+          <ConfigListAction active={creating} disabled={saving || toggling} onClick={beginCreate}>
+            {t("agents.new")}
+          </ConfigListAction>
+          <ConfigListFilter {...filter.input} label={t("configFilter.agents")}
+            empty={filter.active && !loading && profiles.length > 0 && !matchingProfiles.length} />
           <ConfigSidebarList>
               {loading ? (
-                <div style={{ padding: 10, color: "var(--text-dim)", fontSize: "var(--fs-caption)" }}>{t("agents.loading")}</div>
+                <div className="config-sidebar-message">{t("agents.loading")}</div>
+              ) : !profiles.length ? (
+                error && !creating ? (
+                  <div className="config-sidebar-message is-error">
+                    <ConfigButton size="small" onClick={() => void loadProfiles()}>{t("common.retry")}</ConfigButton>
+                  </div>
+                ) : <div className="config-sidebar-message is-empty">{t("agents.empty")}</div>
               ) : (["project", "global", "workspace", "builtin"] as const).map((scope) => {
-                const scopedProfiles = profiles.filter((profile) => profile.scope === scope);
+                const scopedProfiles = matchingProfiles.filter((profile) => profile.scope === scope);
                 if (scopedProfiles.length === 0) return null;
                 return (
                   <div key={scope} className="config-sidebar-group">
-                    <ConfigSidebarGroupLabel>{t(`agents.scope.${scope}`)}</ConfigSidebarGroupLabel>
+                    <ConfigSidebarGroupLabel aside={<span className="config-sidebar-group-count">{scopedProfiles.length}</span>}>
+                      {t(`agents.scope.${scope}`)}
+                    </ConfigSidebarGroupLabel>
                     {scopedProfiles.map((profile) => {
                       const overridden = isSubagentProfileOverridden(profile, profiles);
                       return (
                         <ConfigSidebarItem
                           key={profileKey(profile)}
                           active={selectedKey === profileKey(profile) && !creating}
+                          disabled={toggling || saving}
+                          action={isTogglableScope(profile.scope) && <ConfigSwitch checked={profile.enabled} disabled={saving || toggling}
+                            label={`${profile.displayName} · ${t(profile.enabled ? "agents.disable" : "agents.enable")}`}
+                            onChange={enabled => void saveEnabled(profile, enabled)} />}
                           onClick={() => selectProfile(profile)}
                         >
                           <ConfigStatusDot active={profile.enabled} />
-                          <ConfigSidebarText className={`is-grow${profile.enabled ? "" : " is-muted"}`}>{profile.displayName}</ConfigSidebarText>
+                          <ConfigSidebarText className={`is-grow${profile.enabled ? "" : " is-muted"}`} summary={[profile.model, profile.description].filter(Boolean).join(" · ")}>
+                            {profile.displayName}
+                          </ConfigSidebarText>
                           {overridden && <span className="agents-overridden-label">{t("agents.overridden")}</span>}
+                          {!overridden && !profile.enabled && <span className="config-row-badge">{t("i18n.disabled")}</span>}
                         </ConfigSidebarItem>
                       );
                     })}
@@ -534,16 +570,13 @@ export function AgentsConfig({
                 );
               })}
           </ConfigSidebarList>
-          <ConfigListAction
-                active={creating}
-                onClick={beginCreate}
-              >
-                {t("agents.new")}
-          </ConfigListAction>
         </ConfigSidebar>
 
         <ConfigDetail>
           <ConfigDetailStack className="is-fill">
+              {!creating && selected && filter.active && !matchingProfiles.includes(selected) && (
+                <ConfigNotice>{t("configFilter.outside")}</ConfigNotice>
+              )}
               {!selected && !creating ? (
                 <ConfigEmptyState>{t("agents.empty")}</ConfigEmptyState>
               ) : (

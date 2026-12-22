@@ -36,7 +36,9 @@ test("A–Z sorts once by the id the fork's rows show, naturally (M5)", () => {
 });
 
 test("model rows drag, move with Alt+Up/Down and the footer offers A–Z (M5)", () => {
-  assert.match(source, /aria-keyshortcuts="Alt\+ArrowUp Alt\+ArrowDown"/);
+  assert.match(source, /aria-keyshortcuts=\{needle \? undefined : "Alt\+ArrowUp Alt\+ArrowDown"\}/);
+  assert.match(source, /draggable: !saving && !loadError && !filter\.trim\(\)/);
+  assert.match(source, /if \(saving \|\| loadError \|\| filter\.trim\(\)\) return;/);
   assert.match(source, /moveModel\(pName, i, i \+ direction\);/);
   assert.match(source, /\{\.\.\.modelDragProps\(pName, i, m\.id\)\}/);
   assert.match(source, /className="models-sidebar-sort-button"[\s\S]*?onClick=\{\(\) => sortModels\(pName\)\}/);

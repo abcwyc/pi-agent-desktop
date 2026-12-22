@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useRef, useState, type ReactNode } from "react";
 import { useI18n } from "@/hooks/useI18n";
 import { isImeComposing } from "@/lib/ime";
 
@@ -50,5 +50,38 @@ export function ConfigListFilter({ label, value, onChange, bulkPaused, empty }: 
         </div>
       ) : null}
     </div>
+  );
+}
+
+/** Keep the primary actions visible while search and secondary filters are folded. */
+export function WorkListHeader({ title, actions, active, children }: {
+  title: ReactNode;
+  actions?: ReactNode;
+  active: boolean;
+  children: ReactNode;
+}) {
+  const { t } = useI18n();
+  const [expanded, setExpanded] = useState(active);
+  const filters = useRef<HTMLDivElement>(null);
+  const label = t(active ? "work.filtersActive" : "tasks.calendar.filter");
+  return (
+    <header className="work-list-header">
+      <div className="work-list-heading">
+        {title}
+        {actions}
+        {children && (
+          <button type="button" className="native-icon-button work-filter-toggle" data-active={active || undefined}
+            aria-expanded={expanded} aria-label={label} title={label} onClick={() => {
+              setExpanded(!expanded);
+              if (!expanded) requestAnimationFrame(() => filters.current?.querySelector("input")?.focus());
+            }}>
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden="true">
+              <path d="M3 7h4m5 0h9M3 17h9m5 0h4" /><circle cx="9.5" cy="7" r="2.5" /><circle cx="14.5" cy="17" r="2.5" />
+            </svg>
+          </button>
+        )}
+      </div>
+      {children && expanded && <div className="work-list-tools" ref={filters}>{children}</div>}
+    </header>
   );
 }

@@ -1,19 +1,20 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type FormEvent, type MouseEvent } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type FormEvent, type MouseEvent } from "react";
 import { useI18n } from "@/hooks/useI18n";
 import { isImeComposing } from "@/lib/ime";
 import { formatRelativeTime } from "@/lib/i18n/format";
 import { ARTIFACT_TYPES } from "@/lib/artifacts";
 import type { ArtifactListResponse, IndexedArtifactVersion, OutputSummary } from "@/lib/artifact-index";
 import type { NativeMenuEntry } from "@/lib/desktop-menu-model";
-import { getFileDirectory } from "@/lib/file-paths";
+import { getFileDirectory, getFileName } from "@/lib/file-paths";
 import { showMenu } from "@/hooks/useFileContextMenu";
 import { useResizablePanel } from "@/hooks/useResizablePanel";
 import { openPathNative, revealItemInDirNative } from "@/lib/desktop-native";
 import { isTauriDesktop } from "@/lib/desktop-updater";
 import { getDesktopPlatform } from "@/lib/desktop-window";
 import { revealLabelKey } from "@/lib/file-context-menu";
+import { WorkListHeader } from "../ConfigListFilter";
 import { AppSelect } from "../AppSelect";
 import { ARTIFACT_TYPE_LABEL } from "../ArtifactCard";
 import { ARTIFACT_TOOLBAR_ICON, ArtifactView } from "../ArtifactView";
@@ -131,10 +132,12 @@ export function ArtifactsView({ runningCount, onOpenInConversation, onContinueIn
   }, [listPanelRef]);
   const listPaneRef = useRef<HTMLDivElement>(null);
   const searchRef = useRef<HTMLInputElement>(null);
+  const backRef = useRef<HTMLButtonElement>(null);
+  const originRef = useRef<HTMLButtonElement | null>(null);
   const runningRef = useRef(runningCount);
   const scrollHideTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  useEffect(() => { searchRef.current?.focus({ preventScroll: true }); }, []);
+  useEffect(() => { rootRef.current?.focus({ preventScroll: true }); }, []);
 
   // Overlay-style scrollbar, as in the sidebar: `is-scrolling` shows the thumb only while the list moves.
   function handleListScroll() {
@@ -178,6 +181,7 @@ export function ArtifactsView({ runningCount, onOpenInConversation, onContinueIn
     fetch(`/api/artifacts?q=${encodeURIComponent(search)}`, { cache: "no-store", signal: controller.signal })
       .then(async (response) => {
         const json = await response.text();
+        if (controller.signal.aborted) return;
         const data = JSON.parse(json) as ArtifactListResponse & { error?: string };
         if (!response.ok) throw new Error(data.error ?? `HTTP ${response.status}`);
         lastListLoadAt = Date.now();
@@ -204,6 +208,16 @@ export function ArtifactsView({ runningCount, onOpenInConversation, onContinueIn
   // A scope that left the list (search narrowed it away) stops filtering.
   const effectiveScope = scopes.some((option) => option.value === scope) ? scope : "";
   const visible = useMemo(() => filterArtifacts(items, type, effectiveScope, favoritesOnly), [items, type, effectiveScope, favoritesOnly]);
+  const filtersActive = Boolean(query || type || scope);
+  const resultsCurrent = query.trim() === search && listSearch === search;
+  const resetFilters = () => {
+    setQuery("");
+    setSearch("");
+    setType("");
+    setScope("");
+    setFavoritesOnly(false);
+    searchRef.current?.focus();
+  };
   const hiddenProcess = useMemo(
     () => (type || favoritesOnly ? 0 : countProcessFiles(items, effectiveScope)),
     [items, type, effectiveScope, favoritesOnly],
@@ -215,6 +229,20 @@ export function ArtifactsView({ runningCount, onOpenInConversation, onContinueIn
   const current = selectedKey ? items.find((item) => artifactKey(item) === selectedKey) ?? selected : null;
   // Files load their own detail (FileOutputView); this effect is for artifacts.
   const currentArtifact = current?.kind === "artifact" ? current : null;
+  // The same list becomes the preview rail. Keep the chosen row in view in both layouts.
+  useLayoutEffect(() => {
+    const origin = originRef.current;
+    if (!origin) return;
+    if (selectedKey) {
+      origin.scrollIntoView({ block: "nearest" });
+      backRef.current?.focus({ preventScroll: true });
+    } else {
+      const target = origin.isConnected ? origin : searchRef.current ?? rootRef.current;
+      target?.focus({ preventScroll: true });
+      target?.scrollIntoView({ block: "nearest" });
+      originRef.current = null;
+    }
+  }, [selectedKey]);
   const revision = currentArtifact ? `${currentArtifact.versionCount}:${currentArtifact.updated}` : "";
 
   useEffect(() => {
@@ -228,6 +256,7 @@ export function ArtifactsView({ runningCount, onOpenInConversation, onContinueIn
     fetch(`/api/artifacts/item?${params}`, { cache: "no-store", signal: controller.signal })
       .then(async (response) => {
         const data = await response.json() as { versions?: ItemVersion[]; error?: string };
+        if (controller.signal.aborted) return;
         if (response.status === 404) {
           setDetail({ key: selectedKey, status: "missing" });
           return;
@@ -369,14 +398,22 @@ export function ArtifactsView({ runningCount, onOpenInConversation, onContinueIn
       ref={setRootRef}
       role="region"
       style={{ "--artifacts-list-width": `${listResizer.width}px` } as CSSProperties}
-      className={`artifacts-view${current ? " has-selection" : ""}`}
+      className={`artifacts-view${current ? " has-selection" : " is-gallery"}`}
       tabIndex={-1}
       aria-label={t("artifacts.page.title")}
       // Esc here must not reach the global shortcut that stops the agent running behind this page.
       onKeyDown={(event) => { if (event.key === "Escape") event.preventDefault(); }}
     >
       <div ref={listPaneRef} className="artifacts-list-pane" onScroll={handleListScroll}>
-        <div className="artifacts-filters">
+        <WorkListHeader active={filtersActive} title={<h2 className="artifacts-filter-summary">{t("artifacts.page.title")}</h2>}
+          actions={
+            <div className="task-seg" role="group" aria-label={t("artifacts.page.favoritesOnly")}>
+              <button type="button" aria-pressed={!favoritesOnly} onClick={() => setFavoritesOnly(false)}>{t("artifacts.page.all")}</button>
+              <button type="button" className="artifacts-favorite-filter" aria-pressed={favoritesOnly} onClick={() => setFavoritesOnly(true)}>
+                <StarIcon filled={favoritesOnly} />{t("artifacts.page.starred")}
+              </button>
+            </div>
+          }>
           <input
             ref={searchRef}
             type="search"
@@ -386,43 +423,44 @@ export function ArtifactsView({ runningCount, onOpenInConversation, onContinueIn
             placeholder={t("artifacts.page.searchPlaceholder")}
             aria-label={t("artifacts.page.searchLabel")}
             onChange={(event) => setQuery(event.target.value)}
+            onKeyDown={event => {
+              if (event.key === "Escape" && !isImeComposing(event)) setQuery("");
+            }}
           />
           <div className="artifacts-filter-row">
             <AppSelect value={type} onValueChange={setType} options={typeOptions} aria-label={t("artifacts.page.typeLabel")} className="artifacts-filter" />
             <AppSelect value={effectiveScope} onValueChange={setScope} options={scopeSelectOptions} aria-label={t("artifacts.page.scopeLabel")} className="artifacts-filter" />
-            <button
-              type="button"
-              className="artifacts-favorite-filter"
-              aria-pressed={favoritesOnly}
-              title={t("artifacts.page.favoritesOnly")}
-              aria-label={t("artifacts.page.favoritesOnly")}
-              onClick={() => setFavoritesOnly((on) => !on)}
-            >
-              <StarIcon filled={favoritesOnly} />
-            </button>
+            {(filtersActive || favoritesOnly) && <button type="button" className="artifacts-filter-reset" onClick={resetFilters}>{t("work.resetFilters")}</button>}
           </div>
-        </div>
-        {listError && <p className="scheduled-error" role="alert">{t("artifacts.page.loadFailed", { error: listError })}</p>}
-        {!list && loading && <p className="scheduled-hint artifacts-status">{t("artifacts.page.loading")}</p>}
-        {list && (
+        </WorkListHeader>
+        {listError && <div className="scheduled-error" role="alert">
+          {t("artifacts.page.loadFailed", { error: listError })}
+          <button type="button" className="scheduled-button scheduled-button--small" disabled={loading} onClick={() => setReload(n => n + 1)}>{t("common.retry")}</button>
+        </div>}
+        {!resultsCurrent && !listError && <p className="scheduled-hint artifacts-status" role="status">{t("artifacts.page.loading")}</p>}
+        {list && resultsCurrent && (
           <p className="scheduled-hint artifacts-status" role="status">
-            {list.truncated ? t("artifacts.page.truncated", { count: items.length }) : t("artifacts.page.count", { count: visible.length })}
+            {t("artifacts.page.count", { count: visible.length })}
+            {list.truncated && ` · ${t("artifacts.page.limit", { count: items.length })}`}
           </p>
         )}
-        {list && !listError && items.length === 0 && !search && (
+        {list && resultsCurrent && !listError && items.length === 0 && !search && (
           <div className="scheduled-empty">
             <h3>{t("artifacts.page.emptyTitle")}</h3>
             <p>{t("artifacts.page.emptyBody")}</p>
           </div>
         )}
+        {!current && favoriteError && <p className="scheduled-error artifacts-status" role="alert">{favoriteError}</p>}
         {rowMenuError && <p className="scheduled-error artifacts-status" role="alert">{rowMenuError}</p>}
-        {list && (items.length > 0 || search) && visible.length === 0 && (
+        {list && resultsCurrent && !listError && (items.length > 0 || search) && visible.length === 0 && (
           <p className="scheduled-hint artifacts-status">{t(favoritesOnly ? "artifacts.page.noFavorites" : "artifacts.page.noMatches")}</p>
         )}
         <ul className={`artifacts-list${loading && list && listSearch !== search ? " is-loading" : ""}`}>
           {visible.map((item) => {
             const key = artifactKey(item);
+            const source = item.workspaceKind === "chat" ? t("artifacts.page.chats") : getFileName(item.projectRoot ?? item.cwd);
             const meta = [
+              source,
               item.kind === "file" ? (item.created ? t("artifacts.page.fileCreated") : t("artifacts.page.fileEdited")) : ARTIFACT_TYPE_LABEL[item.type],
               // The count reads as part of the meta line; as a second tag it stacked under "Deleted".
               ...(item.versionCount > 1 ? [t(item.kind === "file" ? "artifacts.page.changeCount" : "artifacts.page.versionCount", { count: item.versionCount })] : []),
@@ -437,13 +475,13 @@ export function ArtifactsView({ runningCount, onOpenInConversation, onContinueIn
                   type="button"
                   className="artifacts-item"
                   aria-current={key === selectedKey ? "true" : undefined}
-                  onClick={() => selectItem(item)}
+                  onClick={event => { originRef.current = event.currentTarget; selectItem(item); }}
                   onContextMenu={(event) => showRowMenu(event, item)}
                 >
                   <ArtifactThumbnail item={item} scrollRoot={listPaneRef} />
                   <span className="artifacts-item-main">
                     <span className="artifacts-item-title">
-                      {item.favorite && (
+                      {current && item.favorite && (
                         <span className="artifacts-item-star" title={t("artifacts.page.favorited")} aria-label={t("artifacts.page.favorited")}>
                           <StarIcon filled />
                         </span>
@@ -464,6 +502,13 @@ export function ArtifactsView({ runningCount, onOpenInConversation, onContinueIn
                     {item.scheduled && <span className="scheduled-tag">{t("artifacts.page.scheduled")}</span>}
                   </span>
                 </button>
+                {!current && (
+                  <button type="button" className="artifacts-card-star" disabled={favoriteBusy}
+                    aria-pressed={item.favorite} aria-label={`${t(item.favorite ? "artifacts.page.unfavorite" : "artifacts.page.favorite")} · ${item.title}`}
+                    onClick={() => void toggleFavorite(item)}>
+                    <StarIcon filled={item.favorite} />
+                  </button>
+                )}
               </li>
             );
           })}
@@ -487,7 +532,7 @@ export function ArtifactsView({ runningCount, onOpenInConversation, onContinueIn
         {current ? (
           <>
             <div className="artifacts-detail-source">
-              <button type="button" className="scheduled-back artifacts-back" onClick={() => selectItem(null)}>
+              <button ref={backRef} type="button" className="scheduled-back artifacts-back" onClick={() => selectItem(null)}>
                 ← {t("artifacts.page.back")}
               </button>
               <span className="artifacts-detail-session" title={current.sessionTitle}>
@@ -505,6 +550,9 @@ export function ArtifactsView({ runningCount, onOpenInConversation, onContinueIn
                 <StarIcon filled={current.favorite} />
               </button>
             </div>
+            {resultsCurrent && !listError && !visible.some(item => artifactKey(item) === selectedKey) && (
+              <p className="scheduled-hint artifacts-outside" role="status">{t("artifacts.page.outside")}</p>
+            )}
             {favoriteError && <p className="scheduled-error artifacts-detail-error" role="alert">{favoriteError}</p>}
             {current.kind === "file" && (
               <FileOutputView

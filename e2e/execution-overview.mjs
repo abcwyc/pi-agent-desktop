@@ -78,8 +78,17 @@ try {
       {...reviewHistory.at(-1),timestamp:startedAt+9500,content:[{type:'text',text:'已完成第二轮修改。'}]},
     ];
     let includeFollowUp = false;
+    let approvalPending = false;
+    const responses = [];
     await page.route('**/api/**', route => {
       const path = new URL(route.request().url()).pathname;
+      if (path === '/api/agent/root' && route.request().method() === 'POST') {
+        const command = route.request().postDataJSON();
+        if (command.type === 'extension_ui_response') responses.push(command);
+      }
+      if (path === '/api/agent/tasks') return route.fulfill({json:{tasks:approvalPending ? [{
+        sessionId:'root',running:true,waiting:[{method:'confirm',prompt:'确认更新登录模块'}],
+      }] : []}});
       const info = sessions.find(s=>path === '/api/sessions/'+s.id);
       const rootHistory = includeFollowUp ? [...reviewHistory, ...followUp] : review ? reviewHistory : messages;
       const history = info?.id === 'root' ? rootHistory : [{role:'user',content:'另一条会话'}];
@@ -93,7 +102,7 @@ try {
         return route.fulfill({json: file === `${cwd}/auth.ts` ? {supported:true,status:'modified',
           patch:'--- a/auth.ts\n+++ b/auth.ts\n@@ -1 +1 @@\n-export const ok = false;\n+export const ok = true;\n'} : {supported:false}});
       }
-      const json = path === '/api/sessions' ? {sessions,sessionListVersion:1,runningSessionIds:[]}
+      const json = path === '/api/sessions' ? {sessions,sessionListVersion:1,runningSessionIds:[],waitingTaskSessionIds:['other']}
         : path === '/api/sessions/ui-state' ? {state:{version:1,revision:0,sessions:{},projects:{}}}
         : info ? {info,sessionId:info.id,filePath:info.path,tree:[],leafId:null,context:{messages:history,entryIds:history.map((_,i)=>String(i)),oldestEntryId:'0',hasMore:false,thinkingLevel:'off',model:null}}
         : path === '/api/models' ? {models:{},modelList:[]}
@@ -107,6 +116,8 @@ try {
     const shortcut = page.locator('.workbench-overview-toggle');
     const separator = page.locator('[data-resize-handle="right-panel"]');
     if (width > 640) {
+      await page.locator('.workbench-branch').getByText('refactor/login').waitFor();
+      await page.locator('.app-topbar-title small').getByText('Orbit Web').waitFor();
       await shortcut.click();
       await page.locator('.execution-overview').waitFor();
       assert.equal(await shortcut.getAttribute('aria-pressed'),'true');
@@ -183,6 +194,20 @@ try {
       width: el.clientWidth, columns: getComputedStyle(el).gridTemplateColumns.split(' ').length,
     }));
     assert.equal(metrics.columns,metrics.width <= 500 ? 2 : 4,'summary metrics use balanced rows');
+    const answer = page.locator('.message-assistant[data-answer]').last();
+    assert.equal(await answer.locator('.message-author').innerText(),'Pi Agent');
+    const checkAnswerEdges = async () => {
+      const bounds = await answer.evaluate(el => {
+        const frame = el.getBoundingClientRect();
+        const body = el.querySelector('.message-assistant-content').getBoundingClientRect();
+        const files = document.querySelector('.turn-summary').getBoundingClientRect();
+        return { right: files.right - frame.right, left: files.left - body.left, overflow: el.scrollWidth - el.clientWidth };
+      });
+      assert.ok(Math.abs(bounds.right) <= 1 && Math.abs(bounds.left) <= 1 && bounds.overflow <= 1, JSON.stringify(bounds));
+    };
+    await checkAnswerEdges();
+    assert.equal(await answer.locator('.message-assistant-model .message-meta').count(),1);
+    assert.equal(await answer.locator('.message-assistant-footer .message-meta').count(),0);
     assert.ok(await page.locator('.app-topbar').evaluate(el=>el.scrollWidth<=el.clientWidth+1));
     await more.click();
     await menu.getByRole('menuitem',{name:/执行概览/}).click();
@@ -195,6 +220,7 @@ try {
     if (width>640) await capture(3);
     await result.getByRole('button').click();
     await panel.waitFor({state:'detached'});
+    await answer.waitFor();
     if (width<=640) await capture(3);
     await page.screenshot({path:`${out}/conversation-${theme}.png`,animations:'disabled'});
     await summary.screenshot({path:`${out}/summary-${theme}.png`});
@@ -213,6 +239,7 @@ try {
     if (width > 640) {
       assert.equal(await separator.getAttribute('aria-valuenow'),String(Math.round(width * .42)));
       await page.screenshot({path:`${out}/split-review-${theme}.png`,animations:'disabled'});
+      await checkAnswerEdges();
     }
     await capture(4);
     await bar.locator('article').first().getByText('标为已查看').click();
@@ -243,6 +270,71 @@ try {
     assert.ok(await testFile.evaluate(el=>el===document.activeElement));
     await bar.getByText('返回概览').click();
     await panel.waitFor();
+    if(visual || width>640){
+      await page.locator('.right-panel-close-button').click();
+      if(width<=640)await page.getByRole('button',{name:'显示侧边栏',exact:true}).click();
+      await page.locator('.sidebar-new-row').click();
+      const recent=page.locator('.new-session-recent');
+      await recent.getByText('项目说明',{exact:true}).waitFor();
+      assert.equal(await recent.locator('button').count(),2,'nested agents are not resume targets');
+      await capture(1);
+      await page.screenshot({path:`${out}/home-${theme}.png`,animations:'disabled'});
+      await recent.getByText('项目说明',{exact:true}).click();
+      await page.getByText('另一条会话',{exact:true}).first().waitFor();
+    }
+    await page.goto(base+'/?session=root');
+    await page.waitForFunction(()=>typeof window.emitAgent==='function');
+    await page.evaluate(()=>window.emitAgent({type:'extension_ui_request',id:'approval',method:'confirm',
+      title:'确认更新登录模块',message:'是否将这次修改应用到项目？'}));
+    const dialog=page.getByRole('dialog',{name:'确认更新登录模块'});
+    await dialog.waitFor();
+    assert.ok(await dialog.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
+    if(width<=640) assert.ok(await dialog.locator('button').evaluateAll(buttons=>buttons.every(b=>b.offsetHeight>=44 && b.offsetWidth>=44)));
+    await dialog.getByText('登录模块重构',{exact:true}).waitFor();
+    await dialog.getByText('Orbit Web',{exact:true}).waitFor();
+    await capture(15);
+    approvalPending = true;
+    await dialog.getByRole('button',{name:'返回任务'}).click();
+    await page.waitForURL('**/?view=tasks');
+    const waiting = page.locator('.tasks-card--attention');
+    await waiting.getByText('待确认').waitFor();
+    if (width>640) {
+      await page.locator('.sidebar-tasks-row[aria-current=page]').waitFor();
+      assert.equal(await page.locator('.session-item.is-selected').count(),0);
+    }
+    await waiting.click();
+    await page.waitForURL('**/?session=root');
+    await dialog.getByRole('button',{name:'取消'}).and(page.locator(':focus')).waitFor();
+    assert.deepEqual(responses,[],'returning to the task list leaves the request pending');
+    approvalPending = false;
+    await page.evaluate(()=>window.emitAgent({type:'extension_ui_closed',id:'approval'}));
+    await dialog.waitFor({state:'detached'});
+    await page.getByRole('button',{name:'返回任务',exact:true}).click();
+    await page.locator('.tasks-card--idle').first().waitFor();
+    assert.equal(await waiting.count(),0);
+    await page.locator('.workspace-return').click();
+    await page.waitForURL('**/?session=root');
+    if (visual) {
+      if (width>640) await page.locator('.terminal-toggle').click();
+      else {
+        await page.getByRole('button',{name:'显示工作区',exact:true}).first().click();
+        await page.locator('#file-panel').getByRole('button',{name:'新建终端',exact:true}).click();
+      }
+      await page.locator('.terminal-status-dot.is-ready').waitFor();
+      await page.locator('.xterm-screen').waitFor();
+      await page.evaluate(()=>document.fonts.ready);
+      await capture(11);
+      const terminal = page.locator('#file-panel .file-tab-bar [data-tab-id][aria-selected=true]');
+      const terminalId = await terminal.getAttribute('data-tab-id');
+      await page.locator('.panel-overview-shortcut').click();
+      await panel.waitFor();
+      await page.locator('.panel-review-shortcut button').click();
+      await bar.waitFor();
+      await page.locator(`#file-panel .file-tab-bar [data-tab-id="${terminalId}"]`).click();
+      await page.locator('.xterm-screen').waitFor();
+      assert.equal(await page.locator('.xterm-screen').count(),1);
+      if (width<=640) await page.locator('.right-panel-close-button').click();
+    }
     // A new prompt leaves the previous result under its reply, even during streaming.
     await page.goto(base+'/?session=root');
     await summary.getByText('$0.05').waitFor();
@@ -287,6 +379,11 @@ try {
     await page.goto(base+'/?session=root');
     await secondCard.getByText('$0.04').waitFor();
     await firstCard.getByText('23 / 24').waitFor();
+    await page.route('**/api/project-trust**', route => route.fulfill({json:{requiresTrust:true,trusted:false,decision:null,inherited:false}}));
+    await page.reload();
+    const restricted = page.getByRole('button',{name:'受限模式',exact:true});
+    await restricted.first().waitFor();
+    assert.equal(await restricted.count(),1);
     assert.deepEqual(errors,[]);
     console.log('PASS',width,theme);
     await page.close();

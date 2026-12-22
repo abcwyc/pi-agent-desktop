@@ -4,8 +4,9 @@ import { getSessionUiStateRevision } from "@/lib/session-ui-state";
 
 export const dynamic = "force-dynamic";
 
-// GET /api/agent/running/events - Stream running and waiting session IDs.
-// A dialog opening or closing can change the waiting set without changing the running set.
+// GET /api/agent/running/events - SSE stream of the set of currently-running
+// session ids. Pushes an update whenever any session starts or stops working,
+// so the sidebar never has to poll.
 export async function GET(req: Request) {
   let dispose = () => {};
   const stream = new ReadableStream({

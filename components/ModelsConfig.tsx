@@ -8,8 +8,9 @@ import { ThinkingLevelProbe } from "./ThinkingLevelProbe";
 import { BuiltinModelNotice, BuiltinProviderNotice } from "./BuiltinMatchNotice";
 
 import { LLAMA_CPP_PROVIDER_ID } from "@/lib/provider-listing";
-import { useState, useEffect, useCallback, useId, useRef, type ButtonHTMLAttributes, type DragEvent } from "react";
+import { useState, useEffect, useEffectEvent, useCallback, useId, useRef, type ButtonHTMLAttributes, type DragEvent } from "react";
 import { useI18n } from "@/hooks/useI18n";
+import { isImeComposing } from "@/lib/ime";
 import type { ModelCatalogPreset, ModelCatalogRecommendation } from "@/lib/model-catalog";
 import type { DiscoveredModel } from "@/lib/model-discovery";
 import {
@@ -54,9 +55,11 @@ import {
   ConfigField,
   ConfigFooter,
   ConfigListAction,
+  useConfigDetailNavigation,
   ConfigPanelShell,
   ConfigSectionTitle,
   ConfigSidebar,
+  ConfigSidebarGroupLabel,
   ConfigSidebarItem,
   ConfigSidebarList,
   ConfigSidebarText,
@@ -500,9 +503,9 @@ function ProviderDetail({ name, editingName, fallbackLabel, provider, onChange, 
 
       <Field label="API Key">
         <SecretTextInput value={provider.apiKey ?? ""} onChange={(v) => set("apiKey", v || undefined)}
-          placeholder="ENV_VAR_NAME, !shell-command, or literal key" mono />
+          placeholder={t("models.apiKeyPlaceholder")} mono />
         <span style={{ fontSize: "var(--fs-micro)", color: "var(--text-dim)", marginTop: 2 }}>
-          Prefix with <code style={{ fontFamily: "var(--font-mono)" }}>!</code> to run a shell command, or use an env var name
+          {t("models.keyHint")}
         </span>
       </Field>
 
@@ -516,7 +519,7 @@ function ProviderDetail({ name, editingName, fallbackLabel, provider, onChange, 
           onChange={(headers) => set("headers", headers)}
         />
         <span style={{ fontSize: "var(--fs-micro)", color: "var(--text-dim)", marginTop: 2 }}>
-          Added to every request from this provider (e.g. User-Agent). Useful for gateways with bot detection.
+          {t("models.providerHeadersHelp")}
         </span>
       </Field>
 
@@ -935,6 +938,7 @@ function ModelDetail({
   onDelete: () => void;
 }) {
   const [testState, setTestState] = useState<ModelTestState>({ phase: "idle" });
+  const testRequestId = useRef(0);
   const { t } = useI18n();
   const [catalogState, setCatalogState] = useState<ModelCatalogState>({ phase: "idle" });
   const [costEditing, setCostEditing] = useState(false);
@@ -1000,25 +1004,19 @@ function ModelDetail({
     setCostDraft(nextDraft);
     setCostEditing(true);
   };
-  const testSummary = (() => {
-    if (testState.phase === "idle") return null;
-     if (testState.phase === "testing") return t("i18n.testingModel");
-    const meta = [
-      testState.latencyMs !== undefined ? `${testState.latencyMs}ms` : null,
-      testState.status !== undefined ? `HTTP ${testState.status}` : null,
-    ].filter(Boolean);
-    if (testState.phase === "success") {
-       return [t("i18n.connected"), ...meta, testState.responseText || null].filter(Boolean).join(" · ");
-    }
-     return [t("i18n.failed"), ...meta, testState.message].filter(Boolean).join(" · ");
-  })();
+  const testStatus = testState.phase === "error" ? testState.status : undefined;
+  const testHint = testStatus === 401 || testStatus === 403 ? t("models.checkAccess")
+    : testStatus === 429 ? t("models.checkQuota") : null;
 
   // The endpoint this model is tested and looked up at: its own override, else the provider's.
   const effectiveBaseUrl = model.baseUrl ?? provider.baseUrl;
 
+  // Tests send the entire immutable draft, including headers and compatibility flags.
+  // A late response for an earlier draft must never certify the edited one.
   useEffect(() => {
+    testRequestId.current += 1;
     setTestState({ phase: "idle" });
-  }, [providerName, effectiveBaseUrl, provider.api, provider.apiKey, model.id, model.api]);
+  }, [providerName, provider, model]);
 
   useEffect(() => {
     catalogRequestIdRef.current += 1;
@@ -1028,6 +1026,7 @@ function ModelDetail({
 
   const handleTest = useCallback(async () => {
     if (!model.id.trim() || testState.phase === "testing") return;
+    const requestId = ++testRequestId.current;
     setTestState({ phase: "testing" });
     try {
       const res = await fetch("/api/models-config/test", {
@@ -1042,12 +1041,13 @@ function ModelDetail({
         status?: number;
         responseText?: string;
       };
+      if (requestId !== testRequestId.current) return;
       if (!res.ok || !d.ok) {
         setTestState({
           phase: "error",
-          message: d.error ?? `HTTP ${res.status}`,
+          message: d.error ?? "",
           latencyMs: d.latencyMs,
-          status: d.status,
+          status: d.status ?? (res.ok ? undefined : res.status),
         });
         return;
       }
@@ -1058,7 +1058,9 @@ function ModelDetail({
         responseText: d.responseText,
       });
     } catch (e) {
-      setTestState({ phase: "error", message: e instanceof Error ? e.message : String(e) });
+      if (requestId === testRequestId.current) {
+        setTestState({ phase: "error", message: e instanceof Error ? e.message : String(e) });
+      }
     }
   }, [model, provider, providerName, testState.phase]);
 
@@ -1175,32 +1177,9 @@ function ModelDetail({
     <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
       <ConfigDetailHeader>
         <ConfigDetailHeaderInfo>
-          <SectionTitle>{t("i18n.model")}</SectionTitle>
+          <SectionTitle><span className="model-service-title">{model.name?.trim() || model.id || t("i18n.newModel")}</span></SectionTitle>
         </ConfigDetailHeaderInfo>
         <ConfigDetailActions>
-          {testSummary && (
-            <span
-              title={testSummary}
-              style={{
-                maxWidth: 260,
-                height: "var(--control-h-md)",
-                padding: "0 8px",
-                border: `1px solid ${testState.phase === "error" ? "color-mix(in srgb, var(--danger) 35%, var(--border))" : testState.phase === "success" ? "color-mix(in srgb, var(--success) 35%, var(--border))" : "var(--border)"}`,
-                borderRadius: "var(--radius-xs)",
-                background: testState.phase === "error" ? "color-mix(in srgb, var(--danger) 12%, var(--bg))" : testState.phase === "success" ? "color-mix(in srgb, var(--success) 12%, var(--bg))" : "var(--bg-hover)",
-                color: "var(--text)",
-                fontSize: "var(--fs-micro)",
-                display: "inline-flex",
-                alignItems: "center",
-                whiteSpace: "nowrap",
-                overflow: "hidden",
-                textOverflow: "ellipsis",
-                boxSizing: "border-box",
-              }}
-            >
-              {testSummary}
-            </span>
-          )}
           <ConfigButton
             size="small"
             variant={testState.phase === "success" ? "primary" : "secondary"}
@@ -1220,6 +1199,25 @@ function ModelDetail({
         </ConfigDetailActions>
       </ConfigDetailHeader>
 
+      {testState.phase !== "idle" && (
+        <div className="model-test-feedback" data-phase={testState.phase} role="status">
+          <strong>{t(testState.phase === "testing" ? "i18n.testingModel" : testState.phase === "success" ? "i18n.connected" : "i18n.failed")}</strong>
+          {testState.phase !== "testing" && (
+            <>
+              {testState.status != null && <span>HTTP {testState.status}</span>}
+              {testState.latencyMs != null && <span>{testState.latencyMs} ms</span>}
+              {testHint && <p>{testHint}</p>}
+              {(testState.phase === "error" ? testState.message : testState.responseText) && (
+                <details>
+                  <summary>{t("i18n.showDetails")}</summary>
+                  <p dir="auto">{testState.phase === "error" ? testState.message : testState.responseText}</p>
+                </details>
+              )}
+            </>
+          )}
+        </div>
+      )}
+
       <BuiltinModelNotice
         baseUrl={effectiveBaseUrl}
         model={model}
@@ -1227,7 +1225,7 @@ function ModelDetail({
         onApply={onChange}
       />
 
-      <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10 }}>
+      <div className="model-identity-fields">
         <Field label="ID *"><TextInput value={model.id} onChange={(v) => set("id", v)} placeholder="model-id" mono /></Field>
         <Field label={t("config.name")}><TextInput value={model.name ?? ""} onChange={(v) => set("name", v || undefined)} placeholder={t("models.displayNamePlaceholder")} /></Field>
       </div>
@@ -1357,17 +1355,11 @@ function ModelDetail({
           onClick={() => setAdvancedOpen((open) => !open)}
           aria-expanded={advancedOpen}
           aria-controls="model-advanced-settings"
-          style={{
-            width: "100%", minHeight: 48, padding: "8px 0", border: "none", background: "transparent",
-            display: "grid", gridTemplateColumns: "minmax(0, 1fr) 18px", alignItems: "center", gap: 10,
-            color: "var(--text)", cursor: "pointer", textAlign: "left",
-          }}
+          className="model-advanced-toggle"
         >
-          <span style={{ minWidth: 0 }}>
-            <span style={{ display: "block", fontSize: "var(--fs-micro)", fontWeight: "var(--fw-semibold)" }}>{t("models.advancedSettings")}</span>
-            <span style={{ display: "block", marginTop: 3, color: "var(--text-dim)", fontSize: "var(--fs-micro)", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-              {advancedSummary}
-            </span>
+          <span>
+            <strong>{t("models.advancedSettings")}</strong>
+            <small>{advancedSummary}</small>
           </span>
           <svg
             width="16"
@@ -1592,7 +1584,7 @@ function OAuthDetail({ provider, onRefresh, enabledModels, contextSettings }: {
     <div style={{ display: "flex", flexDirection: "column", gap: provider.loggedIn && loginState.phase === "idle" ? 0 : 16 }}>
       <ConfigDetailHeader>
         <ConfigDetailHeaderInfo>
-          <SectionTitle>{t("i18n.subscription")}</SectionTitle>
+          <SectionTitle><span className="model-service-title">{provider.name} · OAuth</span></SectionTitle>
         </ConfigDetailHeaderInfo>
         <ConfigDetailActions>
           <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
@@ -1786,7 +1778,7 @@ function ApiKeyDetail({ provider, onRefresh, enabledModels, contextSettings }: {
     <div style={{ display: "flex", flexDirection: "column", gap: 16 }}>
       <ConfigDetailHeader>
         <ConfigDetailHeaderInfo>
-          <SectionTitle>{llama ? provider.displayName : "API Key"}</SectionTitle>
+          <SectionTitle><span className="model-service-title">{llama ? provider.displayName : `${provider.displayName} · API Key`}</span></SectionTitle>
         </ConfigDetailHeaderInfo>
         <ConfigDetailActions>
           <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
@@ -1898,9 +1890,9 @@ function AddProviderPicker({
 
   const q = search.trim().toLowerCase();
 
-  const availableOAuth = oauthProviders.filter((p) => !p.loggedIn && (!q || p.name.toLowerCase().includes(q)));
+  const availableOAuth = oauthProviders.filter((p) => !p.loggedIn && (!q || p.name.toLowerCase().includes(q) || p.id.toLowerCase().includes(q)));
   const availableApiKey = apiKeyProviders.filter((p) => !p.configured && (!q || p.displayName.toLowerCase().includes(q) || p.id.toLowerCase().includes(q)));
-  const showCustom = !q || "custom".includes(q) || "openai-compatible".includes(q) || "anthropic-compatible".includes(q);
+  const showCustom = !q || [t("i18n.custom"), t("i18n.customEndpoint"), "custom", "openai-compatible", "anthropic-compatible"].some(label => label.toLowerCase().includes(q));
 
   const totalCount = availableOAuth.length + availableApiKey.length + (showCustom ? 1 : 0);
 
@@ -1925,7 +1917,7 @@ function AddProviderPicker({
       style={{ position: "fixed", inset: 0, zIndex: 1100, background: "rgba(0,0,0,0.4)", display: "flex", alignItems: "center", justifyContent: "center" }}
       onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}
       onKeyDown={(e) => {
-        if (e.key !== "Escape") return;
+        if (e.key !== "Escape" || isImeComposing(e)) return;
         e.preventDefault();
         e.stopPropagation();
         onClose();
@@ -1944,7 +1936,7 @@ function AddProviderPicker({
             ref={inputRef}
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-             placeholder={t("i18n.searchProviders")}
+            placeholder={t("i18n.searchProviders")} aria-label={t("i18n.searchProviders")}
             style={{ flex: 1, background: "none", border: "none", outline: "none", color: "var(--text)", fontSize: "var(--fs-body)", boxSizing: "border-box" }}
           />
         </div>
@@ -2052,6 +2044,10 @@ export function ModelsConfig({ onClose, embedded = false, cwd = null, onOpenMcp 
   const [savedNames, setSavedNames] = useState<Map<string, string>>(() => new Map());
   /** Set once the provider lists have answered; until then an overrides-only entry may be a managed provider's. */
   const [authListed, setAuthListed] = useState(false);
+  const [authListFailed, setAuthListFailed] = useState(false);
+  const [filter, setFilter] = useState("");
+  const { openDetail } = useConfigDetailNavigation();
+  const openFocusedModel = useEffectEvent(openDetail);
   const [pickerOpen, setPickerOpen] = useState(false);
   /** Provider ids as models.json has them on disk, and where renames moved them. */
   const savedProvidersRef = useRef<Set<string>>(new Set());
@@ -2077,14 +2073,19 @@ export function ModelsConfig({ onClose, embedded = false, cwd = null, onOpenMcp 
 
   /** Resolves true once the lists and runtime names have been replaced. */
   const refreshAuthProviders = useCallback(() => fetch("/api/auth/providers")
-    .then((r) => r.json())
+    .then((r) => {
+      if (!r.ok) throw new Error(`HTTP ${r.status}`);
+      return r.json();
+    })
     .then((d: { oauthProviders?: OAuthProvider[]; apiKeyProviders?: ApiKeyProvider[]; providerNames?: Record<string, string> }) => {
+      if (!Array.isArray(d.oauthProviders) || !Array.isArray(d.apiKeyProviders)) throw new Error("Invalid provider lists");
+      setAuthListFailed(false);
       if (Array.isArray(d.oauthProviders)) setOauthProviders(d.oauthProviders);
       if (Array.isArray(d.apiKeyProviders)) setApiKeyProviders(d.apiKeyProviders);
       setProviderNames(d.providerNames ?? {});
       return true;
     })
-    .catch(() => false)
+    .catch(() => { setAuthListFailed(true); return false; })
     .finally(() => setAuthListed(true)), []);
 
   useEffect(() => {
@@ -2109,6 +2110,7 @@ export function ModelsConfig({ onClose, embedded = false, cwd = null, onOpenMcp 
           : -1;
         if (focus && focusIndex >= 0) {
           setSelection({ type: "model", providerName: focus.providerName, index: focusIndex });
+          openFocusedModel();
           return;
         }
         setSelection((current) => current && customSelectionExists(normalized, current)
@@ -2246,9 +2248,9 @@ export function ModelsConfig({ onClose, embedded = false, cwd = null, onOpenMcp 
   }, []);
 
   const moveModel = useCallback((providerName: string, from: number, to: number) => {
-    if (saving || loadError) return;
+    if (saving || loadError || filter.trim()) return;
     applyModelOrder(moveModelEntry(config, savedModelIdsRef.current, providerName, from, to));
-  }, [applyModelOrder, config, loadError, saving]);
+  }, [applyModelOrder, config, filter, loadError, saving]);
 
   /**
    * Native drag and drop of a model row within its provider (upstream 6386fa4):
@@ -2267,7 +2269,7 @@ export function ModelsConfig({ onClose, embedded = false, cwd = null, onOpenMcp 
       setModelDrop(null);
     };
     return {
-      draggable: !saving && !loadError,
+      draggable: !saving && !loadError && !filter.trim(),
       onDragStart: (event) => {
         draggedModelRef.current = { providerName, index };
         event.dataTransfer.effectAllowed = "move";
@@ -2397,8 +2399,14 @@ export function ModelsConfig({ onClose, embedded = false, cwd = null, onOpenMcp 
     const label = providerBadgeLabel(enabledModels.view, providerId);
     return label ? <span className="models-sidebar-badge">{label}</span> : null;
   };
-  const activeOAuth = oauthProviders.filter((p) => p.loggedIn);
-  const activeApiKey = apiKeyProviders.filter((p) => p.configured);
+  // Match public labels and IDs only. Never search keys, headers or endpoint URLs.
+  const needle = filter.trim().toLowerCase();
+  const matches = (...labels: (string | undefined)[]) => !needle || labels.some(label => label?.toLowerCase().includes(needle));
+  const activeOAuth = oauthProviders.filter((p) => p.loggedIn && matches(p.id, p.name, "OAuth"));
+  const activeApiKey = apiKeyProviders.filter((p) => p.configured && matches(p.id, p.displayName, "API Key"));
+  const visibleProviders = providers.filter(([name, data]) => matches(name, customProviderLabel(name, data))
+    || data.models?.some(model => matches(model.id, model.name)));
+  const showNonChat = matches(t("models.nonChatTitle"));
   const builtinApiKeyIds = new Set(apiKeyProviders.map((p) => p.id));
 
   // Resolve current detail
@@ -2469,48 +2477,67 @@ export function ModelsConfig({ onClose, embedded = false, cwd = null, onOpenMcp 
 
           {/* Left: tree */}
           <ConfigSidebar>
+            <ConfigListAction onClick={event => { event.preventDefault(); setFilter(""); setPickerOpen(true); }}>{t("i18n.addProvider")}</ConfigListAction>
+            <div className="models-service-filter">
+              <input type="search" value={filter} placeholder={t("models.serviceFilter")} aria-label={t("models.serviceFilter")}
+                onChange={event => setFilter(event.target.value)}
+                onKeyDown={event => {
+                  if (event.key === "Escape" && filter && !isImeComposing(event)) {
+                    event.preventDefault();
+                    event.stopPropagation();
+                    setFilter("");
+                  }
+                }} />
+            </div>
             <ConfigSidebarList>
-              {/* Active OAuth subscriptions */}
+              {authListFailed && (
+                <div className="models-auth-warning" role="alert">
+                  {t("models.authListFailed")}
+                  <ConfigButton size="small" onClick={() => void refreshAuthProviders()}>{t("common.retry")}</ConfigButton>
+                </div>
+              )}
+              {needle && authListed && !loading && !activeOAuth.length && !activeApiKey.length && !visibleProviders.length && !showNonChat && (
+                <div className="models-filter-empty" role="status">{t("settingsSearch.empty")}</div>
+              )}
+              {activeOAuth.length > 0 && <ConfigSidebarGroupLabel>OAuth · {t("i18n.connected")}</ConfigSidebarGroupLabel>}
               {activeOAuth.map((p) => {
                 const isSelected = selection?.type === "oauth" && selection.providerId === p.id;
                 return (
                   <ConfigSidebarItem
                     key={p.id}
                     active={isSelected}
-                    onClick={() => setSelection({ type: "oauth", providerId: p.id })}
+                    onClick={() => { setFilter(""); setSelection({ type: "oauth", providerId: p.id }); }}
                   >
                     <ProviderIcon id={p.id} size={16} />
-                    <ConfigSidebarText className="is-grow">{p.name}</ConfigSidebarText>
+                    <ConfigSidebarText className="is-grow" summary="OAuth">{p.name}</ConfigSidebarText>
                     {scopeBadge(p.id)}
                   </ConfigSidebarItem>
                 );
               })}
 
-              {/* Active API key providers */}
+              {activeApiKey.length > 0 && <ConfigSidebarGroupLabel>API Key · {t("i18n.configured")}</ConfigSidebarGroupLabel>}
               {activeApiKey.map((p) => {
                 const isSelected = selection?.type === "apikey" && selection.providerId === p.id;
                 return (
                   <ConfigSidebarItem
                     key={p.id}
                     active={isSelected}
-                    onClick={() => setSelection({ type: "apikey", providerId: p.id })}
+                    onClick={() => { setFilter(""); setSelection({ type: "apikey", providerId: p.id }); }}
                   >
                     <ProviderIcon id={p.id} size={16} />
-                    <ConfigSidebarText className="is-grow">{p.displayName}</ConfigSidebarText>
+                    <ConfigSidebarText className="is-grow" summary="API Key">{p.displayName}</ConfigSidebarText>
                     {scopeBadge(p.id)}
                   </ConfigSidebarItem>
                 );
               })}
 
-              {/* Divider before custom providers, only when there are active managed providers */}
-              {(activeOAuth.length > 0 || activeApiKey.length > 0) && providers.length > 0 && (
-                <div style={{ margin: "4px 8px", borderTop: "var(--hairline) solid var(--border)" }} />
-              )}
+              {visibleProviders.length > 0 && <ConfigSidebarGroupLabel>{t("models.customServices")}</ConfigSidebarGroupLabel>}
 
               {/* Custom providers */}
               {loading ? (
                  <div style={{ padding: "10px 8px", fontSize: "var(--fs-caption)", color: "var(--text-muted)" }}>{t("i18n.loading")}</div>
-              ) : providers.map(([pName, pData]) => {
+              ) : visibleProviders.map(([pName, pData]) => {
+                const showAll = matches(pName, customProviderLabel(pName, pData));
                 const isProviderSelected = selection?.type === "provider" && selection.name === pName;
                 const models = pData.models ?? [];
                 const overriddenIds = new Set(listModelOverrides(pData.modelOverrides).map((entry) => entry.modelId));
@@ -2518,7 +2545,7 @@ export function ModelsConfig({ onClose, embedded = false, cwd = null, onOpenMcp 
                   <div key={pName} className="config-sidebar-group">
                     {/* Provider row */}
                     <ConfigSidebarItem
-                      onClick={() => setSelection({ type: "provider", name: pName })}
+                      onClick={() => { setFilter(""); setSelection({ type: "provider", name: pName }); }}
                       active={isProviderSelected}
                     >
                       <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={{ color: "var(--text-dim)", flexShrink: 0 }}>
@@ -2528,7 +2555,7 @@ export function ModelsConfig({ onClose, embedded = false, cwd = null, onOpenMcp 
                         <line x1="20" y1="9" x2="23" y2="9" /><line x1="20" y1="14" x2="23" y2="14" />
                         <line x1="1" y1="9" x2="4" y2="9" /><line x1="1" y1="14" x2="4" y2="14" />
                       </svg>
-                      <ConfigSidebarText className="is-grow">
+                      <ConfigSidebarText className="is-grow" summary={pData.api}>
                         {customProviderLabel(pName, pData)}
                       </ConfigSidebarText>
                       {scopeBadge(pName)}
@@ -2536,6 +2563,8 @@ export function ModelsConfig({ onClose, embedded = false, cwd = null, onOpenMcp 
 
                     {/* Model rows */}
                     {models.map((m, i) => {
+                      // Preserve the full draft's index even when earlier siblings are filtered out.
+                      if (!showAll && !matches(m.id, m.name)) return null;
                       const isModelSelected = selection?.type === "model" && selection.providerName === pName && selection.index === i;
                       let modelKey = modelKeysRef.current.get(m);
                       if (!modelKey) {
@@ -2549,10 +2578,11 @@ export function ModelsConfig({ onClose, embedded = false, cwd = null, onOpenMcp 
                           active={isModelSelected}
                           className="models-sidebar-indented-item"
                           data-drop={drop ? (drop.after ? "after" : "before") : undefined}
-                          aria-keyshortcuts="Alt+ArrowUp Alt+ArrowDown"
-                          onClick={() => setSelection({ type: "model", providerName: pName, index: i })}
+                          aria-keyshortcuts={needle ? undefined : "Alt+ArrowUp Alt+ArrowDown"}
+                          title={m.name ? `${m.name} · ${m.id}` : m.id}
+                          onClick={() => { setFilter(""); setSelection({ type: "model", providerName: pName, index: i }); }}
                           onKeyDown={(event) => {
-                            if (!event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+                            if (needle || !event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
                             const direction = event.key === "ArrowUp" ? -1 : event.key === "ArrowDown" ? 1 : null;
                             if (direction === null) return;
                             event.preventDefault();
@@ -2560,12 +2590,19 @@ export function ModelsConfig({ onClose, embedded = false, cwd = null, onOpenMcp 
                           }}
                           {...modelDragProps(pName, i, m.id)}
                         >
-                          <ConfigSidebarText className="is-grow" style={{ color: m.id ? "var(--text-muted)" : "var(--text-dim)" }}>
+                          <ConfigSidebarText className="is-grow" summary={m.name !== m.id ? m.name : undefined} style={{ color: m.id ? "var(--text-muted)" : "var(--text-dim)" }}>
                              {m.id || t("i18n.newModel")}
                           </ConfigSidebarText>
-                          {m.reasoning && (
-                            <span style={{ fontSize: "var(--fs-micro)", padding: "1px 4px", background: "rgba(99,102,241,0.12)", color: "rgba(99,102,241,0.8)", borderRadius: "var(--radius-xs)", flexShrink: 0 }}>T</span>
-                          )}
+                          {m.reasoning && <span className="model-capability" title={t("models.reasoning")} aria-label={t("models.reasoning")} role="img">
+                            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" aria-hidden="true">
+                              <path d="M9 17c0-3-4-3-4-8a7 7 0 1 1 14 0c0 5-4 5-4 8zM10 21h4" />
+                            </svg>
+                          </span>}
+                          {m.input?.includes("image") && <span className="model-capability" title={t("models.imageInput")} aria-label={t("models.imageInput")} role="img">
+                            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinejoin="round" aria-hidden="true">
+                              <rect x="3" y="3" width="18" height="18" rx="3" /><circle cx="9" cy="9" r="2" /><path d="m4 18 5-5 3 3 4-4 5 5" />
+                            </svg>
+                          </span>}
                           {overriddenIds.has(m.id.trim()) && (
                             <span className="models-sidebar-override-badge" title={t("models.overrideBadgeTitle")}>{t("models.overrideBadge")}</span>
                           )}
@@ -2574,7 +2611,7 @@ export function ModelsConfig({ onClose, embedded = false, cwd = null, onOpenMcp 
                     })}
 
                     {/* Add model button, and A–Z once */}
-                    <div className="models-sidebar-model-footer">
+                    {!needle && <div className="models-sidebar-model-footer">
                       <ConfigSidebarItem
                         className="models-sidebar-indented-item models-sidebar-add-item"
                         onClick={(e) => { e.stopPropagation(); addModel(pName); }}
@@ -2591,12 +2628,12 @@ export function ModelsConfig({ onClose, embedded = false, cwd = null, onOpenMcp 
                       >
                         A–Z
                       </button>
-                    </div>
+                    </div>}
                   </div>
                 );
               })}
               {/* Classifier and image models never reach the model selector; this is where they show. */}
-              {!loading && (
+              {!loading && showNonChat && (
                 <>
                   <div style={{ margin: "4px 8px", borderTop: "var(--hairline) solid var(--border)" }} />
                   <ConfigSidebarItem
@@ -2611,9 +2648,6 @@ export function ModelsConfig({ onClose, embedded = false, cwd = null, onOpenMcp 
                 </>
               )}
             </ConfigSidebarList>
-
-            {/* Add provider */}
-            <ConfigListAction onClick={() => setPickerOpen(true)}>{t("i18n.addProvider")}</ConfigListAction>
           </ConfigSidebar>
 
           {/* Right: detail */}
@@ -2653,9 +2687,9 @@ export function ModelsConfig({ onClose, embedded = false, cwd = null, onOpenMcp 
       <AddProviderPicker
         oauthProviders={oauthProviders}
         apiKeyProviders={apiKeyProviders}
-        onSelectOAuth={(id) => setSelection({ type: "oauth", providerId: id })}
-        onSelectApiKey={(id) => setSelection({ type: "apikey", providerId: id })}
-        onAddCustom={addCustomProvider}
+        onSelectOAuth={(id) => { setSelection({ type: "oauth", providerId: id }); openDetail(); }}
+        onSelectApiKey={(id) => { setSelection({ type: "apikey", providerId: id }); openDetail(); }}
+        onAddCustom={() => { addCustomProvider(); openDetail(); }}
         onClose={() => setPickerOpen(false)}
       />
     )}

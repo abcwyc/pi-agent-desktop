@@ -85,7 +85,7 @@ export interface ConfigDetailNavigation {
 
 export const ConfigDetailNavigationContext = createContext<ConfigDetailNavigation | null>(null);
 
-/** Opens or closes the detail pane on a phone; no-ops elsewhere. */
+/** Opens or closes the detail pane in Settings. */
 export function useConfigDetailNavigation(): ConfigDetailNavigation {
   return useContext(ConfigDetailNavigationContext) ?? NO_DETAIL_NAVIGATION;
 }
@@ -161,6 +161,7 @@ export function ConfigSidebarGroupSwitch({
   enabled,
   total,
   checked,
+  filtering,
   label,
   disabled = false,
   loading = false,
@@ -169,6 +170,8 @@ export function ConfigSidebarGroupSwitch({
 }: {
   enabled: number;
   total: number;
+  /** During filtering total counts matches, not the full set a group action would change. */
+  filtering?: boolean;
   /** Whether the switch reads on; every row on (`enabled === total`) when absent. */
   checked?: boolean;
   label: string;
@@ -178,6 +181,7 @@ export function ConfigSidebarGroupSwitch({
   describedBy?: string;
   onChange: (enabled: boolean) => void;
 }) {
+  if (filtering) return <span className="config-sidebar-group-count">{total}</span>;
   return (
     <span className="config-sidebar-group-switch">
       <span className="config-sidebar-group-count">{enabled}/{total}</span>
@@ -190,6 +194,20 @@ export function ConfigSidebarGroupSwitch({
         onChange={onChange}
       />
     </span>
+  );
+}
+
+export function ConfigSidebarLoadError({ error, retryLabel, onRetry, disabled }: {
+  error: string;
+  retryLabel: string;
+  onRetry: () => void;
+  disabled?: boolean;
+}) {
+  return (
+    <div className="config-sidebar-message is-error" role="alert">
+      {error}
+      <ConfigButton size="small" onClick={onRetry} disabled={disabled}>{retryLabel}</ConfigButton>
+    </div>
   );
 }
 
@@ -210,13 +228,14 @@ export function ConfigSidebarItem({
   active = false,
   className,
   children,
+  action,
   onClick,
   ref,
   ...props
-}: ButtonHTMLAttributes<HTMLButtonElement> & { active?: boolean; ref?: Ref<HTMLButtonElement> }) {
+}: ButtonHTMLAttributes<HTMLButtonElement> & { active?: boolean; action?: ReactNode; ref?: Ref<HTMLButtonElement> }) {
   const { openDetail } = useConfigDetailNavigation();
   const buttonRef = useReportDetailTitle(active, ref);
-  return (
+  const button = (
     <button
       type="button"
       {...props}
@@ -231,14 +250,23 @@ export function ConfigSidebarItem({
       {children}
     </button>
   );
+  return action ? <div className="config-resource-row">{button}{action}</div> : button;
 }
 
-export function ConfigSidebarText({ className, ...props }: HTMLAttributes<HTMLSpanElement>) {
-  return (
+/** Keep secondary text outside the name used by phone navigation. */
+export function ConfigSidebarText({ className, summary, ...props }: HTMLAttributes<HTMLSpanElement> & { summary?: string }) {
+  const name = (
     <span
       {...props}
       className={["config-sidebar-text", className].filter(Boolean).join(" ")}
     />
+  );
+  if (!summary) return name;
+  return (
+    <span className="config-resource-copy">
+      {name}
+      <span className="config-resource-summary">{summary}</span>
+    </span>
   );
 }
 

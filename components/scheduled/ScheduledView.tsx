@@ -6,9 +6,12 @@ import { useI18n } from "@/hooks/useI18n";
 import { formatRelativeTime } from "@/lib/i18n/format";
 import { apiErrorText, scheduledApi } from "@/lib/scheduled-tasks/client";
 import type { ScheduledRun, ScheduledTaskView } from "@/lib/scheduled-tasks/types";
+import { AppSelect } from "../AppSelect";
+import { ConfigSwitch } from "../SettingsUi";
+import { ConfigListFilter, useConfigListFilter, WorkListHeader } from "../ConfigListFilter";
 import { ScheduledRunHistory } from "./ScheduledRunHistory";
 import { ScheduledTaskEditor } from "./ScheduledTaskEditor";
-import { TOOL_PRESET_KEYS, canWrite, describeSchedule, formatDateTime, taskStatus } from "./scheduled-helpers";
+import { TOOL_PRESET_KEYS, canWrite, describeSchedule, formatDateTime, runTime, taskStatus } from "./scheduled-helpers";
 
 interface Props {
   projectRoots: string[];
@@ -21,7 +24,7 @@ interface Props {
   initialTaskId?: string | null;
 }
 
-type Mode = { kind: "list" } | { kind: "detail"; id: string } | { kind: "edit"; id: string | null };
+type Mode = { kind: "list" } | { kind: "detail"; id: string } | { kind: "edit"; id: string | null; fromList?: boolean };
 
 /** The Scheduled page: task list, a task's detail with its run history, and the editor. */
 export function ScheduledView({ projectRoots, defaultCwd, onBrowseFolder, onOpenSession, initialTaskId }: Props) {
@@ -29,6 +32,7 @@ export function ScheduledView({ projectRoots, defaultCwd, onBrowseFolder, onOpen
   const { tasks, loaded, error, schedulerOwner, schedulerOwnerInfo, runningTaskIds } = useScheduledTasks();
   const [mode, setMode] = useState<Mode>(() => (initialTaskId ? { kind: "detail", id: initialTaskId } : { kind: "list" }));
   const [busy, setBusy] = useState<string | null>(null);
+  const [historyId, setHistoryId] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const [confirmDelete, setConfirmDelete] = useState<ScheduledTaskView | null>(null);
   const rootRef = useRef<HTMLElement>(null);
@@ -37,7 +41,13 @@ export function ScheduledView({ projectRoots, defaultCwd, onBrowseFolder, onOpen
 
   const selected = mode.kind === "list" ? null : tasks.find((task) => task.id === mode.id) ?? null;
   // A task that disappeared (deleted elsewhere) sends a detail view back to the list.
-  const effectiveMode: Mode = mode.kind === "detail" && !selected ? { kind: "list" } : mode;
+  const effectiveMode: Mode = mode.kind !== "list" && mode.id !== null && !selected ? { kind: "list" } : mode;
+  const returnFromEdit = () => setMode(selected && mode.kind === "edit" && !mode.fromList
+    ? { kind: "detail", id: selected.id } : { kind: "list" });
+  const openDetail = (id: string) => {
+    setActionError(null);
+    setMode({ kind: "detail", id });
+  };
 
   async function act(key: string, action: () => Promise<unknown>) {
     setBusy(key);
@@ -62,7 +72,24 @@ export function ScheduledView({ projectRoots, defaultCwd, onBrowseFolder, onOpen
     if (!run.seenAt) void scheduledApi.markSeen(task.id, run.runId).catch(() => undefined);
   }
 
-  const statusLabel = (task: ScheduledTaskView) => t(`scheduled.status.${taskStatus(task, runningTaskIds)}`);
+  const filter = useConfigListFilter();
+  const [statusFilter, setStatusFilter] = useState("");
+  const matching = tasks.filter(task => filter.matches(task.name));
+  const byStatus = (value: string) => matching.filter(task => value === "unread"
+    ? task.unreadRuns > 0 : taskStatus(task, runningTaskIds) === value);
+  const visible = statusFilter ? byStatus(statusFilter) : matching;
+  // The overview only supplies the latest record per task. Never fetch every history on mount.
+  const recent = visible.flatMap(task => {
+    const run = task.lastRun;
+    const time = run && runTime(run);
+    return run && time && Number.isFinite(Date.parse(time)) ? [{ task, run, time }] : [];
+  }).sort((a, b) => Date.parse(b.time) - Date.parse(a.time)).slice(0, 5);
+  const statusOptions = [
+    { value: "", label: `${t("scheduled.back")} · ${matching.length}` },
+    ...["unread", "running", "attention", "active", "paused", "manual", "done"].map(value => ({
+      value, label: `${t(value === "unread" ? "scheduled.unreadOnly" : `scheduled.status.${value}`)} · ${byStatus(value).length}`,
+    })),
+  ];
   const lastRunText = (task: ScheduledTaskView) => {
     const time = task.lastRun?.startedAt ?? task.lastRun?.scheduledFor;
     return time ? formatRelativeTime(time, locale) : t("scheduled.never");
@@ -128,17 +155,21 @@ export function ScheduledView({ projectRoots, defaultCwd, onBrowseFolder, onOpen
       <div className="scheduled-shell">
         {effectiveMode.kind === "list" && (
           <>
-            <header className="scheduled-header">
-              <div>
+            <header>
+              <div className="work-list-heading">
                 <h2 className="scheduled-title">{t("scheduled.title")}</h2>
-                <p className="scheduled-subtitle">{t("scheduled.subtitle")}</p>
+                <button type="button" className="scheduled-button scheduled-button--primary" onClick={() => setMode({ kind: "edit", id: null })}>
+                  <span aria-hidden="true">＋ </span>{t("scheduled.new")}
+                </button>
               </div>
-              <button type="button" className="scheduled-button scheduled-button--primary" onClick={() => setMode({ kind: "edit", id: null })}>
-                {t("scheduled.new")}
-              </button>
+              <p className="scheduled-subtitle">{t("scheduled.subtitle")}</p>
             </header>
             {ownerPanel}
-            {error && <p className="scheduled-error" role="alert">{t("scheduled.loadFailed", { error })}</p>}
+            {actionError && <p className="scheduled-error" role="alert">{actionError}</p>}
+            {error && <div className="scheduled-error" role="alert">
+              {t("scheduled.loadFailed", { error })}
+              <button type="button" className="scheduled-button scheduled-button--small" onClick={() => void refreshScheduledTasks()}>{t("common.retry")}</button>
+            </div>}
             {!loaded && <p className="scheduled-hint">{t("scheduled.loading")}</p>}
             {loaded && !error && tasks.length === 0 && (
               <div className="scheduled-empty">
@@ -146,35 +177,87 @@ export function ScheduledView({ projectRoots, defaultCwd, onBrowseFolder, onOpen
                 <p>{t("scheduled.empty.body")}</p>
               </div>
             )}
-            <ul className="scheduled-list">
-              {tasks.map((task) => {
+            {tasks.length > 0 && (
+              <WorkListHeader active={filter.active || Boolean(statusFilter)} title={
+                <h3 className="tasks-section-title">{t("tasks.calendar.filter.scheduled")}<span className="tasks-section-count">{visible.length}</span></h3>
+              }>
+                <ConfigListFilter {...filter.input} label={t("scheduled.filterName")} />
+                <AppSelect value={statusFilter} options={statusOptions} onValueChange={setStatusFilter} aria-label={t("scheduled.filterStatus")} />
+              </WorkListHeader>
+            )}
+            {tasks.length > 0 && !visible.length && <p className="scheduled-hint" role="status">{t("settingsSearch.empty")}</p>}
+            <ul className="scheduled-list automation-list">
+              {visible.map((task) => {
                 const status = taskStatus(task, runningTaskIds);
+                const writable = canWrite(task.toolPreset);
+                const expanded = historyId === task.id;
+                const toggleable = task.schedule.kind !== "manual" && status !== "done";
                 return (
-                  <li key={task.id}>
-                    <button type="button" className="scheduled-card" onClick={() => setMode({ kind: "detail", id: task.id })}>
-                      <span className={`scheduled-status-dot scheduled-status-dot--${status}`} aria-hidden="true" />
+                  <li key={task.id} className="automation-card">
+                    <button type="button" className="scheduled-card" onClick={() => openDetail(task.id)}>
+                      <span className="work-card-icon" aria-hidden="true">
+                        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round">
+                          <circle cx="12" cy="12" r="9" /><path d="M12 6v6l4 2" />
+                        </svg>
+                      </span>
                       <span className="scheduled-card-main">
                         <span className="scheduled-card-name">{task.name}</span>
-                        <span className="scheduled-hint">{describeSchedule(task.schedule, t, locale)}</span>
+                        <span className="scheduled-hint">{describeSchedule(task.schedule, t, locale)} · <span className={writable ? "work-outcome--aborted" : undefined}>{t(TOOL_PRESET_KEYS[task.toolPreset])}</span></span>
+                        {task.lastRun && task.lastRun.status !== "running" && (
+                          <span className={`scheduled-hint work-outcome--${task.lastRun.status}`}>
+                            {t("scheduled.lastRun")}: {t(`scheduled.run.status.${task.lastRun.status}`)}
+                          </span>
+                        )}
                       </span>
                       <span className="scheduled-card-meta">
-                        <span className={`scheduled-tag scheduled-tag--${status}`}>{statusLabel(task)}</span>
+                        <span className={`scheduled-tag scheduled-tag--${status}`}>{t(`scheduled.status.${status}`)}</span>
                         <span className="scheduled-hint">
-                          {task.nextRunAt ? `${t("scheduled.nextRun")}: ${formatDateTime(task.nextRunAt, locale)}` : `${t("scheduled.lastRun")}: ${lastRunText(task)}`}
+                          {task.nextRunAt ? `${t("scheduled.nextRun")}: ${formatDateTime(task.nextRunAt, locale)}` : lastRunText(task)}
                         </span>
                       </span>
                       {task.unreadRuns > 0 && <span className="scheduled-unread-count" aria-label={t("sidebar.scheduledUnread", { count: task.unreadRuns })}>{task.unreadRuns}</span>}
                     </button>
+                    <div className="automation-actions" role="group" aria-label={task.name}>
+                      {toggleable && <ConfigSwitch checked={task.enabled} disabled={busy !== null}
+                        loading={busy === `toggle:${task.id}`} label={`${t(task.enabled ? "scheduled.pause" : "scheduled.resume")} · ${task.name}`}
+                        onChange={enabled => void act(`toggle:${task.id}`, () => scheduledApi.update(task.id, { enabled }))} />}
+                      <button type="button" className="scheduled-button scheduled-button--small automation-run"
+                        disabled={busy !== null || status === "running"}
+                        onClick={() => writable ? openDetail(task.id) : void act(`run:${task.id}`, () => scheduledApi.run(task.id))}>
+                        {t(busy === `run:${task.id}` ? "scheduled.runStarting" : writable ? "scheduled.openToRun" : "scheduled.runNow")}
+                      </button>
+                      <button type="button" className="scheduled-button scheduled-button--small automation-history"
+                        aria-expanded={expanded} onClick={() => { setActionError(null); setHistoryId(expanded ? null : task.id); }}>
+                        {t("scheduled.historyLink")}
+                      </button>
+                      <button type="button" className="scheduled-button scheduled-button--small automation-edit" disabled={busy !== null}
+                        onClick={() => { setActionError(null); setMode({ kind: "edit", id: task.id, fromList: true }); }}>
+                        {t("scheduled.edit")}
+                      </button>
+                    </div>
+                    {expanded && <ScheduledRunHistory task={task} onOpenSession={(sessionId, run) => openRun(sessionId, task, run)} />}
                   </li>
                 );
               })}
             </ul>
+            {recent.length > 0 && (
+              <section className="automation-recent">
+                <h3 className="tasks-section-title">{t("scheduled.recent")}</h3>
+                {recent.map(({ task, run, time }) => (
+                  <button key={task.id} type="button" onClick={() => openDetail(task.id)}>
+                    <span className="automation-name" dir="auto">{task.name}</span>
+                    <span className={`work-outcome--${run.status}`}>{t(`scheduled.run.status.${run.status}`)}</span>
+                    <time dateTime={time}>{formatDateTime(time, locale)}</time>
+                  </button>
+                ))}
+              </section>
+            )}
           </>
         )}
 
         {effectiveMode.kind === "edit" && (
           <>
-            <button type="button" className="scheduled-back" onClick={() => setMode(selected ? { kind: "detail", id: selected.id } : { kind: "list" })}>← {selected ? selected.name : t("scheduled.back")}</button>
+            <button type="button" className="scheduled-back" onClick={returnFromEdit}>← {selected && !effectiveMode.fromList ? selected.name : t("scheduled.back")}</button>
             <h2 className="scheduled-title">{selected ? t("scheduled.edit") : t("scheduled.new")}</h2>
             <ScheduledTaskEditor
               key={selected?.id ?? "new"}
@@ -182,7 +265,7 @@ export function ScheduledView({ projectRoots, defaultCwd, onBrowseFolder, onOpen
               projectRoots={projectRoots}
               defaultCwd={defaultCwd}
               onBrowseFolder={onBrowseFolder}
-              onCancel={() => setMode(selected ? { kind: "detail", id: selected.id } : { kind: "list" })}
+              onCancel={returnFromEdit}
               onSaved={(saved) => {
                 void refreshScheduledTasks();
                 setMode({ kind: "detail", id: saved.id });
@@ -193,14 +276,14 @@ export function ScheduledView({ projectRoots, defaultCwd, onBrowseFolder, onOpen
 
         {effectiveMode.kind === "detail" && selected && (
           <>
-            <button type="button" className="scheduled-back" onClick={() => setMode({ kind: "list" })}>← {t("scheduled.back")}</button>
+            <button type="button" className="scheduled-back" onClick={() => { setActionError(null); setMode({ kind: "list" }); }}>← {t("scheduled.back")}</button>
             <header className="scheduled-header">
               <div>
                 <h2 className="scheduled-title">{selected.name}</h2>
                 {selected.description && <p className="scheduled-subtitle">{selected.description}</p>}
               </div>
               <div className="scheduled-actions">
-                <button type="button" className="scheduled-button scheduled-button--primary" disabled={busy !== null || runningTaskIds.has(selected.id)} onClick={() => void act("run", () => scheduledApi.run(selected.id))}>
+                <button type="button" className="scheduled-button scheduled-button--primary" disabled={busy !== null || taskStatus(selected, runningTaskIds) === "running"} onClick={() => void act("run", () => scheduledApi.run(selected.id))}>
                   {busy === "run" ? t("scheduled.runStarting") : t("scheduled.runNow")}
                 </button>
                 {selected.schedule.kind !== "manual" && taskStatus(selected, runningTaskIds) !== "done" && (
@@ -220,7 +303,10 @@ export function ScheduledView({ projectRoots, defaultCwd, onBrowseFolder, onOpen
             <dl className="scheduled-facts">
               <div><dt>{t("scheduled.field.schedule")}</dt><dd>{describeSchedule(selected.schedule, t, locale)}</dd></div>
               <div><dt>{t("scheduled.nextRun")}</dt><dd>{selected.nextRunAt ? formatDateTime(selected.nextRunAt, locale) : "—"}</dd></div>
-              <div><dt>{t("scheduled.lastRun")}</dt><dd>{lastRunText(selected)}</dd></div>
+              <div><dt>{t("scheduled.lastRun")}</dt><dd>
+                {selected.lastRun && <span className={`work-outcome--${selected.lastRun.status}`}>{t(`scheduled.run.status.${selected.lastRun.status}`)} · </span>}
+                {lastRunText(selected)}
+              </dd></div>
               <div><dt>{t("scheduled.field.folder")}</dt><dd className="scheduled-mono">{selected.cwd}</dd></div>
               <div>
                 <dt>{t("scheduled.field.tools")}</dt>
@@ -235,7 +321,7 @@ export function ScheduledView({ projectRoots, defaultCwd, onBrowseFolder, onOpen
               <pre className="scheduled-prompt">{selected.prompt}</pre>
             </section>
 
-            <ScheduledRunHistory task={selected} onOpenSession={(sessionId, run) => openRun(sessionId, selected, run)} />
+            <ScheduledRunHistory key={selected.id} task={selected} onOpenSession={(sessionId, run) => openRun(sessionId, selected, run)} />
           </>
         )}
       </div>

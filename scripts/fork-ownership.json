@@ -228,6 +228,13 @@
       "disposition": "accepted",
       "reason": "Backports upstream fix #1816 ahead of the next merge; on merge prefer upstream's version and re-check the fork lines around it."
     },
+    "app/api/sessions/[id]/export/route.ts": {
+      "risk": "low",
+      "drift": 2,
+      "structuralDrift": 2,
+      "disposition": "accepted",
+      "reason": "Resolve the session exporter at runtime in the bundled desktop server."
+    },
     "app/api/sessions/[id]/route.ts": {
       "risk": "high",
       "drift": 264,
@@ -304,6 +311,13 @@
       "reason": "native-theme.css import, branding title, dark-mode bootstrap script.",
       "structuralDrift": 30,
       "disposition": "accepted"
+    },
+    "app/login/page.tsx": {
+      "risk": "low",
+      "drift": 3,
+      "structuralDrift": 3,
+      "disposition": "accepted",
+      "reason": "The login screen uses the fork product name."
     },
     "bin/pi-web-options.js": {
       "risk": "medium",
@@ -600,9 +614,9 @@
       "reason": "Fork settings sections (left navigation, General/Appearance tabs, telemetry switch, desktop sections) and the onBusyChange guard that keeps an update install from being dismissed (hard rule)."
     },
     "components/SettingsUi.tsx": {
-      "risk": "low",
-      "drift": 4,
-      "structuralDrift": 2,
+      "risk": "medium",
+      "drift": 41,
+      "structuralDrift": 34,
       "disposition": "accepted",
       "reason": "Phone drills into Settings one full-screen level at a time (P1); design tokens."
     },
@@ -669,9 +683,9 @@
       "reason": "Desktop notifications and the completion sound go through app-prefs and the Tauri shell; upstream's idle-suspend audio context was not adopted (docs/agents/client-platform.md)."
     },
     "hooks/useChatAppearance.ts": {
-      "risk": "low",
-      "drift": 13,
-      "structuralDrift": 13,
+      "risk": "medium",
+      "drift": 38,
+      "structuralDrift": 38,
       "disposition": "accepted",
       "reason": "Full-width General tab appearance settings."
     },
@@ -683,9 +697,9 @@
       "reason": "Drop files on the file tree to upload them (F4)."
     },
     "hooks/useI18n.tsx": {
-      "risk": "low",
-      "drift": 22,
-      "structuralDrift": 22,
+      "risk": "medium",
+      "drift": 72,
+      "structuralDrift": 72,
       "disposition": "accepted",
       "reason": "Desktop locale wiring (native menus follow the UI language)."
     },
@@ -899,6 +913,13 @@
       "disposition": "accepted",
       "reason": "Backports upstream fixes #1732, #1852 ahead of the next merge; on merge prefer upstream's version and re-check the fork lines around it."
     },
+    "lib/file-upload-client.ts": {
+      "risk": "low",
+      "drift": 2,
+      "structuralDrift": 2,
+      "disposition": "accepted",
+      "reason": "Attach files as plain paths for pi 1.11."
+    },
     "lib/file-upload.ts": {
       "risk": "low",
       "drift": 26,
@@ -1080,6 +1101,13 @@
       "structuralDrift": 129,
       "disposition": "accepted",
       "reason": "Backports upstream fix #1547 ahead of the next merge; on merge prefer upstream's version and re-check the fork lines around it. Plus proxy-endpoint discovery and partial-discovery fixes."
+    },
+    "lib/model-provider-check.ts": {
+      "risk": "low",
+      "drift": 7,
+      "structuralDrift": 7,
+      "disposition": "accepted",
+      "reason": "Preserve image and classifier model overrides when adapting to pi 1.11."
     },
     "lib/model-runtime.ts": {
       "risk": "medium",
@@ -1304,6 +1332,13 @@
       "structuralDrift": 21,
       "disposition": "accepted",
       "reason": "Bounded first message in the session list."
+    },
+    "lib/stacked-dialog.ts": {
+      "risk": "medium",
+      "drift": 38,
+      "structuralDrift": 38,
+      "disposition": "accepted",
+      "reason": "Stacked dialogs keep background surfaces inert and restore focus on close."
     },
     "lib/subagent-extension.ts": {
       "risk": "medium",
