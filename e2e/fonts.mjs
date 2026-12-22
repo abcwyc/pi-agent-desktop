@@ -70,6 +70,7 @@ async function open({ width = 1280, theme = "light", locale = "en", url = urls[0
   const page = await browser.newPage({ viewport: { width, height: 960 }, colorScheme: theme, reducedMotion: "reduce" });
   await page.addInitScript(({ theme, locale }) => { localStorage.setItem("pi-theme", theme); localStorage.setItem("pi-locale", locale); }, { theme, locale });
   await page.goto(url);
+  await page.locator(".appearance-advanced summary").click();
   await page.locator(".settings-font-section").waitFor();
   return page;
 }
@@ -104,7 +105,7 @@ try {
   assert.ok((await page.locator(".settings-font-preview p").evaluate((el) => getComputedStyle(el).fontFamily)).includes("Microsoft YaHei"));
   assert.ok((await page.locator(".settings-font-preview code").evaluate((el) => getComputedStyle(el).fontFamily)).includes("Consolas"));
   await page.reload(); await expectFont(page, "ui", "Microsoft YaHei");
-  await page.goto(urls[1]); await expectFont(page, "ui", "Microsoft YaHei"); await expectFont(page, "mono", "Consolas");
+  await page.goto(urls[1]); await page.locator(".appearance-advanced summary").click(); await expectFont(page, "ui", "Microsoft YaHei"); await expectFont(page, "mono", "Consolas");
 
   await choose(page, "Interface font", "Custom font…");
   const custom = page.getByRole("textbox", { name: "Interface font name", exact: true });
@@ -125,7 +126,7 @@ try {
     if (route.request().method() === "GET") { markBlocked(); await held; await route.fulfill({ json: { fonts: { ui: "Arial", mono: "Menlo" } } }); }
     else await route.continue();
   });
-  await page.reload(); await blocked;
+  await page.reload(); await blocked; await page.locator(".appearance-advanced summary").click();
   await choose(page, "Interface font", "Segoe UI"); release(); await settled(page); await expectFont(page, "ui", "Segoe UI");
   await page.unroute("**/api/appearance/fonts");
   failWrites = true;
@@ -134,14 +135,14 @@ try {
   failWrites = false; await page.getByRole("button", { name: "Retry", exact: true }).click(); await settled(page);
   assert.equal(stored.mono, "JetBrains Mono");
   await page.route("**/api/appearance/fonts", (route) => route.fulfill({ status: 500, json: { error: "test read failure" } }));
-  await page.reload(); await page.locator(".settings-font-status[role=alert]").waitFor();
+  await page.reload(); await page.locator(".appearance-advanced summary").click(); await page.locator(".settings-font-status[role=alert]").waitFor();
   await page.unroute("**/api/appearance/fonts");
   await page.getByRole("button", { name: "Retry", exact: true }).click();
   await page.locator(".settings-font-status[role=alert]").waitFor({ state: "hidden" });
   await expectFont(page, "mono", "JetBrains Mono");
   assert.deepEqual(errors, []);
   // Enumeration failure keeps manual entry available and offers a working retry.
-  failFontList=true; await page.reload();
+  failFontList=true; await page.reload(); await page.locator(".appearance-advanced summary").click();
   await page.getByText('Could not read installed fonts. Retry or enter a font name manually.',{exact:true}).waitFor();
   await choose(page,'Interface font','Custom font…');
   await page.getByRole('textbox',{name:'Interface font name',exact:true}).fill('User Installed UI');

@@ -9,8 +9,7 @@ export async function checkComposerGeometry(page) {
   const previousSize = await card.evaluate(el => el.style.getPropertyValue('--chat-content-font-size'));
   const heights = [];
   try {
-    // Empty placeholder, entered text and the first line of a tall draft must
-    // stay centered on the SVG, across the supported font-size range.
+    // The fresh wide composer places Attach on the toolbar. Other layouts align it with line one.
     for (const size of [12, 14, 20, 24]) {
       await card.evaluate((el, size) => el.style.setProperty('--chat-content-font-size', `${size}px`), size);
       for (const draft of ['', '给 Pi 发消息…', 'First line\nSecond line\nThird line']) {
@@ -19,11 +18,14 @@ export async function checkComposerGeometry(page) {
         const alignment = await card.evaluate(el => {
           const text = el.querySelector('textarea'), svg = el.querySelector('.composer-attach-button svg');
           const style = getComputedStyle(text), box = text.getBoundingClientRect(), icon = svg.getBoundingClientRect();
-          return { delta: icon.y + icon.height / 2 - (box.y + parseFloat(style.paddingTop) + parseFloat(style.lineHeight) / 2),
+          const send = el.querySelector('.composer-send-button').getBoundingClientRect();
+          const toolbar = el.matches('.chat-input-shell[data-fresh] .chat-composer[data-layout="normal"]');
+          const center = toolbar ? send.y + send.height / 2 : box.y + parseFloat(style.paddingTop) + parseFloat(style.lineHeight) / 2;
+          return { delta: icon.y + icon.height / 2 - center,
             placeholderLine: parseFloat(getComputedStyle(text, '::placeholder').lineHeight), line: parseFloat(style.lineHeight),
             overflow: text.scrollHeight - text.clientHeight };
         });
-        assert.ok(Math.abs(alignment.delta) < 0.6, `Attach and first line must align at ${size}px: ${JSON.stringify(alignment)}`);
+        assert.ok(Math.abs(alignment.delta) < 0.6, `Attach must align with its row at ${size}px: ${JSON.stringify(alignment)}`);
         assert.ok(Math.abs(alignment.placeholderLine - alignment.line) < 0.1, 'Placeholder must use the actual text line height');
         if (!draft) assert.ok(alignment.overflow <= 1, `Empty input must not have a vertical scrollbar at ${size}px / ${page.viewportSize().width}px: ${JSON.stringify(alignment)}`);
         if (size === 14) {

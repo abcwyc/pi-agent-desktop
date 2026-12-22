@@ -3,6 +3,7 @@
 import { Fragment, useEffect, useLayoutEffect, useMemo, useState, useCallback, useRef, useSyncExternalStore, type ReactNode } from "react";
 import type { SessionInfo, SessionWorkspaceKind } from "@/lib/types";
 import { listSessionFamilies, sideChatTitle } from "@/lib/session-family";
+import { recentWork, type RecentWork } from "./recent-work";
 import {
   buildSessionTree,
   countTreeDescendants,
@@ -117,6 +118,8 @@ interface Props {
   onBackgroundTaskDone?: () => void;
   onRunningSessionIdsChange?: (ids: Set<string>) => void;
   onSessionsChange?: (sessions: SessionInfo[]) => void;
+  recentCwd?: string | null;
+  onRecentWork?: (work: RecentWork | null) => void;
   onProjectsChange?: (projectRoots: string[]) => void;
   headerControls?: ReactNode;
   /** Opens the Scheduled page; the row under New Session is absent without it. */
@@ -302,7 +305,10 @@ const NO_LEGACY_UI_FLAGS: LegacySessionUiFlags = {
   archivedProjectRoots: [],
 };
 
-export function SessionSidebar({ selectedSessionId, onSelectSession, onNewSession, initialSessionId, skipInitialProjectSelection, onInitialRestoreDone, refreshKey, onSessionDeleted, selectedCwd: selectedCwdProp, onCwdChange, onChatWorkspaceCwdChange, onProjectsChange, onBackgroundTaskDone, onRunningSessionIdsChange, onSessionsChange, headerControls, onOpenTerminal, onOpenScheduled, scheduledOpen = false, onOpenArtifacts, artifactsOpen = false, onOpenTasks, onWaitingTasksChange, tasksOpen = false }: Props) {
+export function SessionSidebar({ selectedSessionId, onSelectSession, onNewSession, initialSessionId, skipInitialProjectSelection, onInitialRestoreDone, refreshKey, onSessionDeleted, selectedCwd: selectedCwdProp, onCwdChange, onChatWorkspaceCwdChange, onProjectsChange, onBackgroundTaskDone, onRunningSessionIdsChange, onSessionsChange, recentCwd, onRecentWork, headerControls, onOpenTerminal, onOpenScheduled, scheduledOpen = false, onOpenArtifacts, artifactsOpen = false, onOpenTasks, onWaitingTasksChange, tasksOpen = false }: Props) {
+  // A workspace page covers the chat. Keep the live id for unread and expansion logic.
+  const pageOpen = tasksOpen || scheduledOpen || artifactsOpen;
+  const visibleSelectedSessionId = pageOpen ? null : selectedSessionId;
   const { t } = useI18n();
   const [allSessions, setAllSessions] = useState<SessionInfo[]>([]);
   const [chatWorkspaceCwd, setChatWorkspaceCwd] = useState<string | null>(null);
@@ -738,7 +744,8 @@ export function SessionSidebar({ selectedSessionId, onSelectSession, onNewSessio
   }, [projectSessionPages]);
 
   useEffect(() => {
-    // The stream updates running and waiting sessions independently.
+    // Live running status via SSE — no polling. The server pushes the current
+    // set of running session ids whenever any session starts/stops working.
     let source: EventSource | null = null;
     let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
     let closed = false;
@@ -874,6 +881,17 @@ export function SessionSidebar({ selectedSessionId, onSelectSession, onNewSessio
   useEffect(() => {
     onSessionsChange?.(allSessions);
   }, [allSessions, onSessionsChange]);
+
+  useEffect(() => {
+    if (!onRecentWork) return;
+    if (!recentCwd || !sessionUiSynced) return onRecentWork(null);
+    onRecentWork(recentWork(allSessions, recentCwd, isChatCwd(recentCwd), {
+      chatRoot: chatWorkspaceCwd, projectRoot: projectRootFor(recentCwd),
+      archived: archivedSessions, archivedProjects: archivedProjectRoots,
+      waiting: waitingTaskIds, running: runningSessionIds,
+    }));
+  }, [allSessions, recentCwd, onRecentWork, sessionUiSynced, isChatCwd, chatWorkspaceCwd, projectRootFor,
+    archivedSessions, archivedProjectRoots, waitingTaskIds, runningSessionIds]);
 
   useEffect(() => {
     const previous = previousRunningSessionIdsRef.current;
@@ -1597,6 +1615,11 @@ export function SessionSidebar({ selectedSessionId, onSelectSession, onNewSessio
     }
   }
   const hiddenChatFamilyCount = chatFamilies.length - visibleChatFamilies.length;
+  const projectWaitingCount = projectsSectionFolded && waitingCount > 0
+    ? activeProjects.reduce((sum, group) => sum + waitingTaskCount(group.sessions, waitingTaskIds), 0) : 0;
+  const chatWaitingCount = chatsFolded && waitingTaskIds.size > 0
+    ? chatFamilies.filter(({ root, subagents }) => waitingTaskIds.has(root.id) || subagents.some((s) => waitingTaskIds.has(s.id))).length
+    : 0;
   const chatRunningCount = chatFamilies.filter((family) => (
     [family.root, ...family.subagents].some((session) => runningSessionIds.has(session.id))
   )).length;
@@ -1617,8 +1640,9 @@ export function SessionSidebar({ selectedSessionId, onSelectSession, onNewSessio
         sessionsById={sessionsById}
         node={node}
         familySessions={[family.root, ...family.subagents]}
-        selectedSessionId={selectedSessionId}
+        selectedSessionId={visibleSelectedSessionId}
         runningSessionIds={runningSessionIds}
+        waitingTaskIds={waitingTaskIds}
         unreadSessionIds={unreadSessionIds}
         onSelectSession={handleSelectSessionFromList}
         onRenamed={loadSessions}
@@ -1650,6 +1674,7 @@ export function SessionSidebar({ selectedSessionId, onSelectSession, onNewSessio
       ? !expandedArchivedProjects.has(group.projectRoot)
       : collapsedProjects.has(group.projectRoot));
     const isActive = group.projectRoot === projectRootFor(selectedCwd);
+    const waitingCount = isCollapsed ? waitingTaskCount(group.sessions, waitingTaskIds) : 0;
     const runningCount = group.runningIds.size;
     const unreadCount = group.unreadIds.size;
     const fullGroupTree = buildSessionTree(group.sessions);
@@ -1707,13 +1732,14 @@ export function SessionSidebar({ selectedSessionId, onSelectSession, onNewSessio
 
     const isMenuOpen = projectMenu?.root === group.projectRoot;
     const rowTitle = branchSubtitle ? `${group.projectRoot} · ${branchSubtitle}` : group.projectRoot;
+    const waitingLabelId = `waiting-${encodeURIComponent(group.projectRoot)}`;
     const displayName = (archived ? archivedDisplayNames : projectDisplayNames).get(group.projectRoot) ?? group.displayName;
 
     return (
       <div
         key={group.projectRoot}
         data-project-root={group.projectRoot}
-        className={`sidebar-project-tree-group${isCollapsed ? " is-collapsed" : ""}${isActive ? " is-active" : ""}${archived ? " is-archived" : ""}${draggedProject === group.projectRoot ? " is-dragging" : ""}${projectDrop?.root === group.projectRoot ? ` drop-${projectDrop.edge}` : ""}`}
+        className={`sidebar-project-tree-group${isCollapsed ? " is-collapsed" : ""}${isActive && !pageOpen ? " is-active" : ""}${archived ? " is-archived" : ""}${draggedProject === group.projectRoot ? " is-dragging" : ""}${projectDrop?.root === group.projectRoot ? ` drop-${projectDrop.edge}` : ""}`}
         onDragOver={(e) => {
           const source = draggedProjectRef.current;
           // Not a drop target: another project's band, the archive, the dragged project itself.
@@ -1767,6 +1793,7 @@ export function SessionSidebar({ selectedSessionId, onSelectSession, onNewSessio
             onClick={toggleCollapse}
             aria-expanded={!isCollapsed}
             aria-label={`${displayName} · ${rowTitle}`}
+            aria-describedby={waitingCount ? waitingLabelId : undefined}
             onMouseEnter={(e) => scheduleProjectPathHint(e.currentTarget, group.projectRoot)}
             onMouseLeave={hideProjectPathHint}
             onClickCapture={hideProjectPathHint}
@@ -1807,7 +1834,7 @@ export function SessionSidebar({ selectedSessionId, onSelectSession, onNewSessio
             )}
             {isCollapsed && (
               <span className="sidebar-project-tree-meta">
-                {runningCount > 0 && (
+                {waitingCount > 0 ? <WaitingIndicator id={waitingLabelId} count={waitingCount} /> : runningCount > 0 && (
                   <span className="sidebar-project-tree-chip is-running" title={t("sidebar.runningCount", { count: runningCount })}>
                     {runningCount}
                   </span>
@@ -1867,8 +1894,9 @@ export function SessionSidebar({ selectedSessionId, onSelectSession, onNewSessio
                 key={node.session.id}
                 node={node}
                 familySessions={nodeFamily ? [nodeFamily.root, ...nodeFamily.subagents] : undefined}
-                selectedSessionId={selectedSessionId}
+                selectedSessionId={visibleSelectedSessionId}
                 runningSessionIds={runningSessionIds}
+                waitingTaskIds={waitingTaskIds}
                 unreadSessionIds={unreadSessionIds}
                 onSelectSession={handleSelectSessionFromList}
                 onRenamed={loadSessions}
@@ -1918,8 +1946,9 @@ export function SessionSidebar({ selectedSessionId, onSelectSession, onNewSessio
                       sessionsById={sessionsById}
                       node={node}
                       familySessions={nodeFamily ? [nodeFamily.root, ...nodeFamily.subagents] : undefined}
-                      selectedSessionId={selectedSessionId}
+                      selectedSessionId={visibleSelectedSessionId}
                       runningSessionIds={runningSessionIds}
+                      waitingTaskIds={waitingTaskIds}
                       unreadSessionIds={unreadSessionIds}
                       onSelectSession={handleSelectSessionFromList}
                       onRenamed={loadSessions}
@@ -1957,8 +1986,9 @@ export function SessionSidebar({ selectedSessionId, onSelectSession, onNewSessio
             subtitle={projectName}
             archiveActions={sessionArchiveActions(family.root.id)}
             onFork={forkSession}
-            selectedSessionId={selectedSessionId}
+            selectedSessionId={visibleSelectedSessionId}
             runningSessionIds={runningSessionIds}
+            waitingTaskIds={waitingTaskIds}
             unreadSessionIds={unreadSessionIds}
             onSelectSession={handleSelectSessionFromList}
             onRenamed={loadSessions}
@@ -2120,7 +2150,7 @@ export function SessionSidebar({ selectedSessionId, onSelectSession, onNewSessio
           flexShrink: 0,
         }}
       >
-        {/* Window-chrome controls row: right-aligned (theme + collapse). On
+        {/* Workspace brand and collapse control. On
             macOS the native traffic lights share the row's 48px centre line. */}
         {headerControls && (
           <div className="sidebar-controls-row">
@@ -2128,7 +2158,7 @@ export function SessionSidebar({ selectedSessionId, onSelectSession, onNewSessio
           </div>
         )}
 
-        {/* Row 1: New Session — full-width flat row, Claude Desktop style */}
+        {/* Browsers reserve the new-window shortcut; only advertise it in the desktop shell. */}
         <button
           className="sidebar-header-row sidebar-new-row"
           onClick={() => handleNewSession()}
@@ -2150,25 +2180,25 @@ export function SessionSidebar({ selectedSessionId, onSelectSession, onNewSessio
             </svg>
           </span>
           {t("sidebar.newChat")}
+          {desktopPlatform && selectedCwd && (
+            <kbd className="sidebar-new-shortcut" aria-hidden="true">{desktopPlatform === "macos" ? "⌘N" : "Ctrl+N"}</kbd>
+          )}
         </button>
-
-        {onOpenTasks && <TasksSidebarRow active={tasksOpen} runningCount={runningSessionIds.size} waitingCount={waitingCount} onOpen={onOpenTasks} />}
-        {onOpenScheduled && <ScheduledSidebarRow active={scheduledOpen} onOpen={onOpenScheduled} />}
-        {onOpenArtifacts && <ArtifactsSidebarRow active={artifactsOpen} onOpen={onOpenArtifacts} />}
       </div>
-{/* Session search — keeps the original sidebar search styling and
+      {/* Session search keeps the original keyboard behavior and
           narrows the project tree to matching titles / first messages. Enter is
           the confirmation for the server-side content search across every
           session; there is no mode button, so Escape (or the clear button) is
           the way back to the title filter. */}
       <div className="sidebar-search-wrap" data-no-drag data-tauri-drag-region={desktopPlatform ? "false" : undefined}>
-        <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className="sidebar-search-icon">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className="sidebar-search-icon">
           <circle cx="11" cy="11" r="7" />
           <line x1="21" y1="21" x2="16.65" y2="16.65" />
         </svg>
         <input
           type="search"
           className="sidebar-search-input"
+          enterKeyHint="search"
           value={sessionQuery}
           onChange={(e) => setSessionQuery(e.target.value)}
           onKeyDown={(e) => {
@@ -2209,6 +2239,13 @@ export function SessionSidebar({ selectedSessionId, onSelectSession, onNewSessio
           </button>
         )}
       </div>
+      {(onOpenTasks || onOpenScheduled || onOpenArtifacts) && (
+        <nav className="sidebar-workspace-links" aria-label={t("sidebar.workspaceNav")}>
+          {onOpenTasks && <TasksSidebarRow active={tasksOpen} runningCount={runningSessionIds.size} waitingCount={waitingCount} onOpen={onOpenTasks} />}
+          {onOpenScheduled && <ScheduledSidebarRow active={scheduledOpen} onOpen={onOpenScheduled} />}
+          {onOpenArtifacts && <ArtifactsSidebarRow active={artifactsOpen} onOpen={onOpenArtifacts} />}
+        </nav>
+      )}
       {/* Chats sit beside Projects: the same session model and event stream,
           but a model-only workspace that never enters project grouping. */}
       <SessionSearch
@@ -2233,7 +2270,7 @@ export function SessionSidebar({ selectedSessionId, onSelectSession, onNewSessio
             title={t(chatsFolded ? "sidebar.expandChats" : "sidebar.collapseChats")}
             onClick={() => setChatsFolded(!chatsCollapsed)}
           >
-            <span className="sidebar-project-tree-title">{t("sidebar.chats")}</span>
+            <span className="sidebar-project-tree-title">{t("sidebar.recentChats")}</span>
             {/* A folded section hides its rows, so the count and any running or
                 unread chips stay readable on the header, like a folded project. */}
             {chatsFolded && chatFamilies.length > 0 && (
@@ -2243,7 +2280,7 @@ export function SessionSidebar({ selectedSessionId, onSelectSession, onNewSessio
             )}
             {chatsFolded && (
               <span className="sidebar-project-tree-meta">
-                {chatRunningCount > 0 && (
+                {chatWaitingCount > 0 ? <WaitingIndicator count={chatWaitingCount} /> : chatRunningCount > 0 && (
                   <span className="sidebar-project-tree-chip is-running" title={t("sidebar.runningCount", { count: chatRunningCount })}>
                     {chatRunningCount}
                   </span>
@@ -2339,6 +2376,7 @@ export function SessionSidebar({ selectedSessionId, onSelectSession, onNewSessio
             onClick={() => writeProjectsSectionCollapsed(!projectsSectionCollapsed)}
           >
             <span className="sidebar-project-tree-title">{t("sidebar.projects")}</span>
+            {projectWaitingCount > 0 && <WaitingIndicator count={projectWaitingCount} />}
             {/* Count active project groups, not sessions or archived projects. */}
             <span className="sidebar-project-tree-count">({activeProjects.length})</span>
           </button>
@@ -2592,6 +2630,7 @@ function SessionFamilyItem({
   depth = 0,
   selectedSessionId,
   runningSessionIds,
+  waitingTaskIds,
   unreadSessionIds,
   onSelectSession,
   onRenamed,
@@ -2614,6 +2653,7 @@ function SessionFamilyItem({
   depth?: number;
   selectedSessionId: string | null;
   runningSessionIds: Set<string>;
+  waitingTaskIds: ReadonlySet<string>;
   unreadSessionIds: Set<string>;
   onSelectSession: (s: SessionInfo) => void;
   onRenamed?: () => void;
@@ -2667,6 +2707,7 @@ function SessionFamilyItem({
           isRunning={familySessions
             ? familySessions.some((session) => runningSessionIds.has(session.id))
             : runningSessionIds.has(node.session.id)}
+          isWaiting={waitingTaskIds.has(node.session.id) || (collapsed && familySessions?.some((session) => waitingTaskIds.has(session.id)))}
           isUnread={unreadSessionIds.has(node.session.id)}
           onClick={() => onSelectSession(node.session)}
           onRenamed={onRenamed}
@@ -2694,6 +2735,7 @@ function SessionFamilyItem({
               depth={depth + 1}
               selectedSessionId={selectedSessionId}
               runningSessionIds={runningSessionIds}
+              waitingTaskIds={waitingTaskIds}
               unreadSessionIds={unreadSessionIds}
               onSelectSession={onSelectSession}
               onRenamed={onRenamed}
@@ -2709,21 +2751,29 @@ function SessionFamilyItem({
   );
 }
 
+function WaitingIndicator({ count, id }: { count?: number; id?: string }) {
+  const { t } = useI18n();
+  const label = count === undefined ? t("tasks.waiting") : t("sidebar.tasksWaiting", { count });
+  return (
+    <span className={count === undefined ? "session-status is-waiting" : "sidebar-project-tree-chip is-waiting"}
+      id={id} role="img" title={label} aria-label={label}>
+      <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" aria-hidden="true">
+        <circle cx="8" cy="8" r="6.5" />
+        <path d="M8 4.5v4M8 11.3v.1" />
+      </svg>
+      {count}
+    </span>
+  );
+}
+
 function RunningSessionIndicator() {
   const { t } = useI18n();
   return (
     <span
+      className="session-status is-running"
+      role="img"
       title={t("sidebar.agentRunning")}
       aria-label={t("sidebar.agentRunning")}
-      style={{
-        width: 14,
-        height: 14,
-        display: "inline-flex",
-        alignItems: "center",
-        justifyContent: "center",
-        flexShrink: 0,
-        color: "var(--accent)",
-      }}
     >
       <svg className="session-running-spinner" width="14" height="14" viewBox="0 0 24 24" fill="none" aria-hidden="true" style={{ display: "block" }}>
         <path
@@ -2741,17 +2791,10 @@ function UnreadSessionIndicator() {
   const { t } = useI18n();
   return (
     <span
+      className="session-status is-unread"
+      role="img"
       title={t("sidebar.newActivity")}
       aria-label={t("sidebar.newSessionActivity")}
-      style={{
-        width: 14,
-        height: 14,
-        display: "inline-flex",
-        alignItems: "center",
-        justifyContent: "center",
-        flexShrink: 0,
-        color: "#0891b2",
-      }}
     >
       <svg width="14" height="14" viewBox="0 0 14 14" fill="none" aria-hidden="true" style={{ display: "block" }}>
         <circle cx="7" cy="7" r="2.5" fill="currentColor" />
@@ -2818,6 +2861,7 @@ function SessionItem({
   session,
   isSelected,
   isRunning,
+  isWaiting,
   isUnread,
   onClick,
   onRenamed,
@@ -2839,6 +2883,7 @@ function SessionItem({
   session: SessionInfo;
   isSelected: boolean;
   isRunning?: boolean;
+  isWaiting?: boolean;
   isUnread?: boolean;
   onClick: () => void;
   onRenamed?: () => void;
@@ -3163,10 +3208,12 @@ function SessionItem({
       ) : (
         /* ── Normal view: single line — leading icon + title + "…" menu ── */
         <>
-          {/* Leading icon: running / unread, falling back to the standard
+          {/* Leading icon: waiting / running / unread, falling back to the standard
               chat-bubble glyph for every session. Subagent child rows carry
               the robot glyph instead of the chat bubble. */}
-          {isRunning ? (
+          {isWaiting ? (
+            <WaitingIndicator />
+          ) : isRunning ? (
             <RunningSessionIndicator />
           ) : isUnread ? (
             <UnreadSessionIndicator />

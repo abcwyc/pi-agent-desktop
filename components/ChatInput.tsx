@@ -59,6 +59,7 @@ import { SessionMentionMenu } from "./SessionMentionMenu";
 import { SessionActionsMenu } from "./SessionActionsMenu";
 import { ChatAccessRows } from "./ChatAccessRows";
 import type { ChatAccessControls } from "@/hooks/useChatAccess";
+import { ComposerStarters } from "./NewSessionWelcome";
 import { ComposerProjectChip, getProjectLabel } from "./ComposerProjectChip";
 import { ComposerOutbox, type ComposerQueueAction } from "./ComposerOutbox";
 import { useSessionMentionPalette } from "@/hooks/useSessionMentionPalette";
@@ -178,6 +179,8 @@ interface Props {
   onProjectChange?: (projectRoot: string) => void;
   /** Focus the textarea on mount / when this becomes true (e.g. New task page). */
   autoFocus?: boolean;
+  /** Main new-session composer only, never a transcript or a side panel. */
+  showStarters?: boolean;
   /** Live context-window usage (numerator) for the usage ring next to the model selector */
   contextUsage?: ContextUsage | null;
   /** Session token summary shown when hovering the usage ring */
@@ -870,6 +873,7 @@ export const ChatInput = forwardRef<ChatInputHandle, Props>(function ChatInput({
   projectOptions = [],
   onProjectChange,
   autoFocus = false,
+  showStarters = false,
   contextUsage,
   sessionStats,
   onSessionStatsPanelOpen,
@@ -1568,6 +1572,23 @@ export const ChatInput = forwardRef<ChatInputHandle, Props>(function ChatInput({
   const canQueueStreamingMessage = hasInputText || attachedImages.length > 0 || attachedFiles.length > 0;
   const canSend = canQueueStreamingMessage && !workspaceUnavailable;
   const showStop = isStreaming && !canQueueStreamingMessage;
+  const fresh = showStarters && !compact && !isStreaming && !isCompacting && !extensionUiOpen
+    && !extensionUiWaiting && !workspaceUnavailable && !builtinCommandPending;
+  const projectStarters = !chatOnly && Boolean(cwd) && toolPreset !== "none";
+
+  function pickStarter(text: string) {
+    const editor = textareaRef.current;
+    // An extension, IME or attachment import may have changed the draft since render.
+    if (!editor || editor.value || valueRef.current || draftKeyRef.current !== draftKey
+      || isComposingRef.current || submissionPendingRef.current || pendingImageCountRef.current
+      || attachedImagesRef.current.length || attachedFilesRef.current.length) return;
+    valueRef.current = text;
+    setValue(text);
+    editor.focus();
+    requestAnimationFrame(() => {
+      if (editor.value === text && document.activeElement === editor) editor.setSelectionRange(text.length, text.length);
+    });
+  }
   // Warn when images are attached but the selected model is known not to accept
   // image input (#584), including a resolved default. Unknown models stay silent.
   const showImageUnsupportedWarning = (
@@ -2325,6 +2346,7 @@ export const ChatInput = forwardRef<ChatInputHandle, Props>(function ChatInput({
       disabled={builtinCommandPending}
       aria-busy={builtinCommandPending}
       className={compact ? undefined : "chat-input-shell"}
+      data-fresh={fresh || undefined}
       style={{
         flexShrink: 0,
         minWidth: 0,
@@ -2350,7 +2372,7 @@ export const ChatInput = forwardRef<ChatInputHandle, Props>(function ChatInput({
           e.target.value = "";
         }}
       />}
-      <div style={{ maxWidth: "var(--chat-content-max-width, 820px)", margin: "0 auto" }}>
+      <div className="composer-column" style={{ maxWidth: "var(--chat-content-max-width, 820px)", margin: "0 auto" }}>
         {workspaceUnavailable
           ? <WorkspaceUnavailableBanner workspace={workspaceUnavailable} onRecheck={onRecheckWorkspace} />
           : <ModelErrorBanner error={modelError} />}
@@ -2958,6 +2980,7 @@ export const ChatInput = forwardRef<ChatInputHandle, Props>(function ChatInput({
           <div
             ref={composerRef}
             className="chat-composer"
+            data-layout={compact ? undefined : composerTier}
             // Tints the card's hairline (native-theme.css): a shell command, or a
             // run that will take this message as a steer / follow-up.
             data-state={compact ? undefined : bashMode ? "bash" : undefined}
@@ -2998,7 +3021,7 @@ export const ChatInput = forwardRef<ChatInputHandle, Props>(function ChatInput({
             ref={textareaRef}
             className="chat-input-textarea"
             dir="auto"
-            aria-label={compact ? t("chat.quoteQuestion") : undefined}
+            aria-label={compact ? t("chat.quoteQuestion") : t("welcome.editor")}
             value={value}
             onChange={(e) => {
               valueRef.current = e.target.value;
@@ -3031,6 +3054,7 @@ export const ChatInput = forwardRef<ChatInputHandle, Props>(function ChatInput({
                 : isStreaming ? t("chat.agentPlaceholder")
                 : isNarrow
                 ? (t("chat.messagePlaceholderShort") || "Message…")
+                : fresh && projectStarters ? t("welcome.projectPlaceholder")
                 : t("chat.messagePlaceholder")
             }
             rows={1}
@@ -3108,28 +3132,15 @@ export const ChatInput = forwardRef<ChatInputHandle, Props>(function ChatInput({
             {compact && t(showStop ? "chat.stop" : "chat.send")}
           </button>
           </div>
-          {/* Session controls sit below the input card, not inside it. */}
-          </div>
-
-        {/* Bash mode status label */}
-        {bashMode && (
-          <div className="text-xs px-2 py-1" style={{ color: bashExcluded ? "var(--text-muted)" : "var(--success)", marginTop: 4 }}>
-             {t("chat.shell")} · {bashExcluded ? t("chat.outputLocal") : t("chat.outputModel")}
-          </div>
-        )}
-
-        {/* Bottom bar: left | center (context) | right */}
+        {/* Keep Send outside the collapsible controls, even when it shares their visual row. */}
         {!compact && <div className="chat-composer-controls" style={{
-          marginTop: 6,
           display: isNarrow ? "grid" : "flex",
-          gridTemplateColumns: isNarrow ? "auto minmax(0, 1fr) auto" : undefined,
+          gridTemplateColumns: isNarrow ? "minmax(0, 1fr) auto" : undefined,
           alignItems: "center",
           gap: 6,
         }}>
 
-          {/* LEFT: project context + model selector (idle) or steer/followup toggle (streaming) */}
-
-          <div style={{ flex: isNarrow ? "1 1 auto" : "0 0 auto", minWidth: 0, display: "flex", alignItems: "center", gap: 2 }}>
+          <div className="composer-context-group">
             {projectLabel && (
               <ComposerProjectChip
                 menuRef={projectDropdownRef}
@@ -3168,10 +3179,7 @@ export const ChatInput = forwardRef<ChatInputHandle, Props>(function ChatInput({
             <ContextUsageRing contextUsage={contextUsage} sessionStats={sessionStats} onOpenStats={onSessionStatsPanelOpen} />
           </div>
 
-          {/* spacer */}
-          {!isNarrow && <div style={{ flex: 1 }} />}
-
-          {/* RIGHT: thinking + tools preset + compact + sound (idle) | Stop + sound (streaming) */}
+          {/* Reasoning, tool preset and automation stay independently reachable. */}
           <div ref={controlsMenuRef} style={{
             flex: "0 0 auto",
             display: "flex",
@@ -3493,7 +3501,20 @@ export const ChatInput = forwardRef<ChatInputHandle, Props>(function ChatInput({
           </div>
 
         </div>}
+          </div>
+          {bashMode && (
+            <div className="text-xs px-2 py-1" style={{ color: bashExcluded ? "var(--text-muted)" : "var(--success)", marginTop: 4 }}>
+              {t("chat.shell")} · {bashExcluded ? t("chat.outputLocal") : t("chat.outputModel")}
+            </div>
+          )}
         </div>
+        {fresh && (
+          <div className="composer-starter-slot">
+            {!value && !canQueueStreamingMessage && !historyMenuOpen && (
+              <ComposerStarters project={projectStarters} onPick={pickStarter} />
+            )}
+          </div>
+        )}
       </div>
     </fieldset>
   );

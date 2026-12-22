@@ -9,6 +9,7 @@ import { useEditHistoryShortcut } from "@/hooks/useEditHistoryShortcut";
 import { useNativeAppMenu } from "@/hooks/useNativeAppMenu";
 import { selectProjectDirectoryNative } from "./ProjectPicker";
 import { SessionSidebar } from "./SessionSidebar";
+import type { RecentWork } from "./recent-work";
 import { ChatWindow } from "./ChatWindow";
 import { AppNoticeShelf } from "./AppNoticeShelf";
 import { appNotify, updateAppNotice } from "@/lib/notification-store";
@@ -245,6 +246,7 @@ export function AppShell() {
   const [changesCount, setChangesCount] = useState(0);
   const [changesCollapsed, setChangesCollapsed] = useState(true);
   const [sessionCatalog, setSessionCatalog] = useState<SessionInfo[]>([]);
+  const [recentWork, setRecentWork] = useState<RecentWork | null>(null);
   const [availableProjectRoots, setAvailableProjectRoots] = useState<string[]>([]);
   const handleSessionsChange = useCallback((sessions: SessionInfo[]) => {
     setSessionCatalog(sessions);
@@ -2185,6 +2187,8 @@ export function AppShell() {
       : showChat
         ? translate(isChatWorkspaceActive ? "sidebar.newChatTitle" : "appshell.newTask")
         : PRODUCT_NAME;
+  const showProjectCrumb = !pageOpen && !isChatWorkspaceActive && Boolean(activeCwdName);
+  const topBarBranch = showProjectCrumb ? selectedSession?.branch : undefined;
   const topBarSubtitle = pageOpen
     ? ""
     : isChatWorkspaceActive
@@ -2198,23 +2202,9 @@ export function AppShell() {
 
   useEffect(() => keepDocumentTitle(document, windowTitle), [windowTitle]);
 
-  // Settings + collapse controls at the sidebar's own top-right (Claude Desktop
-  // style). When the sidebar is closed, the topbar shows a reopen button.
   const sidebarHeaderControls = (
     <>
-      <button
-        type="button"
-        className="sidebar-chrome-button"
-        onClick={openSettingsAtLastSection}
-        title={translate("common.settings")}
-        aria-label={translate("common.settings")}
-        aria-haspopup="dialog"
-      >
-        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-          <circle cx="12" cy="12" r="3" />
-          <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z" />
-        </svg>
-      </button>
+      {!desktopChrome.isMacOS && <span className="sidebar-brand"><span aria-hidden="true" />Pi Agent</span>}
       <button
         className="sidebar-chrome-button"
         onClick={handleSidebarToggle}
@@ -2247,6 +2237,8 @@ export function AppShell() {
         onBackgroundTaskDone={handleBackgroundTaskDone}
         onRunningSessionIdsChange={handleRunningSessionIdsChange}
         onSessionsChange={handleSessionsChange}
+        recentCwd={selectedSession ? null : effectiveNewSessionCwd}
+        onRecentWork={setRecentWork}
         onOpenTasks={handleOpenTasks}
         onWaitingTasksChange={setWaitingTasksKey}
         tasksOpen={tasksOpen}
@@ -2256,6 +2248,20 @@ export function AppShell() {
         artifactsOpen={artifactsOpen}
         onChatWorkspaceCwdChange={setChatWorkspaceCwd}
       />
+      <button
+        type="button"
+        className="sidebar-header-row sidebar-settings"
+        onClick={openSettingsAtLastSection}
+        title={translate("common.settings")}
+        aria-label={translate("common.settings")}
+        aria-haspopup="dialog"
+      >
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+          <circle cx="12" cy="12" r="3" />
+          <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z" />
+        </svg>
+        {translate("common.settings")}
+      </button>
     </>
   );
 
@@ -2542,50 +2548,25 @@ export function AppShell() {
               </svg>
             </button>
           )}
-          <div className="app-topbar-title" title={topBarTitle}>
-            <span>{topBarTitle}</span>
-            <small>{topBarSubtitle}</small>
+          <div className="app-topbar-title" title={topBarTitle} data-project={showProjectCrumb || undefined}>
+            {topBarSubtitle && <small title={topBarSubtitle}>
+              {showProjectCrumb && <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinejoin="round" aria-hidden="true"><path d="M3 6a2 2 0 0 1 2-2h5l2 3h7a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" /></svg>}
+              <bdi>{topBarSubtitle}</bdi>
+              {showProjectCrumb && <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><path d="m9 5 7 7-7 7" /></svg>}
+            </small>}
+            <span dir="auto">{topBarTitle}</span>
           </div>
-          {showChat && !pageOpen && projectTrust?.requiresTrust && !projectTrust.trusted && (
-            <button
-              type="button"
-              onClick={() => {
-                setProjectTrustError(null);
-                setProjectTrustDialogOpen(true);
-              }}
-              title={translate("trust.resourcesNotLoaded")}
-              aria-label={translate("trust.resourcesNotLoaded")}
-              style={{
-                position: "relative",
-                display: "flex",
-                alignItems: "stretch",
-                flex: 1,
-                minWidth: 0,
-                height: "100%",
-              }}
-            >
-              <svg
-                width="13"
-                height="13"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                aria-hidden="true"
-              >
-                <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10Z" />
-                <path d="M12 8v4" />
-                <path d="M12 16h.01" />
-              </svg>
-              {/* One line: with the terminal switch beside the open panel's toggle, a narrow column
-                  wrapped it into two. */}
-              {!isMobile && <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{translate("trust.resourcesNotLoaded")}</span>}
-            </button>
-          )}
           {showChat && !pageOpen && (
             <div className="app-topbar-actions" style={{ display: "flex", alignItems: "stretch", height: "100%" }}>
+              {topBarBranch && (
+                <span className="workbench-branch" title={`${translate("session.gitBranch")}: ${topBarBranch}`}>
+                  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" aria-hidden="true">
+                    <circle cx="6" cy="5" r="2.5" /><circle cx="6" cy="19" r="2.5" /><circle cx="18" cy="6" r="2.5" />
+                    <path d="M6 7.5v9m12-8c0 6-12 1-12 8" />
+                  </svg>
+                  <bdi>{topBarBranch}</bdi>
+                </span>
+              )}
               {/* Branches opens from the More menu; this instance only hosts its dropdown. */}
               {!isChatWorkspaceActive && sessionHasBranches && (
                 <BranchNavigator
@@ -3208,6 +3189,7 @@ export function AppShell() {
               initialScrollPosition={selectedSession ? sessionScrollPositionsRef.current.get(selectedSession.id) ?? null : null}
               onScrollPositionChange={handleSessionScrollPositionChange}
               sessionRunning={Boolean(selectedSession && runningSessionIds.has(selectedSession.id))}
+              recentWork={recentWork}
               newSessionCwd={effectiveNewSessionCwd}
               newSessionDraftKey={newSessionDraftKey}
               onAgentEnd={handleAgentEnd}

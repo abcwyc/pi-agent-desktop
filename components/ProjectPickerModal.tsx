@@ -27,7 +27,12 @@ export function ProjectPickerModal({ title, onClose, children }: ProjectPickerMo
   useLayoutEffect(() => {
     const dialog = dialogRef.current;
     const releaseBackground = holdModalBackground(document, dialog);
-    if (dialog && !dialog.contains(document.activeElement)) dialog.focus({ preventScroll: true });
+    if (dialog && !dialog.contains(document.activeElement)) {
+      // React can replay this effect after restoring the opener. Prefer the filter,
+      // then the first project or the default directory when the list is empty.
+      const firstControl = dialog.querySelector<HTMLElement>(".project-picker-panel :is(input, button)");
+      (firstControl ?? dialog).focus({ preventScroll: true });
+    }
     return () => {
       releaseBackground();
       const active = document.activeElement;

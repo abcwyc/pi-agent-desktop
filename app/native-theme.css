@@ -1,12 +1,15 @@
 /* Type scale: whole pixels, 11px floor (CJK strokes merge below it). micro =
    badges and chips, caption = secondary lines, small = controls and dense rows, body = list rows and prose,
-   title = dialog and panel headings. Add a tier before adding a size. */
+   label = workbench and card titles, title = dialog and panel headings,
+   page = full-page headings. Chat typography follows the user's own size. */
 :root {
   --fs-micro: 11px;
   --fs-caption: 12px;
   --fs-small: 12px;
   --fs-body: 13px;
-  --fs-title: 15px;
+  --fs-label: 14px;
+  --fs-title: 16px;
+  --fs-page: 22px;
   /* Weights: four tiers only. PingFang SC ships 400/500/600 (no 650), and
      font-synthesis is off, so an in-between weight renders Latin and CJK at
      different weights in one line. */
@@ -472,7 +475,7 @@
 .sidebar-project-context-menu .sidebar-project-context-menu-confirm-actions .sidebar-project-context-menu-danger {
   border-color: transparent;
   background: var(--danger);
-  color: #fff;
+  color: var(--accent-contrast);
   font-weight: var(--fw-semibold);
 }
 .sidebar-project-context-menu .sidebar-project-context-menu-confirm-actions .sidebar-project-context-menu-primary {
@@ -492,8 +495,8 @@
   color: var(--accent-contrast) !important;
 }
 .sidebar-project-context-menu .sidebar-project-context-menu-confirm-actions .sidebar-project-context-menu-danger:hover:not(:disabled) {
-  background: color-mix(in srgb, var(--danger) 86%, var(--bg)) !important;
-  color: #fff !important;
+  background: color-mix(in srgb, var(--danger) 94%, var(--bg)) !important;
+  color: var(--accent-contrast) !important;
 }
 .sidebar-project-context-menu-hint.sidebar-project-context-menu-error {
   color: var(--danger);
@@ -676,11 +679,11 @@
 }
 
 .settings-dialog-surface {
-  width: min(1040px, calc(100vw - 64px));
+  width: min(860px, calc(100vw - 64px));
   max-width: none;
-  height: min(700px, calc(100dvh - 96px));
+  height: min(608px, calc(100dvh - 96px));
   max-height: none;
-  border-radius: var(--radius-lg);
+  border-radius: var(--radius-xl);
 }
 
 /* Wide dialogs: split the sections into two explicit columns so the General
@@ -1066,47 +1069,47 @@
   /* Light/dark palette and default background, mapped to Pi's existing roles.
      Palette attribution and license: public/THIRD_PARTY_NOTICES.txt.
      Small labels use a darker shade of the same gray so
-     they stay readable on selected rows and the tinted sidebar. */
-  --bg: #f0f0f1;
-  --bg-panel: #f0f0f1;
-  --bg-hover: rgba(0, 0, 0, 0.04);
-  --bg-selected: rgba(0, 0, 0, 0.07);
-  --sidebar-selected: rgba(0, 0, 0, 0.08);
+     they stay readable on both selected rows and the neutral sidebar. */
+  --bg: #f6f7f9;
+  --bg-panel: var(--bg);
+  --bg-hover: rgba(0, 0, 0, 0.045);
+  --bg-selected: #e9edff;
+  --sidebar-selected: var(--bg-selected);
   /* Two edge tiers: --border outlines a surface (cards, inputs, code blocks);
      --separator divides rows inside one. A hairline is 0.5px on retina, so
      both sit well above the 7% a full pixel would need. */
-  --border: rgba(0, 0, 0, 0.12);
+  --border: #dce1ec;
   --separator: rgba(0, 0, 0, 0.08);
   --surface: #ffffff;
   /* Card colors form Pi's continuous reading surface. */
   --workbench-bg: #ffffff;
   --surface-muted: rgba(255, 255, 255, 0.64);
   --surface-elevated: #ffffff;
-  --text: #1d1d1f;
-  --text-muted: #5f5f63;
-  --text-dim: #6e6e73;
-  --text-meta: #5f5f63;
-  --accent: #1d1d1f;
-  --accent-hover: #3a3a3c;
+  --text: #1d2331;
+  --text-muted: #535d72;
+  --text-dim: #646d7f;
+  --text-meta: var(--text-muted);
+  --accent: #405dd7;
+  --accent-hover: #334fc2;
   --accent-contrast: #ffffff;
-  --accent-soft: rgba(29, 29, 31, 0.08);
-  --accent-border: rgba(29, 29, 31, 0.22);
-  --menu-selection-color: #3b6cf6;
-  --focus-ring: rgba(59, 108, 246, 0.55);
+  --accent-soft: rgba(64, 93, 215, 0.08);
+  --accent-border: rgba(64, 93, 215, 0.22);
+  --menu-selection-color: #405dd7;
+  --focus-ring: rgba(59, 108, 246, 0.88);
   --selection: rgba(59, 108, 246, 0.22);
-  --danger: #d93a35;
-  --success: #22863a;
-  --warning: #a5680d;
+  --danger: #b63f4e;
+  --success: #0c7652;
+  --warning: #905509;
   --info: #315bd2;
-  --user-bg: rgba(0, 0, 0, 0.045);
+  --user-bg: rgba(0, 0, 0, 0.055);
   --assistant-bg: transparent;
-  --tool-bg: rgba(0, 0, 0, 0.04);
-  --bg-subtle: rgba(0, 0, 0, 0.04);
+  --tool-bg: var(--bg-subtle);
+  --bg-subtle: rgba(0, 0, 0, 0.035);
   --scroll-thumb: rgba(110, 110, 110, 0.3);
   /* Syntax colours (lib/code-theme.ts): one muted blue, one muted warm tone. */
   --code-accent: #3f5f8f;
   --code-warm: #8a5a2e;
-  --code-comment: #8e8e93;
+  --code-comment: var(--text-dim);
 
   /* Typography. "Noto Sans SC" backstops CJK on Linux builds (deb target in
      release.yml), which this stack otherwise has no CJK fallback for once it
@@ -1128,6 +1131,12 @@
   --radius-md: 8px;
   --radius-lg: 12px;
   --radius-xl: 16px;
+  /* Shared rhythm for form actions, cards and full-page sections. */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-6: 24px;
   /* Control heights: sm = inline and dense actions, md = toolbar chips and
      settings buttons, lg = primary actions and inputs. Coarse pointers lift
      targets to 44px separately. */
@@ -1150,63 +1159,61 @@
   --z-toast: 1200;    /* context menus and reminders above dialogs */
   --z-menu: 2400;     /* option menus opened from inside a dialog */
   --shadow-control: 0 1px 2px rgba(0, 0, 0, 0.045);
-  --shadow-composer: 0 1px 2px rgba(0, 0, 0, 0.06),
-    0 12px 32px rgba(0, 0, 0, 0.08);
-  --shadow-popover: 0 16px 44px rgba(0, 0, 0, 0.14),
-    0 2px 8px rgba(0, 0, 0, 0.06);
-  --shadow-dialog: 0 28px 80px rgba(0, 0, 0, 0.22),
-    0 4px 16px rgba(0, 0, 0, 0.08);
+  --shadow-composer: 0 2px 5px rgba(0, 0, 0, 0.03),
+    0 6px 28px rgba(0, 0, 0, 0.055);
+  --shadow-popover: 0 12px 40px rgba(0, 0, 0, 0.11),
+    0 2px 7px rgba(0, 0, 0, 0.055);
+  --shadow-dialog: 0 24px 68px rgba(0, 0, 0, 0.18),
+    0 4px 14px rgba(0, 0, 0, 0.07);
   --ease-native: cubic-bezier(0.2, 0.75, 0.25, 1);
   --ease-sheet: cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 html.dark {
   color-scheme: dark;
-  --bg: #19191a;
-  --bg-panel: #19191a;
-  --bg-hover: rgba(255, 255, 255, 0.05);
-  --bg-selected: rgba(255, 255, 255, 0.10);
-  --sidebar-selected: rgba(255, 255, 255, 0.10);
-  --border: rgba(255, 255, 255, 0.14);
+  --bg: #15171b;
+  --bg-panel: var(--bg);
+  --bg-hover: rgba(255, 255, 255, 0.065);
+  --bg-selected: #2b3451;
+  --sidebar-selected: color-mix(in srgb, var(--menu-selection-color) 22%, var(--bg-panel));
+  --border: #343842;
   --separator: rgba(255, 255, 255, 0.09);
-  --surface: #242424;
-  --workbench-bg: #242424;
-  --surface-muted: rgba(36, 36, 36, 0.72);
-  --surface-elevated: #262626;
-  --text: #ececec;
-  --text-muted: #a8a8ad;
-  --text-dim: #8a8a8e;
-  --text-meta: #a8a8ad;
-  --accent: #ececec;
-  --accent-hover: #ffffff;
+  --surface: #1b1d22;
+  --workbench-bg: #1b1d22;
+  --surface-muted: rgba(27, 29, 34, 0.72);
+  --surface-elevated: #1b1d22;
+  --text: #efeff3;
+  --text-muted: #c0c0c5;
+  --text-dim: #a0a0a6;
+  --accent: #9aacff;
+  --accent-hover: #b1bfff;
   --accent-contrast: #161616;
-  --accent-soft: rgba(245, 245, 247, 0.14);
-  --accent-border: rgba(245, 245, 247, 0.3);
-  --menu-selection-color: #6b93ff;
-  --focus-ring: rgba(107, 147, 255, 0.65);
+  --accent-soft: rgba(154, 172, 255, 0.14);
+  --accent-border: rgba(154, 172, 255, 0.3);
+  --menu-selection-color: #9aacff;
+  --focus-ring: rgba(107, 147, 255, 0.88);
   --selection: rgba(107, 147, 255, 0.3);
-  --danger: #ff6961;
-  --success: #4fd17a;
-  --warning: #f0a33a;
-  --info: #6b93ff;
+  --danger: #ff95a1;
+  --success: #68d5ab;
+  --warning: #ffce86;
+  --info: #9aacff;
   --user-bg: rgba(255, 255, 255, 0.07);
   --assistant-bg: transparent;
-  --tool-bg: rgba(255, 255, 255, 0.06);
-  --bg-subtle: rgba(255, 255, 255, 0.06);
+  --tool-bg: var(--bg-subtle);
+  --bg-subtle: #22252c;
   --scroll-thumb: rgba(169, 169, 169, 0.3);
   --code-accent: #8fb0dc;
   --code-warm: #cfa77c;
-  --code-comment: #8a8a8e;
   --shadow-control: 0 1px 2px rgba(0, 0, 0, 0.24);
-  --shadow-composer: 0 1px 2px rgba(0, 0, 0, 0.28),
-    0 14px 36px rgba(0, 0, 0, 0.3);
-  --shadow-popover: 0 18px 48px rgba(0, 0, 0, 0.42),
-    0 2px 8px rgba(0, 0, 0, 0.28);
-  --shadow-dialog: 0 30px 90px rgba(0, 0, 0, 0.58),
-    0 4px 18px rgba(0, 0, 0, 0.36);
+  --shadow-composer: 0 2px 5px rgba(0, 0, 0, 0.18),
+    0 6px 28px rgba(0, 0, 0, 0.22);
+  --shadow-popover: 0 16px 48px rgba(0, 0, 0, 0.32),
+    0 2px 8px rgba(0, 0, 0, 0.20);
+  --shadow-dialog: 0 24px 68px rgba(0, 0, 0, 0.46),
+    0 4px 14px rgba(0, 0, 0, 0.28);
 }
 
-/* Selection and focus use the same blue in every platform/theme.
+/* Selection and focus share the system accent (blue fallback).
    The primary action retains a neutral foreground/background pair. */
 
 /* Keep the conversation navigator visually compact: its markers cluster at
@@ -1934,6 +1941,19 @@ pre, code {
      that kept the GPU busy for as long as an agent ran (#199). */
 }
 
+/* Waiting, running and unread share the hidden bubble's slot so live changes
+   don't shift the title or the trailing actions. */
+.session-status {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 14px;
+  height: 14px;
+}
+.session-status.is-running { color: var(--info); }
+.session-status.is-waiting { color: var(--warning); }
+.session-status.is-unread { color: var(--success); }
+
 /* Sidebar activity indicators animate transform/opacity only, so they stay on
    the compositor. They were SVG SMIL animations (`animateTransform`, an
    animated `r`), which repaint on the main thread every frame (#199). */
@@ -1961,7 +1981,7 @@ pre, code {
    must share the 48px topbar's centre line. An 8px pad here pushed the theme
    and collapse buttons below the topbar's chips on Windows/Linux (#129). */
 .session-sidebar-header {
-  padding: 0 6px 4px !important;
+  padding: 0 10px var(--space-2) !important;
   border-bottom: 0 !important;
 }
 
@@ -1974,7 +1994,35 @@ pre, code {
   padding-top: 0 !important;
 }
 
-/* Window-chrome controls row at the sidebar's top-right (theme + collapse). */
+.session-sidebar-header--mac-inset .sidebar-controls-row { padding-inline-start: 72px; }
+
+.sidebar-brand {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-inline-end: auto;
+  font: var(--fw-semibold) var(--fs-title)/1 var(--font-display);
+  white-space: nowrap;
+  overflow: hidden;
+}
+.sidebar-brand > span {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  flex: none;
+  border-radius: 8px;
+  background: url('/icons/icon-192.png') center / contain no-repeat;
+}
+.app-sidebar .sidebar-settings {
+  width: calc(100% - 20px);
+  margin: 8px 10px;
+  min-height: 38px;
+  justify-content: flex-start;
+  color: var(--text-muted);
+  border-top: var(--hairline) solid var(--separator);
+}
+
 .sidebar-controls-row {
   display: flex;
   align-items: center;
@@ -2009,15 +2057,44 @@ pre, code {
   transform: scale(0.94);
 }
 
-/* Flat full-width header rows (New chat / folder / branch) — Claude Desktop
-   style: icon + label, no borders, hover shows a rounded highlight. */
+/* Keep New Session, search, workspace links and tree pills on the same inset. */
+.sidebar-workspace-links {
+  display: grid;
+  flex: none;
+  gap: var(--choice-row-gap);
+  margin: 0 10px var(--space-2);
+  padding-bottom: var(--space-3);
+  border-bottom: var(--hairline) solid var(--separator);
+}
+.sidebar-workspace-links .sidebar-header-row {
+  min-width: 0;
+  color: var(--text-muted);
+}
+.sidebar-workspace-links .sidebar-header-row:is(:hover, .is-active) { color: var(--text); }
+.sidebar-workspace-links .sidebar-header-row.is-active {
+  color: var(--info);
+  font-weight: var(--fw-semibold);
+  box-shadow: inset 3px 0 var(--menu-selection-color);
+}
+.sidebar-workspace-links .sidebar-header-row > svg { width: 16px; height: 16px; }
+.sidebar-chats-title::before {
+  content: "";
+  flex: none;
+  width: 6px;
+  height: 6px;
+  border: solid var(--text-dim);
+  border-width: 0 1.5px 1.5px 0;
+  transform: rotate(-45deg);
+  margin-right: 3px;
+}
+.sidebar-chats-title[aria-expanded="true"]::before { transform: translateY(-1px) rotate(45deg); }
 .sidebar-header-row {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: var(--space-2);
   width: 100%;
-  height: 30px;
-  padding: 0 8px;
+  height: var(--control-h-lg);
+  padding: 0 var(--space-2);
   box-sizing: border-box;
   border: 0;
   border-radius: var(--radius-md);
@@ -2030,7 +2107,7 @@ pre, code {
   transition: background var(--dur-fast) var(--ease-native), color var(--dur-fast) var(--ease-native);
 }
 
-.sidebar-header-row:hover:not(:disabled):not([aria-disabled="true"]) {
+.sidebar-header-row:hover:not(.is-active, :disabled, [aria-disabled="true"]) {
   background: var(--bg-hover);
 }
 
@@ -2039,8 +2116,21 @@ pre, code {
 }
 
 .sidebar-new-row {
-  color: var(--accent);
+  color: var(--text);
   font-weight: var(--fw-semibold);
+  min-height: 36px;
+  background: var(--surface);
+  border: var(--hairline) solid var(--border);
+  box-shadow: var(--shadow-control);
+}
+.sidebar-new-shortcut {
+  margin-inline-start: auto;
+  font: var(--fs-caption) var(--font-ui);
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+@media (pointer: coarse) {
+  .sidebar-new-shortcut { display: none; }
 }
 
 .sidebar-new-row:disabled {
@@ -2167,14 +2257,14 @@ html.dark .sidebar-view-switcher-thumb {
   transform: scale(0.97);
 }
 
-/* Sidebar search box between the view switcher and the chats/files list. */
+/* Session search sits immediately below New Session, outside the drag region. */
 .sidebar-search-wrap {
   position: relative;
   display: flex;
   flex: 0 0 auto;
   align-items: center;
   gap: 4px;
-  margin: 0 10px 6px;
+  margin: 0 10px var(--space-2);
 }
 
 .sidebar-search-icon {
@@ -2188,8 +2278,8 @@ html.dark .sidebar-view-switcher-thumb {
   width: auto;
   min-width: 0;
   flex: 1 1 auto;
-  height: var(--control-h-md);
-  padding: 0 26px 0 26px;
+  height: var(--control-h-lg);
+  padding: 0 28px;
   border: var(--hairline) solid var(--separator);
   border-radius: var(--radius-md);
   background: var(--surface-muted);
@@ -2209,10 +2299,10 @@ html.dark .sidebar-view-switcher-thumb {
 
 .sidebar-search-input:focus,
 .sidebar-search-input:focus-visible {
-  border-color: var(--accent-border);
+  border-color: var(--menu-selection-color);
   background: var(--surface);
-  outline: none;
-  box-shadow: none;
+  outline: 2px solid var(--focus-ring);
+  outline-offset: 1px;
 }
 
 .sidebar-search-clear {
@@ -2285,8 +2375,8 @@ html.dark .sidebar-view-switcher-thumb {
   color: var(--text-dim);
 }
 
-.sidebar-chats-header {
-  margin-top: 2px;
+.sidebar-project-tree-header:not(.sidebar-chats-header) {
+  margin-top: var(--space-2);
 }
 
 /* The section title doubles as the fold toggle, like a project row. */
@@ -2512,8 +2602,8 @@ html.dark .sidebar-view-switcher-thumb {
   background: var(--bg-hover);
 }
 
-.sidebar-project-tree-group.is-active .sidebar-project-tree-row {
-  font-weight: var(--fw-medium);
+.sidebar-project-tree-group.is-active .sidebar-project-tree-name {
+  font-weight: var(--fw-semibold);
 }
 
 .sidebar-project-tree-folder {
@@ -2527,7 +2617,7 @@ html.dark .sidebar-view-switcher-thumb {
 }
 
 .sidebar-project-tree-group.is-active .sidebar-project-tree-folder {
-  color: var(--accent);
+  color: var(--menu-selection-color);
 }
 
 .sidebar-project-tree-name {
@@ -2573,13 +2663,19 @@ html.dark .sidebar-view-switcher-thumb {
 }
 
 .sidebar-project-tree-chip.is-running {
-  color: var(--accent);
-  background: color-mix(in srgb, var(--accent) 14%, transparent);
+  color: color-mix(in srgb, var(--info) 65%, var(--text));
+  background: color-mix(in srgb, var(--info) 12%, transparent);
+}
+
+.sidebar-project-tree-chip.is-waiting {
+  gap: 2px;
+  color: color-mix(in srgb, var(--warning) 70%, var(--text));
+  background: color-mix(in srgb, var(--warning) 14%, transparent);
 }
 
 .sidebar-project-tree-chip.is-unread {
-  color: var(--menu-selection-color);
-  background: color-mix(in srgb, var(--menu-selection-color) 14%, transparent);
+  color: color-mix(in srgb, var(--success) 75%, var(--text));
+  background: color-mix(in srgb, var(--success) 12%, transparent);
 }
 
 /* Project header: folder + name at rest; "+" and "…" fade in over the row's
@@ -2658,6 +2754,10 @@ html.dark .sidebar-view-switcher-thumb {
 @media (pointer: coarse) {
   .app-sidebar .session-item { --session-row-height: 44px; }
   .app-sidebar .sidebar-header-row { height: 44px; }
+  .app-sidebar .sidebar-project-tree-header,
+  .app-sidebar .sidebar-search-input { height: 44px; }
+  .app-sidebar .sidebar-search-input { padding-right: 44px; }
+  .app-sidebar .sidebar-search-clear { width: 44px; height: 44px; right: 0; }
   .app-sidebar .sidebar-project-tree-row,
   .app-sidebar .sidebar-project-tree-row-main,
   .app-sidebar .sidebar-project-tree-show-more { min-height: 44px; }
@@ -2837,7 +2937,7 @@ html.dark .sidebar-view-switcher-thumb {
    Horizontal inset (10px) matches the view switcher and search box. */
 .session-item {
   --session-row-height: 28px;
-  --session-row-radius: 8px;
+  --session-row-radius: var(--radius-md);
   --session-action-inset: var(--choice-row-gap);
   width: calc(100% - 20px);
   height: var(--session-row-height) !important;
@@ -2919,8 +3019,7 @@ html.dark .sidebar-view-switcher-thumb {
   }
 }
 
-/* Secondary sidebar text (timestamps, counts, section label) sat at ~3.9:1 on
-   the panel; scoped here so the global --text-dim keeps its role elsewhere. */
+/* Keep sidebar metadata readable against the panel and the selected session. */
 html:not(.dark) .app-sidebar {
   --text-dim: var(--text-muted);
 }
@@ -2929,8 +3028,23 @@ html:not(.dark) .app-sidebar {
   background: var(--sidebar-selected) !important;
 }
 
-/* On the selection fill the timestamp measured 3.8:1; the inline color on the
-   span needs !important to be replaced. */
+.app-sidebar .session-item.is-selected { position: relative; }
+
+/* The title and status glyph keep their positions; the selection mark sits
+   in the inset instead of taking space away from long or nested titles. */
+.app-sidebar .session-item.is-selected::before {
+  content: "";
+  position: absolute;
+  left: 4px;
+  top: calc(50% - 8px);
+  width: 3px;
+  height: 16px;
+  background: var(--menu-selection-color);
+  border-radius: var(--radius-xs);
+  pointer-events: none;
+}
+
+/* The timestamp's inline color needs !important to be replaced. */
 html:not(.dark) .session-item.is-selected .session-item-time {
   color: var(--text-muted) !important;
 }
@@ -3364,6 +3478,7 @@ html:not(.dark) .session-item.is-selected .session-item-time {
 }
 
 .app-topbar {
+  container: workbench-header / inline-size;
   position: relative;
   z-index: var(--z-chrome);
   min-height: 48px;
@@ -3376,7 +3491,7 @@ html:not(.dark) .session-item.is-selected .session-item-time {
 
 /* The top-bar "More" panels (session stats, system prompt, agents, tools)
    sit over chat content — keep all four fully opaque and on one surface
-   (unlike --bg-panel, which is intentionally translucent for the chrome). */
+   distinct from the recessed window chrome. */
 .session-info-popover,
 .system-prompt-panel,
 .tool-definitions-panel,
@@ -3392,8 +3507,8 @@ html:not(.dark) .session-item.is-selected .session-item-time {
 .app-topbar-title {
   display: flex;
   flex: 1 1 auto;
-  min-width: 72px;
-  max-width: 420px;
+  min-width: 0;
+  max-width: 520px;
   flex-direction: column;
   justify-content: center;
   margin-left: 4px;
@@ -3402,18 +3517,17 @@ html:not(.dark) .session-item.is-selected .session-item-time {
 }
 
 .app-topbar-title > span {
+  order: -1;
   min-width: 0;
   overflow: hidden;
   color: var(--text);
   font-family: var(--font-display);
-  font-size: var(--fs-body);
+  font-size: var(--fs-label);
   font-weight: var(--fw-semibold);
   letter-spacing: 0;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-
-
 
 .app-topbar-title > small {
   min-width: 0;
@@ -3528,6 +3642,89 @@ html:not(.dark) .session-item.is-selected .session-item-time {
   margin-left: 12px;
 }
 
+/* Fit the breadcrumb to the column left after the sidebar and the viewer. */
+.app-topbar-title > small, .workbench-branch {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+.app-topbar-title svg, .workbench-branch svg { flex: none; }
+.app-topbar-title bdi, .workbench-branch bdi {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.app-topbar-title > small svg, .workbench-branch { display: none; }
+.workbench-branch {
+  margin-inline-end: var(--space-2);
+  font-size: var(--fs-caption);
+  color: var(--text-muted);
+  max-width: min(20cqi, 220px);
+}
+.workspace-return, .confirmation-back {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-1);
+  background: transparent;
+  color: var(--text-muted);
+  border: 0;
+  border-radius: var(--radius-md);
+  font-size: var(--fs-small);
+  white-space: nowrap;
+  cursor: pointer;
+}
+.workspace-return > span { font-size: 20px; line-height: 1; }
+.confirmation-back { margin-inline-end: auto; padding-inline: var(--space-2); }
+.confirmation-back:hover { background: var(--bg-hover); color: var(--text); }
+.confirmation-context {
+  display: flex;
+  flex-direction: column;
+  margin-bottom: var(--space-3);
+  gap: var(--space-1);
+  font-size: var(--fs-caption);
+  color: var(--text-muted);
+}
+.confirmation-context bdi { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.confirmation-context bdi:first-child { font-size: var(--fs-title); font-weight: var(--fw-semibold); color: var(--text); }
+[data-extension-method="confirm"] > div:last-child { flex-wrap: wrap; }
+.panel-review-shortcut { display: flex; }
+.panel-review-shortcut:empty { display: none; }
+.panel-review-shortcut, .panel-overview-shortcut { flex: none; }
+.app-topbar-actions .workbench-overview-toggle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: transparent;
+}
+.app-topbar-actions .workbench-overview-toggle[aria-pressed="true"] {
+  background: var(--bg-selected);
+  color: var(--info);
+}
+@container workbench-header (min-width: 520px) {
+  .app-topbar-title[data-project] {
+    flex-direction: row;
+    align-items: center;
+    justify-content: flex-start;
+    gap: var(--space-2);
+    max-width: 60%;
+  }
+  .app-topbar-title[data-project] > small {
+    display: flex;
+    margin-top: 0;
+    max-width: 46%;
+    flex: 0 1 auto;
+  }
+  .app-topbar-title[data-project] > span { order: 0; flex: 1; }
+  .app-topbar-title[data-project] svg { display: block; }
+}
+@container workbench-header (min-width: 680px) {
+  .workbench-branch { display: flex; }
+}
+@container workbench-header (max-width: 375px) {
+  .app-topbar-actions .workbench-overview-toggle { display: none; }
+}
+
 /* Wrapper divs (BranchNavigator, More menu anchor) must center their 28px
    buttons vertically, otherwise they hug the top of the 34px row. */
 .app-topbar-actions > div {
@@ -3558,6 +3755,8 @@ html:not(.dark) .session-item.is-selected .session-item-time {
   right: -2px;
   z-index: var(--z-popover);
   width: 242px;
+  max-height: calc(100dvh - 24px);
+  overflow-y: auto;
   padding: 5px;
   transform-origin: top right !important;
 }
@@ -3679,8 +3878,8 @@ html:not(.dark) .session-item.is-selected .session-item-time {
 /* One menu surface for settings, topbar actions and composer selectors. */
 :root {
   /* Choice geometry: Settings' inset/radius, Config's separation. */
-  --choice-inset: 8px;
-  --choice-row-gap: 4px;
+  --choice-inset: var(--space-2);
+  --choice-row-gap: var(--space-1);
   --choice-row-radius: 5px;
   --segment-inset: var(--choice-row-gap);
   --segment-gap: var(--choice-row-gap);
@@ -3751,7 +3950,7 @@ html.dark {
 /* One compact segmented control: tight, even inset; concentric corners;
    a soft raised selection rather than another dark block inside a gray one. */
 :is(.settings-theme-options, .settings-language-options, .settings-send-mode-options,
-    .settings-choice-group, .config-scope-switch, .file-viewer-mode-switch) {
+    .settings-choice-group, .config-scope-switch, .file-viewer-mode-switch, .task-seg) {
   height: auto;
   padding: var(--segment-inset);
   gap: var(--segment-gap);
@@ -3761,7 +3960,7 @@ html.dark {
   overflow: visible;
 }
 :is(.settings-theme-options, .settings-language-options, .settings-send-mode-options,
-    .settings-choice-group, .config-scope-switch, .file-viewer-mode-switch) > :is(label, button) {
+    .settings-choice-group, .config-scope-switch, .file-viewer-mode-switch, .task-seg) > :is(label, button) {
   position: relative;
   display: flex;
   align-items: center;
@@ -3781,36 +3980,38 @@ html.dark {
   transition: background-color var(--dur-fast) var(--ease-native), color var(--dur-fast) var(--ease-native), box-shadow var(--dur-fast) var(--ease-native);
 }
 :is(.settings-theme-options, .settings-language-options, .settings-send-mode-options,
-    .settings-choice-group, .config-scope-switch, .file-viewer-mode-switch) > :is(label, button):not(:disabled, [aria-checked="true"], [aria-pressed="true"], :has(input:checked)):hover {
+    .settings-choice-group, .config-scope-switch, .file-viewer-mode-switch, .task-seg) > :is(label, button):not(:disabled, [aria-checked="true"], [aria-pressed="true"], :has(input:checked)):hover {
   background: var(--bg-hover);
   color: var(--text);
 }
 :is(.settings-theme-options, .settings-language-options, .settings-send-mode-options,
-    .settings-choice-group, .config-scope-switch, .file-viewer-mode-switch) > :is([aria-checked="true"], [aria-pressed="true"], :has(input:checked)) {
+    .settings-choice-group, .config-scope-switch, .file-viewer-mode-switch, .task-seg) > :is([aria-checked="true"], [aria-pressed="true"], :has(input:checked)) {
   background: var(--segment-selected);
   box-shadow: var(--shadow-control);
   color: var(--text);
   font-weight: var(--fw-semibold);
 }
 :is(.settings-theme-options, .settings-language-options, .settings-send-mode-options,
-    .settings-choice-group, .config-scope-switch, .file-viewer-mode-switch) > :is(:focus-visible, :has(input:focus-visible)) {
+    .settings-choice-group, .config-scope-switch, .file-viewer-mode-switch, .task-seg) > :is(:focus-visible, :has(input:focus-visible)) {
   outline: 2px solid var(--menu-focus-ring);
   outline-offset: -2px;
 }
 .config-scope-switch.is-small { border-radius: var(--segment-radius); }
 .config-scope-switch .config-scope-switch-option { border: 0; }
+.task-seg.is-small > button,
 .config-scope-switch.is-small .config-scope-switch-option {
   min-height: var(--control-h-sm);
   padding: 2px 10px;
-  color: var(--text-muted);
 }
+.config-scope-switch.is-small .config-scope-switch-option { color: var(--text-muted); }
 .config-scope-switch.is-small .config-scope-switch-option[aria-pressed="true"] { color: var(--text); }
 @media (pointer: coarse) {
   .config-sidebar-item,
   .config-list-action-button,
   .config-scope-switch.is-small .config-scope-switch-option,
+  .task-seg.is-small > button,
   :is(.settings-theme-options, .settings-language-options, .settings-send-mode-options,
-      .settings-choice-group, .config-scope-switch, .file-viewer-mode-switch) > :is(label, button) { min-height: 44px; }
+      .settings-choice-group, .config-scope-switch, .file-viewer-mode-switch, .task-seg) > :is(label, button) { min-height: 44px; }
 }
 
 .app-menu {
@@ -4190,7 +4391,7 @@ html.dark {
 
 .native-modal {
   border: var(--hairline) solid var(--border) !important;
-  border-radius: var(--radius-lg) !important;
+  border-radius: var(--radius-xl) !important;
   background: var(--surface-elevated) !important;
   box-shadow: var(--shadow-dialog) !important;
   animation: native-modal-in var(--dur-base) var(--ease-sheet) both;
@@ -4198,7 +4399,7 @@ html.dark {
 
 .native-modal-header {
   min-height: 52px;
-  padding: 14px 18px !important;
+  padding: var(--space-3) var(--space-4) !important;
   border-bottom: var(--hairline) solid var(--separator) !important;
   background: color-mix(in srgb, var(--surface-elevated) 92%, var(--bg));
 }
@@ -4346,10 +4547,10 @@ html.dark {
 .native-button {
   display: inline-flex !important;
   min-height: var(--control-height);
-  padding: 0 13px !important;
+  padding: 0 var(--space-3) !important;
   align-items: center;
   justify-content: center;
-  gap: 6px;
+  gap: var(--space-2);
   border: var(--hairline) solid var(--border) !important;
   border-radius: var(--radius-md) !important;
   background: var(--surface-muted) !important;
@@ -4399,7 +4600,7 @@ html.dark {
 .native-button-primary:hover:not(:disabled) {
   border-color: transparent !important;
   background: var(--accent-hover) !important;
-  color: #fff !important;
+  color: var(--accent-contrast) !important;
 }
 
 .native-button-primary:disabled {
@@ -4410,7 +4611,7 @@ html.dark {
 
 .native-button-primary.is-success {
   background: var(--success) !important;
-  color: #fff !important;
+  color: var(--accent-contrast) !important;
 }
 
 .native-button.is-success:not(.native-button-primary) {
@@ -5045,8 +5246,8 @@ html.dark {
   padding: var(--composer-inset);
   background: var(--surface) !important;
   border: var(--composer-border-width) solid var(--border) !important;
-  /* The outer bottom-right arc and the send circle share their center. */
-  border-radius: calc(var(--composer-send-size) / 2 + var(--composer-inset) + var(--composer-border-width)) !important;
+  --composer-arc: calc(var(--composer-send-size) / 2 + var(--composer-inset) + var(--composer-border-width));
+  border-radius: 14px 14px var(--composer-arc) 14px !important;
   box-shadow: var(--shadow-composer) !important;
   transition:
     border-color var(--dur-base) var(--ease-native),
@@ -5074,11 +5275,10 @@ html.dark {
   padding-inline: 0;
 }
 
-/* Focus only lifts the hairline a step; the caret already says where typing
-   goes, and the accent border read as a bright form-field ring in dark mode. */
+/* A quiet accent on the hairline leaves the stronger mode cues below distinct. */
 .chat-composer:focus-within {
-  border-color: color-mix(in srgb, var(--text) 22%, transparent) !important;
-  box-shadow: var(--shadow-composer) !important;
+  border-color: color-mix(in srgb, var(--menu-selection-color) 60%, var(--border)) !important;
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--menu-selection-color) 10%, transparent), var(--shadow-composer) !important;
 }
 
 /* Mode cues on the card itself (the editor's own border is zeroed above, so a
@@ -5115,18 +5315,42 @@ html.dark {
 }
 
 .chat-composer-controls {
-  /* A separate row under the input card (not inside it), like the reference
-     layout: the card holds only the text and Send, the settings sit below. */
-  margin-top: 6px !important;
-  min-height: 32px;
+  margin-top: var(--space-2);
+  min-height: var(--composer-send-size);
   min-width: 0;
   max-width: 100%;
   /* Dropdowns are rendered inside this row and open above it. Clipping the
      row also clips their scrollable option panels. */
   overflow: visible;
-  padding: 0 4px;
+  padding-inline: 0 calc(var(--composer-send-size) + var(--space-2));
 }
 
+.chat-composer[data-layout] { position: relative; }
+.composer-context-group {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  gap: 2px;
+  flex: 1 1 auto;
+}
+.composer-context-group .model-selector.is-toolbar > button { max-width: min(100%, 220px) !important; }
+.composer-context-group > div:has(> .chat-project-context) { max-width: 48%; }
+.composer-context-group .chat-project-context { width: 100%; }
+.chat-composer[data-layout="narrow"] .model-selector.is-toolbar > button { padding-inline: 5px !important; }
+@media (pointer: coarse) {
+  .composer-context-group :is(.chat-project-context, .model-selector.is-toolbar > button),
+  .chat-composer-controls > div > .native-toolbar-button { min-height: 44px; min-width: 44px; }
+}
+.chat-composer[data-layout] .composer-send-button {
+  position: absolute;
+  right: var(--composer-inset);
+  bottom: var(--composer-inset);
+}
+.chat-composer[data-layout="compact"] .composer-trigger-hint { display: none; }
+.chat-composer[data-layout] .composer-trigger-hint {
+  align-self: flex-start;
+  line-height: var(--composer-first-line-height);
+}
 .chat-composer-controls button {
   font-size: var(--fs-small) !important;
   font-weight: var(--fw-medium);
@@ -5371,6 +5595,7 @@ html.dark {
      fixed menus and misplace them. */
   --chat-column-padding: clamp(16px, 3%, 32px);
   background: var(--bg);
+  container: workbench-chat / inline-size;
 }
 
 /* The composer floats over the scrolling transcript (ChatWindow's
@@ -5438,13 +5663,19 @@ html.dark {
   }
 }
 
+.message-user-frame {
+  display: flex;
+  min-width: 0;
+  max-width: min(88%, 660px);
+  align-items: flex-end;
+}
 .message-user-bubble {
   /* Width is capped by the wrapper in MessageView; a percentage here would
      resolve against that shrink-to-fit wrapper and collapse short bubbles. */
   max-width: none;
-  padding: 7px 12px;
+  padding: 11px 16px;
   border: none;
-  border-radius: var(--radius-lg);
+  border-radius: var(--radius-xl) var(--radius-xl) var(--radius-xs) var(--radius-xl);
   background: var(--user-bg);
   color: var(--text);
   font-size: var(--fs-title);
@@ -5471,6 +5702,36 @@ html.dark {
 
 .message-assistant-content {
   gap: 10px !important;
+}
+.message-model-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.message-assistant[data-answer] > .message-assistant-model {
+  margin-bottom: var(--space-3) !important;
+  gap: var(--space-2) !important;
+  flex-wrap: wrap;
+}
+.message-author {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--text);
+  font-size: var(--fs-label);
+  font-weight: var(--fw-semibold);
+  white-space: nowrap;
+}
+.message-author::before {
+  content: "";
+  width: 25px;
+  height: 25px;
+  background: url('/icons/icon-192.png') center / contain no-repeat;
+}
+.message-assistant[data-answer] .message-model-name { max-width: 50%; }
+@container workbench-chat (min-width: 560px) {
+  /* Reserve the avatar gutter on the parent. A 100%-wide file card plus a
+     child margin would overrun the right edge of the transcript. */
+  .turn-summary { margin-inline-start: 35px; }
+  .message-assistant[data-answer] { box-sizing: border-box; padding-inline-start: 35px; }
+  .message-assistant[data-answer] > .message-assistant-model { margin-inline-start: -35px; }
+  .chat-scroll-container { padding-top: 30px; }
 }
 
 .message-assistant-footer {
@@ -5646,24 +5907,26 @@ html.dark {
 /* react-markdown output styles */
 .markdown-body {
   font-size: calc(14px + var(--chat-font-size-offset, 0px));
-  line-height: 1.7;
+  line-height: 1.75;
   color: var(--text);
-  word-break: break-word;
+  overflow-wrap: anywhere;
+  word-break: normal;
 }
-.markdown-body p { margin: 0 0 10px; }
+.markdown-body p { margin: 0 0 var(--space-3); }
 .markdown-body p:last-child { margin-bottom: 0; }
 .markdown-body > :first-child,
 .markdown-body > .streamdown-animated > :first-child { margin-top: 0; }
 .markdown-body h1, .markdown-body h2, .markdown-body h3 {
   font-weight: var(--fw-semibold);
-  margin: 18px 0 8px;
+  margin: var(--space-4) 0 var(--space-2);
   color: var(--text);
-  line-height: 1.35;
+  line-height: 1.4;
   letter-spacing: 0;
+  text-wrap: balance;
 }
 .markdown-body h1 { font-size: calc(20px + var(--chat-font-size-offset, 0px)); margin: 28px 0 12px; line-height: 1.3; }
-.markdown-body h2 { font-size: calc(17px + var(--chat-font-size-offset, 0px)); margin: 24px 0 10px; }
-.markdown-body h3 { font-size: calc(15px + var(--chat-font-size-offset, 0px)); margin: 20px 0 8px; }
+.markdown-body h2 { font-size: calc(18px + var(--chat-font-size-offset, 0px)); margin: var(--space-6) 0 var(--space-3); }
+.markdown-body h3 { font-size: calc(16px + var(--chat-font-size-offset, 0px)); margin: 20px 0 var(--space-2); }
 
 .markdown-body h4 {
   font-weight: var(--fw-semibold);
@@ -5708,11 +5971,11 @@ html.dark {
 .markdown-body ul, .markdown-body ol {
   /* Logical sides (#1895): reset the physical one globals.css sets first. */
   padding-left: 0;
-  padding-inline-start: 24px;
-  margin: 6px 0 10px;
+  padding-inline-start: 1.6em;
+  margin: var(--space-2) 0 var(--space-3);
   list-style-position: outside;
 }
-.markdown-body li { margin: 4px 0; padding-left: 0; padding-inline-start: 3px; }
+.markdown-body li { margin: var(--space-1) 0; padding-left: 0; padding-inline-start: var(--space-1); }
 .markdown-body li > ul, .markdown-body li > ol {
   margin: 4px 0;
 }
@@ -5743,6 +6006,8 @@ html.dark {
   background: var(--bg-subtle);
   border-radius: var(--radius-sm);
   padding: 1px 5px 2px;
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
   color: var(--text);
   font-family: var(--font-mono);
   font-size: calc(13px + var(--chat-font-size-offset, 0px));
@@ -5791,19 +6056,20 @@ html.dark {
   transform: rotate(45deg) translateY(-1px);
 }
 .markdown-body blockquote {
-  margin: 8px 0;
-  padding: 8px 12px;
+  margin: var(--space-3) 0;
+  padding: var(--space-2) var(--space-3);
   border-left: 0;
   border-inline-start: 2px solid color-mix(in srgb, var(--accent) 34%, var(--border));
   border-radius: 8px;
   border-start-start-radius: 2px;
   border-end-start-radius: 2px;
-  background: color-mix(in srgb, var(--surface) 48%, transparent);
+  background: var(--bg-subtle);
   color: color-mix(in srgb, var(--text) 82%, var(--text-muted));
 }
 .markdown-table-wrap {
+  box-sizing: border-box;
   width: 100%;
-  margin: 8px 0;
+  margin: var(--space-3) 0;
   overflow-x: auto;
   overflow-y: hidden;
   border: var(--hairline) solid var(--border);
@@ -5813,7 +6079,9 @@ html.dark {
   border-collapse: separate;
   border-spacing: 0;
   min-width: 100%;
-  font-size: var(--fs-body);
+  font-size: calc(var(--fs-body) + var(--chat-font-size-offset, 0px));
+  line-height: 1.6;
+  font-variant-numeric: tabular-nums;
 }
 /* Reverts upstream #650's `width: max-content` (globals.css): tables should
    wrap prose within the panel, not scroll horizontally. The wrapper keeps
@@ -5822,7 +6090,8 @@ html.dark {
 .markdown-body th, .markdown-body td {
   border: 0;
   border-bottom: var(--hairline) solid var(--separator);
-  padding: 6px 10px;
+  padding: var(--space-2) 10px;
+  min-width: 4.5em;
   text-align: start;
   vertical-align: top;
   /* `anywhere` (not `break-word`) also shrinks min-content sizing: without it
@@ -5830,6 +6099,10 @@ html.dark {
      width and starves breakable columns — CJK text then collapses to a single
      character per line no matter how wide the window is. */
   overflow-wrap: anywhere;
+}
+.markdown-body :is(th, td)[data-compact-cell] {
+  white-space: nowrap;
+  overflow-wrap: normal;
 }
 .markdown-body tr:last-child td { border-bottom: 0; }
 .markdown-body th {
@@ -5950,15 +6223,16 @@ html.dark {
 
 .markdown-code-block {
   position: relative;
-  margin: 6px 0;
+  margin: var(--space-3) 0;
   border: var(--hairline) solid var(--border);
-  border-radius: var(--radius-md);
+  border-radius: var(--radius-lg);
   overflow: hidden;
   background: var(--bg);
   box-shadow: none;
 }
 .markdown-code-header {
-  padding: 5px 10px;
+  padding: 6px var(--space-3);
+  flex-wrap: wrap;
   /* A solid step off the block body. --bg-panel is the recessed sidebar tone
      (darker than the chat canvas in dark mode), so derive from --bg instead. */
   background: color-mix(in srgb, var(--bg) 94%, var(--text));
@@ -5971,16 +6245,23 @@ html.dark {
   gap: 8px;
 }
 .markdown-code-lang {
+  min-width: 0;
+  overflow-wrap: anywhere;
   color: var(--text-muted);
   font-family: var(--font-mono);
   font-weight: var(--fw-semibold);
 }
 .markdown-code-actions {
   display: flex;
+  flex-wrap: wrap;
+  min-width: 0;
+  margin-inline-start: auto;
   align-items: center;
-  gap: 6px;
+  justify-content: flex-end;
+  gap: var(--space-1);
 }
 .markdown-code-action {
+  min-height: var(--control-h-sm);
   border: var(--hairline) solid var(--border);
   border-radius: var(--radius-sm);
   padding: 2px 7px;
@@ -8283,8 +8564,11 @@ span.linenumber {
    (see .chat-composer-controls above); hide it under the same conditions so
    the on-screen keyboard does not cover it. */
 @media (max-width: 640px), (pointer: coarse) and (max-height: 500px) {
-  html[data-keyboard-open] .chat-composer-controls {
+  html[data-keyboard-open] .chat-composer-controls:not(:has(.model-selector [role="listbox"])) {
     display: none !important;
+  }
+  html[data-keyboard-open] .chat-composer[data-layout]:not(:has(.model-selector [role="listbox"])) .composer-send-button {
+    position: static;
   }
 }
 
@@ -8446,7 +8730,7 @@ span.linenumber {
    ========================================================================== */
 
 .sidebar-scheduled-row.is-active {
-  background: var(--bg-selected);
+  background: var(--sidebar-selected);
 }
 
 .sidebar-scheduled-label {
@@ -10732,7 +11016,7 @@ html.native-desktop :is(
 .project-trust-button.is-danger {
   background: var(--danger);
   border-color: var(--danger);
-  color: #fff;
+  color: var(--accent-contrast);
 }
 
 /* Above the composer: the model asked for a shell this chat does not have. */
@@ -10766,8 +11050,8 @@ html.native-desktop :is(
   border: 0;
   border-radius: var(--radius-md);
   background: var(--accent);
-  color: #fff;
-  font-size: 12px;
+  color: var(--accent-contrast);
+  font-size: var(--fs-caption);
   font-weight: var(--fw-semibold);
   cursor: pointer;
 }
@@ -10789,7 +11073,7 @@ html.native-desktop :is(
   :root,
   html.dark {
     --menu-selection-color: AccentColor;
-    --focus-ring: color-mix(in srgb, AccentColor 60%, transparent);
+    --focus-ring: color-mix(in srgb, AccentColor 60%, var(--text));
     --selection: color-mix(in srgb, AccentColor 26%, transparent);
     --info: AccentColor;
   }
@@ -11049,9 +11333,9 @@ html.dark .terminal-panel {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 6px;
+  gap: var(--space-2);
   max-width: var(--chat-content-max-width, 820px);
-  margin: 0 auto 22px;
+  margin: 0 auto var(--space-6);
   padding: 0 16px;
   text-align: center;
 }
@@ -11060,19 +11344,134 @@ html.dark .terminal-panel {
   margin: 0;
   color: var(--text);
   font-family: var(--font-display);
-  font-size: 26px;
+  font-size: 28px;
   font-weight: var(--fw-semibold);
   line-height: 1.25;
   transition: opacity var(--dur-base) var(--ease-native);
 }
 
-.new-session-welcome-title.is-pending { opacity: 0; }
 
 .new-session-welcome-subtitle {
   margin: 0;
   color: var(--text-muted);
-  font-size: var(--fs-title);
+  font-size: var(--fs-label);
   line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.welcome-wave {
+  width: min(100%, 600px);
+  aspect-ratio: 520 / 80;
+  color: var(--menu-selection-color);
+  pointer-events: none;
+}
+
+.chat-input-shell[data-fresh] > .composer-column { max-width: min(var(--chat-content-max-width, 820px), 720px) !important; }
+/* Keep the composer reachable even with a short dock or a tall draft. */
+.chat-window[data-welcome] { overflow-y: auto; }
+.new-session-recent {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0;
+  width: min(calc(100% - 32px), var(--chat-content-max-width, 820px), 720px);
+  margin: var(--space-4) auto var(--space-3);
+}
+.new-session-recent h2 {
+  margin: 0 0 var(--space-1);
+  color: var(--text-muted);
+  font-size: var(--fs-caption);
+  font-weight: var(--fw-semibold);
+}
+.new-session-recent button {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  min-height: 46px;
+  padding: var(--space-2) var(--space-3);
+  border: 0;
+  border-radius: var(--radius-sm);
+  color: var(--text);
+  background: transparent;
+  font-size: var(--fs-body);
+  text-align: start;
+  cursor: pointer;
+}
+.new-session-recent button + button { border-top: var(--hairline) solid var(--separator); }
+.new-session-recent button:hover { background: var(--bg-hover); }
+.new-session-recent button span { flex: 1; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.new-session-recent svg, .new-session-recent small { flex: none; color: var(--text-muted); font-size: var(--fs-caption); }
+.new-session-recent [data-state="waiting"] small { color: var(--warning); }
+.new-session-recent [data-state="running"] small { color: var(--info); }
+.new-session-recent button:focus-visible, .execution-overview button:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
+html[data-keyboard-open] .new-session-recent { display: none; }
+@media (max-height: 560px) {
+  .new-session-recent { max-height: 120px; overflow-y: auto; }
+}
+
+/* Reserve one row while typing so the centered editor doesn't move on the first key. */
+.composer-starter-slot {
+  min-height: var(--control-h-lg);
+  margin-top: var(--space-4);
+}
+.composer-starters {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--space-2);
+}
+.composer-starters button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: var(--control-h-lg);
+  padding: 0 var(--space-3);
+  border: var(--hairline) solid var(--border);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--text-muted);
+  cursor: pointer;
+  font-size: var(--fs-body);
+}
+.composer-starters button:hover,
+.composer-starters button:focus-visible {
+  color: var(--text);
+  background: var(--bg-hover);
+}
+.composer-starters svg { color: var(--menu-selection-color); }
+
+/* On a wide fresh composer the file action shares the toolbar with the model. */
+.chat-input-shell[data-fresh] .chat-composer[data-layout="normal"] .composer-attach-button {
+  position: absolute;
+  bottom: var(--composer-inset);
+  left: var(--composer-inset);
+}
+.chat-input-shell[data-fresh] .chat-composer[data-layout="normal"] .chat-composer-controls {
+  padding-inline-start: calc(var(--composer-send-size) + var(--space-2));
+}
+@media (min-height: 600px) and (min-width: 641px) {
+  .chat-input-shell[data-fresh] .chat-composer-editor:has(> .composer-attach-button) > .chat-input-textarea {
+    min-height: calc(var(--composer-first-line-height) + 2 * var(--composer-line-height)) !important;
+  }
+}
+@media (pointer: coarse) {
+  .composer-starters button, .composer-starter-slot { min-height: 44px; }
+}
+@media (max-width: 640px) {
+  .composer-starters { gap: var(--space-1); }
+  .composer-starters button { padding: 0 var(--space-2); font-size: var(--fs-small); }
+}
+@media (max-width: 380px) {
+  .composer-starters svg { display: none; }
+  .composer-starters button { padding-inline: 6px; }
+}
+@media (max-height: 660px) {
+  .welcome-wave { display: none; }
+}
+@media (max-height: 500px) {
+  .composer-starter-slot { display: none; }
+}
+@media (max-width: 640px), (pointer: coarse) and (max-height: 500px) {
+  html[data-keyboard-open] :is(.new-session-welcome, .composer-starter-slot) { display: none; }
 }
 
 @media (max-width: 640px) {
@@ -11237,35 +11636,11 @@ html.dark .artifacts-thumb[data-tone="data"] { --tone: #4fc1d6; }
   .tasks-dot--running { animation: none; }
 }
 
-/* Tasks / Calendar switch (TasksView) and the calendar's Week / Month switch. */
+/* Task view and calendar range use the same segmented controls as Settings. */
 .task-seg {
   display: inline-flex;
   flex: none;
-  padding: 3px;
-  border-radius: var(--radius-md);
-  background: var(--bg-selected);
 }
-
-.task-seg > button {
-  padding: 4px 12px;
-  border: 0;
-  border-radius: calc(var(--radius-md) - 2px);
-  background: transparent;
-  color: var(--text-muted);
-  font-size: var(--fs-body);
-  cursor: pointer;
-}
-
-.task-seg > button:hover { color: var(--text); }
-
-.task-seg > button[aria-pressed="true"] {
-  background: var(--bg);
-  color: var(--text);
-  font-weight: var(--fw-semibold);
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.12);
-}
-
-.task-seg.is-small > button { padding: 3px 10px; font-size: var(--fs-small); }
 
 /* Tasks page calendar (components/tasks/TaskCalendar.tsx): toolbar, grid,
    and a preview column beside it. Full width, unlike the list's 880px shell. */

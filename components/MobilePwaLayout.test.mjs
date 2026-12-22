@@ -79,7 +79,7 @@ test("collapses secondary composer chrome while the mobile keyboard is open", ()
   // The fork's composer chrome carries its own class; native-theme.css adds
   // the keyboard rule for it next to upstream's .chat-input-controls one.
   assert.match(chatInputSource, /className="chat-composer-controls"/);
-  assert.match(nativeThemeSource, /html\[data-keyboard-open\] \.chat-composer-controls \{\s*display: none !important;/);
+  assert.match(nativeThemeSource, /html\[data-keyboard-open\] \.chat-composer-controls:not\(:has\(\.model-selector \[role="listbox"\]\)\) \{\s*display: none !important;/);
   assert.match(chatInputSource, /className=\{compact \? undefined : "chat-input-shell"\}/);
   assert.match(chatWindowSource, /className="chat-window chat-content /);
   // Phone landscape exceeds the 640px breakpoint but has the least height.

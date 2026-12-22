@@ -56,6 +56,15 @@ optimistic/delivered/history updates, real ChatInput text/attachment admission,
 cancel, edit drafts and resend without a model call.
 This is a MessageView integration replay, not a full authenticated SSE round trip.
 
+## New-session suggestions (#331)
+
+Only the empty main composer gets `showStarters` from `ChatWindow`. `ComposerStarters` in
+`components/NewSessionWelcome.tsx` offers project prompts or general writing prompts (Chats
+and the no-tools preset). Picking one fills the current draft, never sends it or changes tool
+permissions. Keep the guard against draft changes, IME input and pending image imports; the
+usual editor effects handle sizing and persistence. The wave and suggestions yield to a phone
+keyboard. Run `E2E_BROWSER_CHANNEL=chrome node e2e/composer-starters.mjs` with installed Chrome.
+
 ## Composer input history (↑)
 
 `lib/composer-history.ts` builds the ↑ menu from the transcript. Each entry keeps
@@ -197,6 +206,16 @@ Pinned and archived sessions and chats, pinned projects and archived projects ar
 - Navigation (#227): on every desktop platform the sections are a pane on the left under the dialog's title, the content beside it (the header is `display: contents` on the surface's grid). Between 641px and 899px the pane is an icon rail (labels stay as `.settings-section-tab-label`, visually hidden, plus the `title` tooltip); at 640px and below the phone drill-down is unchanged. Windows keeps its Fluent accent bar and caption close, GNOME its round close. The list is one tab stop (`tabIndex` only on the selected row) and arrow keys / Home / End move within it. General's two columns are a container query on `.settings-section-host` (760px of section width), not a viewport breakpoint, since the pane takes 208px. Rules live in `app/native-theme.css`; `app/settings.css` stays upstream's.
 - A signed desktop update installs and relaunches the app, so `AppUpdatesSection` reports `busy` up to `SettingsPanel`, which keeps backdrop clicks and Escape from dismissing the dialog mid-upgrade. That is the reason for the `onBusyChange` prop; don't drop it when refactoring the panel.
 - `UpdateReminder` opens the panel at `general`, where the update status now lives. `components/fork-extractions.test.mjs` pins that the update/desktop code stays in those fork-owned files instead of being regrouped into `SettingsPanel.tsx`.
+
+## Workspace chrome and conversation (#331)
+
+The topbar uses the available chat column, not window width, to show the project breadcrumb, the catalogue branch and a direct Execution overview toggle. Chats never render project identifiers here. More remains available on small screens. The overview defaults to 360px and has its own resize preference; switching back to a file restores the file workbench width. Keep both in the same viewer slot and only attach the active resizer.
+
+Text answers show the app name, model and available time together. Tool steps keep the existing compact model label. The main composer groups its controls under the editor inside the same card; Send/Stop is still outside the collapsible controls. When the mobile keyboard opens, keep an open model picker reachable and otherwise return Send to the editor row. Check `e2e/execution-overview.mjs`, `e2e/composer-starters.mjs` and `e2e/composer-outbox.mjs`.
+
+## Recent work (#331)
+
+The fresh main composer shows up to three recent session roots below the starters. `SessionSidebar` derives them from its catalogue, the synced archive and the existing running/waiting sets, independently of sidebar search or folds. `recent-work.ts` uses the current project root (including worktrees) or the server's chat identity. Never list scheduled, nested, transient, archived or pending rows. Idle rows show time, not inferred completion. Reuse `handleOpenSession`, never start a prompt.
 
 ## Topbar, chat column, and right panel — who contains whom
 Upstream segment D (0e36743) restructured `AppShell.tsx`'s main region in ways this fork's layout cannot survive; all three are pinned by `components/AppShell.right-panel-row.test.mjs`:

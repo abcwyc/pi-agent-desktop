@@ -105,10 +105,24 @@ function MathDisplay({ source, children }: { source: string; children: ReactNode
   );
 }
 
+// Keep short labels and measurements together, without making every column
+// as wide as its longest path or description. Leave the copyable text intact.
+function isCompactTableCell(cell: Element): boolean {
+  let text = "";
+  for (const child of cell.children) {
+    const part = child.type === "element" && ["strong", "em", "code"].includes(child.tagName)
+      && child.children.length === 1 ? child.children[0] : child;
+    if (part.type !== "text" || text.length + part.value.length > 18) return false;
+    text += part.value;
+  }
+  if (cell.tagName === "th") return text.length > 0 && text.length <= 6;
+  return /^[+−-]?\d+(?:[,.]\d+)*\s*(?:(?:[kmgtpe]i?)?b(?:\/s)?|%|px|ms|s|min|h|秒|毫秒|分钟|分鐘|小时|小時|行|个|個)?$/i.test(text);
+}
+
 // Each block keeps the browser's first-strong rule (`dir="auto"`, or the CSS
 // `unicode-bidi: plaintext` on prose): code, formulas and bare URLs stay LTR
 // and, as isolates, never decide the surrounding text's direction (#1895).
-function markdownDirectionPlugin() {
+function markdownLayoutPlugin() {
   return (tree: Root): void => {
     const visit = (parent: Root | Element): void => {
       for (const child of parent.children) {
@@ -117,6 +131,9 @@ function markdownDirectionPlugin() {
         if (tagName === "span" && Array.isArray(properties.className) && properties.className.includes("katex")) {
           properties.dir = "ltr";
           continue;
+        }
+        if ((tagName === "th" || tagName === "td") && isCompactTableCell(child)) {
+          properties.dataCompactCell = "true";
         }
         visit(child);
         if (properties.dir != null) continue;
@@ -137,8 +154,8 @@ function isBareUrlLink({ tagName, children }: Element): boolean {
   return label.type === "text" && /^(?:[a-z][a-z0-9+.-]*:\/\/|www\.)\S+$/i.test(label.value);
 }
 
-const markdownBidiRehypePlugins = [...(markdownRehypePlugins ?? []), markdownDirectionPlugin];
-const markdownBidiDocumentRehypePlugins = [...(markdownDocumentRehypePlugins ?? []), markdownDirectionPlugin];
+const markdownBidiRehypePlugins = [...(markdownRehypePlugins ?? []), markdownLayoutPlugin];
+const markdownBidiDocumentRehypePlugins = [...(markdownDocumentRehypePlugins ?? []), markdownLayoutPlugin];
 
 function MarkdownInlineCode({
   cwd,

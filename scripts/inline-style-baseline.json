@@ -69,7 +69,7 @@
     "components/SessionSidebar.tsx": {
       "fontSize": 0,
       "fontWeight": 0,
-      "hexColor": 2
+      "hexColor": 1
     },
     "components/TerminalPanel.tsx": {
       "fontSize": 1,
