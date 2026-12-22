@@ -29,7 +29,7 @@ import { parseFrontmatter } from "@/lib/frontmatter";
 import { markdownPreviewRehypePlugins, markdownPreviewRemarkPlugins, markdownUrlTransform, normalizeDisplayMath } from "@/lib/markdown";
 import { CodeBlock, MermaidBlock } from "./MermaidBlock";
 import { FrontmatterCard } from "./FrontmatterCard";
-import { diffGapLabel, parseUnifiedPatch } from "@/lib/patch";
+import { diffGapLabel, parseUnifiedPatch, type SplitDiffFile } from "@/lib/patch";
 import type { GitFileDiffResponse } from "@/lib/git-types";
 import { getFileIcon } from "./FileIcons";
 import { useI18n } from "@/hooks/useI18n";
@@ -435,8 +435,8 @@ function formatSize(bytes: number): string {
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 }
 
-function diffLines(patch: string): DiffLine[] {
-  const files = parseUnifiedPatch(patch);
+function diffLines(patch: string | SplitDiffFile): DiffLine[] {
+  const files = typeof patch === "string" ? parseUnifiedPatch(patch) : [patch];
   if (!files) return [];
 
   return files.flatMap((file) => file.rows.flatMap((row): DiffLine[] => {
@@ -472,7 +472,15 @@ function diffLines(patch: string): DiffLine[] {
   }));
 }
 
-function DiffView({ patch }: { patch: string }) {
+export async function loadGitDiff(cwd: string, path: string, signal?: AbortSignal) {
+  const params = new URLSearchParams({ cwd, path });
+  const response = await fetch(`/api/git/diff?${params}`, { signal });
+  if (!response.ok) return null;
+  const diff = await response.json() as GitFileDiffResponse;
+  return diff.supported && typeof diff.patch === "string" ? diff : null;
+}
+
+export function DiffView({ patch }: { patch: string | SplitDiffFile }) {
   const { t } = useI18n();
   const diff = diffLines(patch);
 
@@ -1336,11 +1344,8 @@ function TextFileViewer({
     }
 
     try {
-      const params = new URLSearchParams({ cwd, path: targetPath });
-      const response = await fetch(`/api/git/diff?${params.toString()}`);
-      const next = await response.json() as GitFileDiffResponse & { error?: string };
-      if (requestId !== gitDiffRequestRef.current) return;
-      setGitDiff(response.ok && next.supported && typeof next.patch === "string" ? next : null);
+      const next = await loadGitDiff(cwd, targetPath);
+      if (requestId === gitDiffRequestRef.current) setGitDiff(next);
     } catch {
       if (requestId === gitDiffRequestRef.current) setGitDiff(null);
     } finally {

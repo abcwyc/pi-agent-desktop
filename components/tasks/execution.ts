@@ -1,4 +1,4 @@
-import type { AgentMessage, ToolCallContent } from "@/lib/types";
+import type { AgentMessage, ToolCallContent, ToolResultMessage } from "@/lib/types";
 import type { AgentPhase } from "@/hooks/useAgentSession";
 
 export type PlanStep = { step: string; status: "pending" | "in_progress" | "completed" };
@@ -26,6 +26,8 @@ function readPlan(input: ToolCallContent["input"]): PlanStep[] | null {
 export function executionDetails(messages: readonly AgentMessage[], anchors: readonly boolean[], phase: AgentPhase) {
   const start = anchors.lastIndexOf(true);
   const calls = new Map<string, Operation>();
+  const blocks = new Map<string, ToolCallContent>();
+  const results = new Map<string, ToolResultMessage>();
   const plans = new Map<string, PlanStep[] | null>();
   let plan: PlanStep[] | null = null;
   for (let i = Math.max(0, start); i < messages.length; i++) {
@@ -34,11 +36,15 @@ export function executionDetails(messages: readonly AgentMessage[], anchors: rea
       for (const block of message.content ?? []) {
         if (block.type !== "toolCall" || !block.toolCallId) continue;
         const { toolCallId: id, toolName: name } = block;
-        if (!calls.has(id)) calls.set(id, { id, name, state: "unknown" });
+        if (!calls.has(id)) {
+          calls.set(id, { id, name, state: "unknown" });
+          blocks.set(id, block);
+        }
         if (name === "update_plan") plans.set(id, readPlan(block.input));
       }
     } else if (message.role === "toolResult" && message.toolCallId) {
       const id = message.toolCallId;
+      results.set(id, message);
       const name = calls.get(id)?.name ?? message.toolName;
       if (!name) continue;
       calls.set(id, { id, name, state: message.isError ? "failed" : "completed", durationMs: message.durationMs });
@@ -52,5 +58,5 @@ export function executionDetails(messages: readonly AgentMessage[], anchors: rea
     }
   }
   const operations = [...calls.values()].reverse();
-  return { operations, plan, partial: start < 0, executed: operations.filter(op => op.state !== "unknown").length };
+  return { operations, plan, blocks: [...blocks.values()], results, partial: start < 0, executed: operations.filter(op => op.state !== "unknown").length };
 }

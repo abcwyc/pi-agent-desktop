@@ -17,6 +17,19 @@ function LineStats({ added, removed }: { added?: number; removed?: number }) {
   );
 }
 
+/** Review totals cover the entire selection or stay hidden when a count is unknown. */
+export function ChangeTotals({ files }: { files: readonly WrittenFile[] }) {
+  if (!files.length) return null;
+  let added = 0;
+  let removed = 0;
+  for (const file of files) {
+    if (file.added == null || file.removed == null) return null;
+    added += file.added;
+    removed += file.removed;
+  }
+  return <LineStats added={added} removed={removed} />;
+}
+
 function Chevron({ className }: { className?: string }) {
   return (
     <svg className={className} width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">

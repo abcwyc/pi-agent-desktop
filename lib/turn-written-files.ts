@@ -19,6 +19,11 @@ export interface WrittenFile {
   removed?: number;
 }
 
+export type RecordedChange =
+  | { kind: "write"; content: string }
+  | { kind: "edit"; before: string; after: string }
+  | { kind: "patch"; file: SplitDiffFile };
+
 interface LineStats {
   added: number;
   removed: number;
@@ -66,10 +71,15 @@ function statsFromRows(file: SplitDiffFile): LineStats {
  * diff (`+12 text` / `-12 text`) or a unified patch from `details`, and falls
  * back to the old/new text in its input.
  */
-function readWriteEditStats(toolName: string, input: Record<string, unknown> | undefined, result: ToolResultMessage): LineStats | null {
+function readWriteEditStats(
+  toolName: string, input: Record<string, unknown> | undefined, result: ToolResultMessage,
+  changes?: RecordedChange[],
+): LineStats | null {
   if (isWriteToolName(toolName)) {
     const content = input?.content;
-    return typeof content === "string" ? { added: countTextLines(content), removed: 0 } : null;
+    if (typeof content !== "string") return null;
+    changes?.push({ kind: "write", content });
+    return { added: countTextLines(content), removed: 0 };
   }
 
   const details = result.details;
@@ -81,11 +91,18 @@ function readWriteEditStats(toolName: string, input: Record<string, unknown> | u
         if (/^\+\s*\d+ /.test(line)) stats.added++;
         else if (/^-\s*\d+ /.test(line)) stats.removed++;
       }
-      if (stats.added > 0 || stats.removed > 0) return stats;
+      if (stats.added > 0 || stats.removed > 0) {
+        if (changes) {
+          const file = applyPatchPreviewToFiles({ files: [{ filePath: readToolPath(input), diff: record.diff }] })?.[0];
+          if (file) changes.push({ kind: "patch", file });
+        }
+        return stats;
+      }
     }
     if (typeof record.patch === "string") {
       const files = parseUnifiedPatch(record.patch);
       if (files) {
+        if (files.length === 1) changes?.push({ kind: "patch", file: files[0] });
         return files.map(statsFromRows).reduce((sum, s) => ({ added: sum.added + s.added, removed: sum.removed + s.removed }), { added: 0, removed: 0 });
       }
     }
@@ -101,6 +118,7 @@ function readWriteEditStats(toolName: string, input: Record<string, unknown> | u
     const after = newText ?? new_string;
     if (typeof before !== "string" || typeof after !== "string") continue;
     found = true;
+    changes?.push({ kind: "edit", before, after });
     const changed = changedLineCounts(before, after);
     stats.removed += changed.removed;
     stats.added += changed.added;
@@ -109,17 +127,22 @@ function readWriteEditStats(toolName: string, input: Record<string, unknown> | u
 }
 
 /** Per-path line counts of one apply_patch call, keyed by the path each file landed at. */
-function readApplyPatchStats(input: Record<string, unknown> | undefined, result: ToolResultMessage): Map<string, LineStats> {
+function readApplyPatchStats(input: Record<string, unknown> | undefined, result: ToolResultMessage, cwd?: string) {
   const details = result.details;
   const files = (details && typeof details === "object" && !Array.isArray(details)
     ? applyPatchPreviewToFiles((details as Record<string, unknown>).preview)
     : null) ?? parseApplyPatchInput(getApplyPatchInputText(input));
-  const stats = new Map<string, LineStats>();
+  const stats = new Map<string, LineStats & { files: SplitDiffFile[] }>();
   for (const file of files ?? []) {
     if (!file.newPath) continue;
-    const prev = stats.get(file.newPath) ?? { added: 0, removed: 0 };
+    const path = resolveLocalFilePath(file.newPath, cwd);
+    if (!path) continue;
+    const prev = stats.get(path) ?? { added: 0, removed: 0, files: [] };
     const next = statsFromRows(file);
-    stats.set(file.newPath, { added: prev.added + next.added, removed: prev.removed + next.removed });
+    prev.added += next.added;
+    prev.removed += next.removed;
+    prev.files.push(file);
+    stats.set(path, prev);
   }
   return stats;
 }
@@ -204,6 +227,7 @@ export function extractTurnWrittenFiles(
   content: AssistantContentBlock[],
   toolResults: Map<string, ToolResultMessage> | undefined,
   cwd?: string,
+  changesByPath?: Map<string, RecordedChange[]>,
 ): WrittenFile[] {
   const byPath = new Map<string, WrittenFile>();
 
@@ -218,7 +242,7 @@ export function extractTurnWrittenFiles(
     const rawPaths = isPatch
       ? readApplyPatchPaths(block.input, result)
       : [readToolPath(block.input)];
-    const patchStats = isPatch ? readApplyPatchStats(block.input, result) : null;
+    const patchStats = isPatch ? readApplyPatchStats(block.input, result, cwd) : null;
 
     for (const rawPath of rawPaths) {
       if (!rawPath) continue;
@@ -233,7 +257,13 @@ export function extractTurnWrittenFiles(
         entry = { filePath };
         byPath.set(filePath, entry);
       }
-      const stats = patchStats ? patchStats.get(rawPath) : readWriteEditStats(block.toolName, block.input, result);
+      const changes = changesByPath ? changesByPath.get(filePath) ?? [] : undefined;
+      const patch = patchStats?.get(filePath);
+      const stats = isPatch ? patch : readWriteEditStats(block.toolName, block.input, result, changes);
+      if (changesByPath && changes) {
+        for (const file of patch?.files ?? []) changes.push({ kind: "patch", file });
+        if (changes.length) changesByPath.set(filePath, changes);
+      }
       if (stats) {
         entry.added = (entry.added ?? 0) + stats.added;
         entry.removed = (entry.removed ?? 0) + stats.removed;

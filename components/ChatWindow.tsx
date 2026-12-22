@@ -30,6 +30,8 @@ import { useI18n } from "@/hooks/useI18n";
 import { useIsMobile } from "@/hooks/useIsMobile";
 import { phaseLabel } from "@/lib/chat-phase-label";
 import { ExecutionOverview, type ExecutionTarget } from "./tasks/ExecutionOverview";
+import { TurnSummary, type ReviewTarget } from "./tasks/TurnSummary";
+import { summarizeTurns } from "./tasks/turn-summary";
 import { useAgentSession, type AgentEndInfo, type NoticeItem } from "@/hooks/useAgentSession";
 import { useDragDrop } from "@/hooks/useDragDrop";
 import { useScrollbarVisibility } from "@/hooks/useScrollbarVisibility";
@@ -59,6 +61,7 @@ import { visibleExtensionWidgets } from "@/lib/extension-widgets";
 interface Props {
   session: SessionInfo | null;
   executionTarget?: ExecutionTarget;
+  reviewTarget?: ReviewTarget;
   workspaceKind?: SessionWorkspaceKind;
   searchTarget?: { sessionId: string; entryId: string; blockIndex?: number } | null;
   onSearchTargetHandled?: (target: { sessionId: string; entryId: string }) => void;
@@ -300,7 +303,7 @@ function ProcessDetailsGroup({ messageCount, toolCallCount, defaultExpanded = fa
   );
 }
 
-export function ChatWindow({ session, executionTarget, workspaceKind, searchTarget, onSearchTargetHandled, initialScrollPosition, onScrollPositionChange, sessionRunning, newSessionCwd, newSessionDraftKey, onAgentEnd, onSessionEnded, onAttentionNeeded, onSessionCreated, onSessionForked, modelsRefreshKey, workspaceUnavailable, onRecheckWorkspace, chatInputRef, onBranchDataChange, onSystemPromptChange, onSystemToolsChange, onSystemInfoLoaderChange, onSessionStatsChange, onSessionStatsPanelOpen, onOpenSettings, onOpenModelsConfig, onContextUsageChange, onOpenFile, onOpenSession, panel = false, onSideSession, onSelectProject, projectOptions, onProjectChange, onProjectFilesImported, quoteSelectionEnabled = true, conversationNavigatorEnabled = true, initialPrompt, onInitialPromptConsumed, soundEnabled = true, playDoneSound = () => {}, unlockAudio }: Props) {
+export function ChatWindow({ session, executionTarget, reviewTarget, workspaceKind, searchTarget, onSearchTargetHandled, initialScrollPosition, onScrollPositionChange, sessionRunning, newSessionCwd, newSessionDraftKey, onAgentEnd, onSessionEnded, onAttentionNeeded, onSessionCreated, onSessionForked, modelsRefreshKey, workspaceUnavailable, onRecheckWorkspace, chatInputRef, onBranchDataChange, onSystemPromptChange, onSystemToolsChange, onSystemInfoLoaderChange, onSessionStatsChange, onSessionStatsPanelOpen, onOpenSettings, onOpenModelsConfig, onContextUsageChange, onOpenFile, onOpenSession, panel = false, onSideSession, onSelectProject, projectOptions, onProjectChange, onProjectFilesImported, quoteSelectionEnabled = true, conversationNavigatorEnabled = true, initialPrompt, onInitialPromptConsumed, soundEnabled = true, playDoneSound = () => {}, unlockAudio }: Props) {
   const { t } = useI18n();
   const isMobile = useIsMobile();
   const chatOnly = workspaceKind === "chat" || session?.workspaceKind === "chat";
@@ -980,6 +983,20 @@ export function ChatWindow({ session, executionTarget, workspaceKind, searchTarg
     return map;
   }, [activeToolResults, messages]);
   const inputHistory = useMemo(() => buildComposerHistory(messages), [messages]);
+  const openReviewRef = useRef<((path: string) => void) | null>(null);
+  const [reviewOwner, setReviewOwner] = useState<string | null>(null);
+  const reviewCwd = reviewTarget && session && !chatOnly && !panel && !loading ? session.cwd : undefined;
+  const tailBusy = sessionBusy || streamState.isStreaming || isCompacting || Boolean(retryInfo);
+  const summaries = useMemo(() => reviewCwd ? summarizeTurns(messages, turnAnchors, entryIds, reviewCwd, tailBusy) : null,
+    [reviewCwd, messages, turnAnchors, entryIds, tailBusy]);
+  const summary = summaries?.latest ?? null;
+
+  const overviewVisible = Boolean(executionTarget);
+  const overviewAnswer = useMemo(() => {
+    if (!overviewVisible || summary?.reason !== "stop") return null;
+    const final = messages[entryIds.lastIndexOf(summary.id)];
+    return final ? getAssistantPreviewText(final) : null;
+  }, [overviewVisible, summary, messages, entryIds]);
 
   const isEmptyNew = isNew && !loading && !error && messages.length === 0 && !streamState.isStreaming && !sessionBusy;
   useScrollbarVisibility(scrollContainerRef, Boolean(session?.id) || !isEmptyNew);
@@ -1317,6 +1334,15 @@ export function ChatWindow({ session, executionTarget, workspaceKind, searchTarg
       onDragLeave={handleDragLeave}
       onDrop={handleDrop}
     >
+      {reviewTarget?.shortcutSlot && summary && summary.files.length > 0 && createPortal(
+        <button type="button" className="file-workbench-icon-button" title={t("review.changes", { count: summary.files.length })}
+          aria-label={t("review.changes", { count: summary.files.length })}
+          onClick={() => (openReviewRef.current ?? reviewTarget.openDiff)(summary.files[0].filePath)}>
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinejoin="round" aria-hidden="true">
+            <path d="M5 3h9l5 5v13H5zM14 3v6h5M8 12h5m-2.5-2.5v5M8 17h7" />
+          </svg>
+        </button>, reviewTarget.shortcutSlot,
+      )}
       {executionTarget && session && !chatOnly && createPortal(
         <ExecutionOverview
           key={session.id}
@@ -1325,8 +1351,17 @@ export function ChatWindow({ session, executionTarget, workspaceKind, searchTarg
           runningIds={executionTarget.runningIds}
           onSelect={executionTarget.onSelect}
           onReturn={executionTarget.onReturn}
+          onOpenDiff={reviewTarget && (path => (openReviewRef.current ?? reviewTarget.openDiff)(path))}
           messages={messages}
           anchors={turnAnchors}
+          summary={summary}
+          answer={overviewAnswer}
+          onShowAnswer={() => {
+            executionTarget.onReturn();
+            const target = summary && scrollContainerRef.current?.querySelector<HTMLElement>(`[data-entry-id="${CSS.escape(summary.id)}"]`);
+            if (target) scrollToMessage(target);
+            else scrollToBottom("instant");
+          }}
           hasEarlier={hasEarlierMessages}
           loading={loading}
           busy={sessionBusy || streamState.isStreaming}
@@ -1670,18 +1705,29 @@ export function ChatWindow({ session, executionTarget, workspaceKind, searchTarg
                   );
                 }
 
+                const turn = summaries?.byAnchor.get(userIdx);
                 if (finalAnswerMessage) {
                   // Each tool call is stored as its own assistant entry, so the
                   // final answer alone carries no record of what the turn wrote.
                   // Gather the turn's assistant blocks and derive the file list
                   // from the write/edit calls among them.
-                  const writtenFiles = getTurnWrittenFiles(finalAssistant, messages.slice(userIdx + 1, finalAssistantIdx + 1), toolResultsMap, messageCwd);
+                  const writtenFiles = turn ? undefined : getTurnWrittenFiles(finalAssistant, messages.slice(userIdx + 1, finalAssistantIdx + 1), toolResultsMap, messageCwd);
                   rendered.push(renderMessage(finalAssistantIdx, {
                     messageOverride: finalAnswerMessage,
                     keepModel: true,
                     writtenFiles,
                     recoverTruncation: endIdx === messages.length && !streamState.isStreaming && !hasAssistantAnswer(finalAnswerMessage),
                   }));
+                }
+                if (turn && reviewTarget && session) {
+                  // Two turns can edit the same path. Only the turn that opened
+                  // review owns the viewer bar; the overview targets the tail.
+                  const key = `${session.id}:${turn.id}`;
+                  rendered.push(
+                    <TurnSummary key={key} summary={turn} review={reviewTarget} cwd={session.cwd}
+                      reviewing={reviewOwner === key} onReview={() => setReviewOwner(key)}
+                      openRef={turn === summary ? openReviewRef : undefined} />,
+                  );
                 }
                 for (let renderIdx = finalAssistantIdx + 1; renderIdx < endIdx; renderIdx++) {
                   rendered.push(renderMessage(renderIdx));

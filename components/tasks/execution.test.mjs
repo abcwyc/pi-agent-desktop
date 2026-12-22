@@ -46,4 +46,18 @@ test('overview prioritizes dialogs, excludes unrelated sessions and side chats, 
   assert.doesNotMatch(waiting,/agent-[12]/);
   assert.doesNotMatch(render({busy:false}),/<code>find/);
   assert.doesNotMatch(render({session:{id:'different'}}),/agent-0/);
+  const messages = [{role:'user'},call('a'),result('a'),call('b'),result('b'),call('c','bash',{command:'private argument'}),result('c',true),call('d')];
+  const props = {messages,anchors:messages.map(m=>m.role==='user'),busy:false,
+    answer:'Could not update the project.',summary:{reason:'stop',elapsed:2000,reports:[]}};
+  const resultView = render(props);
+  assert.match(resultView,/Check results/);
+  assert.doesNotMatch(resultView,/Could not update the project/);
+  assert.match(resultView,/View response in chat/);
+  assert.match(resultView,/Failed calls · 1/);
+  assert.match(resultView,/No result: 1/);
+  assert.match(resultView,/Tool calls · 3/);
+  assert.match(resultView,/read × 2/);
+  assert.match(resultView,/<details class="execution-history"><summary>/);
+  assert.doesNotMatch(resultView,/private argument/);
+  assert.doesNotMatch(render({...props,busy:true}),/View response in chat/);
 });

@@ -138,6 +138,8 @@ type AutoNameStatus =
 const FILE_TREE_DEFAULT_WIDTH = 300;
 const AGENT_PANEL_WIDTH = 420;
 const EXECUTION_TAB = "execution:overview";
+const REVIEW_TAB = "execution:review";
+const OVERVIEW_DEFAULT_WIDTH = 360;
 const FILE_TREE_MIN_WIDTH = 220;
 const FILE_TREE_MAX_WIDTH = 520;
 const FILE_TREE_PREVIEW_MIN_WIDTH = 240;
@@ -315,6 +317,8 @@ export function AppShell() {
   const [sidebarOpen, setSidebarOpen] = useState(() => !initialNavigation.sidebarCollapsed);
   const desktopSidebarOpenRef = useRef(!initialNavigation.sidebarCollapsed);
   const [rightPanelOpen, setRightPanelOpen] = useState(false);
+  const [activeFileTabId, setActiveFileTabId] = useState<string | null>(null);
+  const overviewActive = activeFileTabId === EXECUTION_TAB;
   const [rightPanelExpanded, setRightPanelExpanded] = useState(false);
   // Which pages and panels get opened, for "Send error reports and usage data" (lib/telemetry/).
   useEffect(() => { if (workspaceView) trackUsage(`page.${workspaceView}`); }, [workspaceView]);
@@ -368,7 +372,9 @@ export function AppShell() {
   const macLightsOverPanel = desktopChrome.isMacOS && rightPanelOpen && (rightPanelFullWidth || isMobile);
   const windowDrag = useWindowDrag();
   const sidebarWidthRef = useRef(SIDEBAR_DEFAULT_WIDTH);
-  const rightPanelWidthRef = useRef(RIGHT_PANEL_FALLBACK_WIDTH);
+  const filePanelWidthRef = useRef(RIGHT_PANEL_FALLBACK_WIDTH);
+  const overviewWidthRef = useRef(OVERVIEW_DEFAULT_WIDTH);
+  const rightPanelWidthRef = overviewActive ? overviewWidthRef : filePanelWidthRef;
   const fileTreeWidthRef = useRef(FILE_TREE_DEFAULT_WIDTH);
   const getResponsiveRightPanelWidth = useCallback(
     () => typeof window === "undefined"
@@ -384,7 +390,7 @@ export function AppShell() {
         rightPanelOpen,
         rightPanelWidth: rightPanelWidthRef.current,
       }),
-    [rightPanelOpen],
+    [rightPanelOpen, rightPanelWidthRef],
   );
   const getResponsiveRightPanelMaxWidth = useCallback(
     () => typeof window === "undefined"
@@ -407,7 +413,7 @@ export function AppShell() {
     storageKey: "pi-sidebar-width",
     widthRef: sidebarWidthRef,
   });
-  const rightPanelResizer = useResizablePanel({
+  const filePanelResizer = useResizablePanel({
     ariaLabel: translate("layout.resizeFilePanel"),
     cssVariable: "--right-panel-width",
     defaultWidth: RIGHT_PANEL_FALLBACK_WIDTH,
@@ -416,9 +422,24 @@ export function AppShell() {
     growthDirection: "left",
     maxWidth: RIGHT_PANEL_MAX_WIDTH,
     minWidth: RIGHT_PANEL_MIN_WIDTH,
+    persistClamp: false,
     storageKey: "pi-right-panel-width",
-    widthRef: rightPanelWidthRef,
+    widthRef: filePanelWidthRef,
   });
+  // The narrow activity column must not overwrite the user's file/Diff width.
+  const overviewResizer = useResizablePanel({
+    ariaLabel: translate("layout.resizeOverview"),
+    cssVariable: "--right-panel-width",
+    defaultWidth: OVERVIEW_DEFAULT_WIDTH,
+    getMaxWidth: getResponsiveRightPanelMaxWidth,
+    growthDirection: "left",
+    maxWidth: RIGHT_PANEL_MAX_WIDTH,
+    minWidth: RIGHT_PANEL_MIN_WIDTH,
+    persistClamp: false,
+    storageKey: "pi-execution-overview-width",
+    widthRef: overviewWidthRef,
+  });
+  const rightPanelResizer = overviewActive ? overviewResizer : filePanelResizer;
   const getFileTreeMaxWidth = useCallback(
     () => {
       const availablePanelWidth = typeof window === "undefined"
@@ -436,7 +457,7 @@ export function AppShell() {
         ),
       );
     },
-    [],
+    [rightPanelWidthRef],
   );
   const fileTreeResizer = useResizablePanel({
     ariaLabel: translate("layout.resizeFileTree"),
@@ -754,10 +775,11 @@ export function AppShell() {
 
   // Files unmount when inactive; workspace terminals stay mounted until closed.
   const [fileTabs, setFileTabs] = useState<Tab[]>([]);
+  const [reviewShortcutSlot, setReviewShortcutSlot] = useState<HTMLDivElement | null>(null);
   const [executionSlot, setExecutionSlot] = useState<HTMLDivElement | null>(null);
+  const [reviewSlot, setReviewSlot] = useState<HTMLDivElement | null>(null);
   // The overview shares the viewer tab lifecycle but never denotes a file on disk.
   const persistedFileTabs = useMemo(() => fileTabs.filter(tab => tab.kind !== "execution"), [fileTabs]);
-  const [activeFileTabId, setActiveFileTabId] = useState<string | null>(null);
   const [terminalTabs, setTerminalTabs] = useState<TerminalTab[]>([]);
   const [terminalsRestored, setTerminalsRestored] = useState(false);
   // Terminals sit together, as right-panel tabs or in a dock below the chat.
@@ -1207,7 +1229,7 @@ export function AppShell() {
       // this closure may predate the terminal tabs restored from sessionStorage.
       if (currentProject) {
         setFileTabs([]);
-        if (!activeFileTabId || activeFileTabId.startsWith("file:") || activeFileTabId === EXECUTION_TAB) {
+        if (!activeFileTabId || activeFileTabId.startsWith("file:") || activeFileTabId.startsWith("execution:")) {
           setActiveFileTabId(null);
           setRightPanelOpen(false);
         }
@@ -1245,7 +1267,7 @@ export function AppShell() {
       // As in handleCwdChange: a page load has no previous project's tabs to drop.
       if (activeProjectKeyRef.current) {
         setFileTabs([]);
-        if (!activeFileTabId || activeFileTabId.startsWith("file:") || activeFileTabId === EXECUTION_TAB) {
+        if (!activeFileTabId || activeFileTabId.startsWith("file:") || activeFileTabId.startsWith("execution:")) {
           setActiveFileTabId(null);
           setRightPanelOpen(false);
         }
@@ -1898,19 +1920,32 @@ export function AppShell() {
     if (!replacement && !remaining.length && !fileTabs.length && !artifactTabs.length) setRightPanelOpen(false);
   };
 
-  const openExecution = () => {
+  const showExecutionPanel = (reviewCount?: number) => {
     if (!selectedSession || isChatWorkspaceActive) return;
     setTopMoreOpen(false);
     setActiveTopPanel(null);
     const label = translate("execution.title");
-    setFileTabs(tabs => tabs.some(tab => tab.id === EXECUTION_TAB) ? tabs : [
-      ...tabs, { id: EXECUTION_TAB, kind: "execution", label, filePath: label },
-    ]);
-    setActiveFileTabId(EXECUTION_TAB);
+    setFileTabs(tabs => {
+      const next = tabs.slice();
+      if (!next.some(tab => tab.id === EXECUTION_TAB)) {
+        next.push({ id: EXECUTION_TAB, kind: "execution", label, filePath: label });
+      }
+      if (reviewCount) {
+        const title = translate("review.changes", { count: reviewCount });
+        const review: Tab = { id: REVIEW_TAB, kind: "execution", label: title, filePath: title, sourceSessionId: selectedSession.id };
+        const index = next.findIndex(tab => tab.id === REVIEW_TAB);
+        if (index === -1) next.push(review);
+        else next[index] = review;
+      }
+      return next;
+    });
+    setActiveFileTabId(reviewCount ? REVIEW_TAB : EXECUTION_TAB);
     setFileTreeNarrowOverride(false);
     setRightPanelOpen(true);
     if (isMobile) setSidebarOpen(false);
   };
+
+  const openExecution = () => showExecutionPanel();
 
   const handleCloseFileTab = useCallback((tabId: string) => {
     if (tabId.startsWith("agent:")) {
@@ -1945,7 +1980,9 @@ export function AppShell() {
   }, [fileTabs, terminalTabs, panelTerminalTabs, artifactTabs, visibleSideTabs]);
 
   useEffect(() => {
-    if (!selectedSession && fileTabs.some(tab => tab.id === EXECUTION_TAB)) handleCloseFileTab(EXECUTION_TAB);
+    const review = fileTabs.find(tab => tab.id === REVIEW_TAB);
+    if (review && review.sourceSessionId !== selectedSession?.id) handleCloseFileTab(REVIEW_TAB);
+    else if (!selectedSession && fileTabs.some(tab => tab.id === EXECUTION_TAB)) handleCloseFileTab(EXECUTION_TAB);
   }, [selectedSession, fileTabs, handleCloseFileTab]);
 
   // An extension's ctx.shutdown() ended the session's runtime, as pi quits: leave it the
@@ -2084,7 +2121,7 @@ export function AppShell() {
     cwd: isChatWorkspaceActive ? null : selectedSession?.cwd ?? newSessionCwd ?? activeCwd,
     showPlaceholder,
     fileTabs: persistedFileTabs,
-    activeFileTabId: activeFileTabId === EXECUTION_TAB ? null : activeFileTabId,
+    activeFileTabId: activeFileTabId?.startsWith("execution:") ? null : activeFileTabId,
     rightPanelOpen,
     setFileTabs,
     setActiveFileTabId,
@@ -2601,6 +2638,16 @@ export function AppShell() {
           )}
           {showChat && !pageOpen && (
             <div className="app-topbar-actions" style={{ display: "flex", alignItems: "stretch", height: "100%" }}>
+              {selectedSession && !isChatWorkspaceActive && (
+                <button type="button" className="native-toolbar-button workbench-overview-toggle"
+                  aria-label={translate("execution.title")} title={translate("execution.title")}
+                  aria-controls="file-panel" aria-pressed={rightPanelOpen && overviewActive}
+                  onClick={rightPanelOpen && overviewActive ? handleRightPanelClose : openExecution}>
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                    <path d="m3 6 2 2 4-5M3 16l2 2 4-5M13 6h8m-8 10h8" />
+                  </svg>
+                </button>
+              )}
               {/* Branches opens from the More menu; this instance only hosts its dropdown. */}
               {!isChatWorkspaceActive && sessionHasBranches && (
                 <BranchNavigator
@@ -3236,6 +3283,16 @@ export function AppShell() {
                 onSelect: (child) => { handleSelectSession(child); handleRightPanelClose(); },
                 onReturn: handleRightPanelClose,
               } : undefined}
+              reviewTarget={selectedSession && !isChatWorkspaceActive ? {
+                slot: rightPanelOpen && activeFileTabId === REVIEW_TAB && activeFileTab?.sourceSessionId === selectedSession.id ? reviewSlot : null,
+                shortcutSlot: reviewShortcutSlot,
+                refreshKey: explorerRefreshKey,
+                openReview: showExecutionPanel,
+                onOverview: openExecution,
+                openDiff: (path) => handleOpenFile(path, getFileName(path), {
+                  sourceSessionId: selectedSession.id, modeHint: "diff",
+                }),
+              } : undefined}
               workspaceKind={activeWorkspaceKind}
               searchTarget={searchTarget?.sessionId === selectedSession?.id ? searchTarget : null}
               onSearchTargetHandled={handleSearchTargetHandled}
@@ -3459,7 +3516,7 @@ export function AppShell() {
           aria-controls="file-panel"
           className={`panel-resize-handle right-panel-resize-handle${rightPanelResizer.isResizing ? " is-resizing" : ""}`}
           data-resize-handle="right-panel"
-          title={`${translate("layout.resizeFilePanel")}: ${translate("layout.resizeHint")} · ${translate("files.closePanelHint")}`}
+          title={`${translate(overviewActive ? "layout.resizeOverview" : "layout.resizeFilePanel")}: ${translate("layout.resizeHint")} · ${translate("files.closePanelHint")}`}
         />
       )}
 
@@ -3530,6 +3587,19 @@ export function AppShell() {
           {...desktopChrome.dragRegionProps}
           {...windowDrag}
         >
+          {selectedSession && !isChatWorkspaceActive && (panelTerminalActive || overviewActive) && (
+            <>
+              {panelTerminalActive && !fileTabs.some(tab => tab.id === EXECUTION_TAB) && (
+                <button type="button" className="file-workbench-icon-button panel-overview-shortcut" onClick={openExecution}
+                  title={translate("execution.title")} aria-label={translate("execution.title")}>
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                    <path d="m3 6 2 2 4-5M3 16l2 2 4-5M13 6h8m-8 10h8" />
+                  </svg>
+                </button>
+              )}
+              {!fileTabs.some(tab => tab.id === REVIEW_TAB) && <div className="panel-review-shortcut" ref={setReviewShortcutSlot} />}
+            </>
+          )}
           <div className="file-tab-bar-slot">
             <TabBar
               tabs={panelTabs}
@@ -3625,6 +3695,10 @@ export function AppShell() {
               title={activeArtifactTab.title}
               versionRequest={activeArtifactTab.versionRequest}
             />
+          ) : activeFileTabId === REVIEW_TAB ? (
+            <div className="turn-review-slot" ref={setReviewSlot}>
+              <button type="button" className="native-button" onClick={openExecution}>{translate("review.back")}</button>
+            </div>
           ) : activeFileTab?.kind === "execution" ? (
             <div className="execution-slot" ref={setExecutionSlot} />
           ) : activeFileTab?.filePath ? (

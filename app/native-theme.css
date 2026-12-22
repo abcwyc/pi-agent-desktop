@@ -6,7 +6,8 @@
   --fs-caption: 12px;
   --fs-small: 12px;
   --fs-body: 13px;
-  --fs-title: 15px;
+  --fs-label: 14px;
+  --fs-title: 16px;
   /* Weights: four tiers only. PingFang SC ships 400/500/600 (no 650), and
      font-synthesis is off, so an in-between weight renders Latin and CJK at
      different weights in one line. */
@@ -3532,6 +3533,23 @@ html:not(.dark) .session-item.is-selected .session-item-time {
    Windows/Linux would strand the chat actions in the middle of the title bar. */
 .app-topbar > :is(.app-topbar-actions, .main-file-toggle) ~ .window-controls {
   margin-left: 12px;
+}
+
+.panel-review-shortcut { display: flex; }
+.panel-review-shortcut:empty { display: none; }
+.panel-review-shortcut, .panel-overview-shortcut { flex: none; }
+.app-topbar-actions .workbench-overview-toggle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: transparent;
+}
+.app-topbar-actions .workbench-overview-toggle[aria-pressed="true"] {
+  background: var(--bg-selected);
+  color: var(--info);
+}
+@container workbench-header (max-width: 375px) {
+  .app-topbar-actions .workbench-overview-toggle { display: none; }
 }
 
 /* Wrapper divs (BranchNavigator, More menu anchor) must center their 28px
@@ -11196,6 +11214,139 @@ html.dark .artifacts-thumb[data-tone="data"] { --tone: #4fc1d6; }
   color: var(--success, #16a34a);
 }
 
+/* The transcript owns the review state. Its actions follow the existing viewer. */
+.turn-summary {
+  margin-block: var(--space-3) var(--space-4);
+  padding: var(--space-4);
+  border: var(--hairline) solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  color: var(--text);
+  font-size: var(--fs-body);
+  overflow-wrap: anywhere;
+}
+.turn-summary-heading, .turn-review-actions {
+  display: flex;
+  gap: var(--space-2);
+  align-items: center;
+  flex-wrap: wrap;
+}
+.turn-summary-heading strong { font-size: var(--fs-label); }
+.turn-summary-heading span { color: var(--warning); }
+.turn-summary-heading [data-tone] {
+  padding: 2px 8px;
+  border-radius: var(--radius-sm);
+  font-size: var(--fs-caption);
+  background: var(--bg-subtle);
+}
+.turn-summary-heading [data-tone="complete"] { color: var(--success); }
+.turn-summary-heading [data-tone="error"], .turn-summary .has-failures, .turn-test-reports strong { color: var(--danger); }
+.turn-summary-heading small, .turn-test-reports { color: var(--text-muted); font-size: var(--fs-caption); }
+.turn-summary-heading [data-tone] { margin-inline-start: auto; }
+.turn-summary dl { padding-top: var(--space-3); border-top: var(--hairline) solid var(--separator); }
+.turn-test-reports p { margin: var(--space-2) 0 0; font-variant-numeric: tabular-nums; }
+.turn-summary dl {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--space-3);
+  margin: var(--space-3) 0 0;
+}
+.turn-summary dt, .turn-review-actions, .turn-review-bar p {
+  font-size: var(--fs-caption);
+  color: var(--text-muted);
+}
+.turn-summary dd {
+  margin: var(--space-1) 0 0;
+  font-size: var(--fs-title);
+  font-weight: var(--fw-semibold);
+  font-variant-numeric: tabular-nums;
+}
+.turn-summary dl > div { min-width: 0; }
+.turn-summary { container-type: inline-size; }
+@container (max-width: 500px) {
+  .turn-summary dl { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+.turn-summary .turn-review-actions {
+  margin-top: var(--space-3);
+  padding-top: var(--space-3);
+  border-top: var(--hairline) solid var(--separator);
+}
+.turn-review-actions > span { margin-inline-start: auto; }
+.turn-review-slot { flex: 1; min-height: 0; }
+.turn-review-slot:has(.turn-review-bar) > button { display: none; }
+.turn-review-bar {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  font-size: var(--fs-body);
+  color: var(--text);
+  overflow-wrap: anywhere;
+}
+.turn-review-bar header, .turn-review-bar footer {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 6px 10px;
+  padding: var(--space-3) var(--space-4);
+}
+.turn-review-bar p { margin: 0; font-size: var(--fs-caption); color: var(--text-muted); }
+.turn-review-bar > header p { flex-basis: 100%; }
+.turn-review-bar footer { border-top: var(--hairline) solid var(--separator); }
+.review-scroll {
+  flex: 1;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 4px var(--space-4) var(--space-3);
+  scroll-padding-top: 4px;
+}
+.review-scroll article {
+  border: var(--hairline) solid var(--border);
+  border-radius: var(--radius-md);
+  margin-bottom: var(--space-3);
+  overflow: clip;
+}
+.review-scroll article:focus-visible { outline: 2px solid var(--focus-ring); }
+.review-scroll article header {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--surface-elevated);
+  padding: var(--space-2);
+  border-bottom: var(--hairline) solid var(--separator);
+}
+.review-path {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 80px;
+  padding: 4px;
+  text-align: start;
+  background: transparent;
+  border: none;
+  color: var(--text);
+  font: var(--fs-small)/1.5 var(--font-mono);
+  cursor: pointer;
+}
+.review-path:hover { color: var(--accent); }
+.review-path svg { flex: none; }
+.review-patch { min-height: 48px; overflow-x: auto; }
+.review-patch p { padding: 12px; }
+.review-recorded { content-visibility: auto; contain-intrinsic-block-size: auto 120px; }
+.review-recorded pre {
+  margin: 0;
+  padding: 0 12px 12px;
+  font: var(--fs-caption)/1.55 var(--font-mono);
+  white-space: pre-wrap;
+  tab-size: 2;
+}
+.turn-review-bar .turn-files-stats { font-size: var(--fs-caption); }
+.review-scroll button[aria-pressed="true"] { color: var(--success) !important; }
+@media (max-width: 640px), (pointer: coarse) {
+  .turn-review-actions button, .review-scroll button { min-height: 44px; }
+}
+
 /* Execution overview lives in a transient viewer tab; scroll only its own content. */
 .execution-slot {
   flex: 1;
@@ -11242,6 +11393,20 @@ html.dark .artifacts-thumb[data-tone="data"] { --tone: #4fc1d6; }
 .execution-overview li { padding-block: var(--space-2); }
 .execution-overview li small, .execution-child small { flex: none; max-width: 48%; text-align: end; }
 .execution-overview code { font-size: var(--fs-small); }
+.execution-overview header { display: flex; flex-wrap: wrap; align-items: center; }
+.execution-overview header h3 { flex: 1 1 140px; font-size: var(--fs-label); }
+.execution-overview header .execution-activity { font-size: var(--fs-caption); }
+.execution-overview .execution-issues h4 { color: var(--danger); }
+.execution-history summary {
+  cursor: pointer;
+  color: var(--text-muted);
+  font-weight: var(--fw-medium);
+  padding-block: var(--space-1);
+  line-height: 1.5;
+}
+.execution-history summary small { display: block; margin-top: var(--space-1); }
+.execution-history summary:hover { color: var(--text); }
+.execution-history summary:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
 .execution-activity {
   display: flex;
   align-items: baseline;
@@ -11265,7 +11430,65 @@ html.dark .artifacts-thumb[data-tone="data"] { --tone: #4fc1d6; }
   text-align: start;
   color: var(--text);
 }
-.execution-child:hover { background: var(--bg-hover); }
+.execution-plan-meter { display: flex; gap: min(4px, 0.5%); height: 5px; margin-block: var(--space-2); }
+.execution-plan-meter span { flex: 1; background: var(--bg-selected); border-radius: var(--radius-sm); }
+.execution-plan-meter [data-state="completed"] { background: var(--accent); }
+.execution-plan-meter [data-state="in_progress"] { background: color-mix(in srgb, var(--accent) 55%, var(--surface)); }
+.execution-plan-section li { position: relative; padding-inline-start: 28px; line-height: 1.55; }
+.execution-plan-section li::before {
+  content: "";
+  position: absolute;
+  inset-inline-start: 2px;
+  top: 11px;
+  width: 15px;
+  height: 15px;
+  box-sizing: border-box;
+  border: 1px solid var(--text-dim);
+  border-radius: 50%;
+}
+.execution-plan-section li:not(:last-child)::after {
+  content: "";
+  position: absolute;
+  inset-inline-start: 9px;
+  top: 28px;
+  bottom: -9px;
+  border-inline-start: 1px solid var(--separator);
+}
+.execution-plan-section li[data-state="completed"]::before {
+  background: var(--success);
+  border-color: var(--success);
+  box-shadow: inset 0 0 0 3px var(--surface);
+}
+.execution-plan-section li[data-state="in_progress"] { color: var(--info); font-weight: var(--fw-semibold); }
+.execution-plan-section li[data-state="in_progress"]::before {
+  border-color: currentColor;
+  background: currentColor;
+  box-shadow: inset 0 0 0 3px var(--surface);
+}
+.execution-plan-section li[data-state="pending"] { color: var(--text-muted); }
+.execution-overview .execution-child { align-items: center; gap: var(--space-3); padding: var(--space-3); }
+.execution-child svg { color: var(--info); flex: none; }
+.execution-child > span { flex: 1; min-width: 0; }
+.execution-child small { padding: 2px 6px; background: var(--bg-subtle); border-radius: var(--radius-sm); }
+.execution-files-section button:not(.native-button) {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  min-height: 32px;
+  padding: var(--space-1) var(--space-2);
+  background: transparent;
+  border: 0;
+  border-radius: var(--radius-sm);
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+.execution-files-section .catppuccin-file-icon { flex: none; }
+.execution-files-section .execution-file-path { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.execution-files-section b { color: var(--success); font-size: var(--fs-caption); font-variant-numeric: tabular-nums; }
+.execution-files-section b.removed { color: var(--danger); }
+.execution-files-section button:not(.native-button):hover, .execution-child:hover { background: var(--bg-hover); }
 .execution-child > span > span { display: block; color: var(--text-muted); }
 .execution-overview [data-state="completed"] small { color: var(--success); }
 .execution-overview [data-state="failed"] small { color: var(--danger); }
@@ -11275,7 +11498,7 @@ html.dark .artifacts-thumb[data-tone="data"] { --tone: #4fc1d6; }
   color: color-mix(in srgb, var(--info) 66%, var(--text));
 }
 @media (pointer: coarse) {
-  .execution-overview button { min-height: 44px; }
+  .execution-overview button, .execution-files-section button:not(.native-button), .execution-history summary { min-height: 44px; }
 }
 
 /* Tasks page (components/tasks/TasksView.tsx): reuses the Scheduled page's
