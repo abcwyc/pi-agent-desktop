@@ -10,7 +10,7 @@ const PING_INTERVAL_MS = 8_000;
 const OFFLINE_THRESHOLD = 2;
 
 /**
- * Lightweight local-server health probe. Used to surface a reconnect banner
+ * Lightweight same-origin health probe. Used to surface a reconnect banner
  * when the packaged Next server or SSE streams drop.
  */
 export function useDesktopConnection(enabled = true): {
@@ -39,8 +39,12 @@ export function useDesktopConnection(enabled = true): {
         cache: "no-store",
         signal: controller.signal,
       });
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
       if (stoppedRef.current || probeControllerRef.current !== controller) return null;
+      if (res.status === 401 && window.__PI_REMOTE_WORKSPACE__) {
+        window.location.reload(); // The remote server redirects expired sessions to login.
+        return null;
+      }
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
       failuresRef.current = 0;
       setState("online");
       return true;
@@ -86,6 +90,11 @@ export function useDesktopConnection(enabled = true): {
         return;
       }
 
+      if (window.__PI_REMOTE_WORKSPACE__) {
+        setState("offline");
+        schedule();
+        return;
+      }
       try {
         // Tauri IPC remains available even when the localhost server is not.
         // Relaunching recreates both the WebView and packaged Node server.

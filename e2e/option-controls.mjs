@@ -178,6 +178,21 @@ try{
    await page.locator('.settings-phone-back').click();await home.waitFor();
   }
   await surface.locator('.settings-dialog-close').click();await surface.waitFor({state:'hidden'});
+  await page.goto(base+'/?behavior');
+  await page.evaluate(theme=>document.documentElement.classList.toggle('dark',theme==='dark'),theme);
+  await page.getByRole('button',{name:'代理行为',exact:true}).click();
+  const custom=page.getByRole('switch',{name:'自定义代理行为'});
+  const fields=page.locator('.automation-custom-fields');
+  assert.equal(await custom.getAttribute('aria-checked'),'false');
+  assert.ok(await custom.evaluate(el=>el.offsetWidth>el.offsetHeight),'the switch keeps its horizontal track');
+  assert.equal(await fields.locator(':disabled').count(),6);
+  assert.ok(await page.locator('.composer-menu-row').isEnabled());
+  await page.locator('.app-menu').screenshot({path:`test-results/ui-send/behavior-${theme}-${width}.png`});
+  await custom.click();
+  assert.equal(await fields.locator(':disabled').count(),0);
+  await page.locator('.app-menu').screenshot({path:`test-results/ui-send/behavior-on-${theme}-${width}.png`});
+  await custom.click();
+  assert.equal(await fields.locator(':disabled').count(),6);
   await page.goto(base+'/?phrases');
   const phrases=page.locator('.phrase-settings'),box=page.locator('.chat-input-textarea').first();
   const action=name=>phrases.getByRole('button',{name,exact:true}).click();

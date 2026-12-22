@@ -17,6 +17,7 @@
     "autostart:allow-disable",
     "autostart:allow-is-enabled",
     "allow-open-external-url",
+    "allow-open-remote-workspace",
     "allow-open-path",
     "allow-open-log-dir",
     "allow-reveal-item-in-dir",

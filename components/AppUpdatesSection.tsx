@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import { APP_UPDATES_ENABLED } from "@/lib/app-update-policy";
 import type { AppComponentReleaseInfo, AppUpdatesResponse } from "@/lib/app-update-types";
 import {
   APP_DISTRIBUTION_NAME,
@@ -26,7 +27,25 @@ interface Props {
  * piece of the old standalone app-info panel a user actually comes back for,
  * and General is where the rest of the app-wide preferences already sit.
  */
-export function AppUpdatesSection({ onBusyChange }: Props) {
+export function AppUpdatesSection(props: Props) {
+  const { t } = useI18n();
+  if (APP_UPDATES_ENABLED) return <EnabledAppUpdates {...props} />;
+  return (
+    <section className="settings-general-section settings-updates">
+      <h3 className="settings-general-heading">{t("appSettings.version")}</h3>
+      <div className="settings-update-card">
+        <dl className="settings-update-versions">
+          <div className="settings-update-row">
+            <dt>{t("appSettings.currentVersion")}</dt>
+            <dd>v{APP_VERSION_DISPLAY}</dd>
+          </div>
+        </dl>
+      </div>
+    </section>
+  );
+}
+
+function EnabledAppUpdates({ onBusyChange }: Props) {
   const { t, locale } = useI18n();
   const [components, setComponents] = useState<AppComponentReleaseInfo[]>([]);
   const [loading, setLoading] = useState(true);

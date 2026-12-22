@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { useI18n } from "@/hooks/useI18n";
 import { useTheme } from "@/hooks/useTheme";
-import { THEME_OPTIONS } from "@/lib/theme";
+import { DEFAULT_PALETTE, THEME_OPTIONS } from "@/lib/theme";
 import { isTauriDesktop, openPathNative } from "@/lib/desktop-native";
 import { ConfigButton } from "./SettingsUi";
 import { ThemeIcon } from "./ThemeIcon";
@@ -12,7 +12,7 @@ import { ChatBackgroundSettings } from "./ChatBackgroundSettings";
 
 export function AppearanceSettings() {
   const { t } = useI18n();
-  const { preference, setThemePreference } = useTheme();
+  const { preference, setThemePreference, theme, palette, setPalette } = useTheme();
   const [customCssBusy, setCustomCssBusy] = useState(false);
   const [customCssError, setCustomCssError] = useState(false);
 
@@ -48,6 +48,26 @@ export function AppearanceSettings() {
               </label>
             ))}
           </div>
+        </div>
+        <div className="theme-palette">
+          <div className="theme-palette-row">
+            <label>
+              {t(theme === "dark" ? "settings.themeDark" : "settings.themeLight")} · {t("settings.tint")}
+              <input type="color" value={palette.color} aria-label={t("settings.tint")}
+                onChange={e => setPalette({ ...palette, color: e.target.value })} />
+            </label>
+            <ConfigButton variant="secondary" size="small" onClick={() => setPalette(DEFAULT_PALETTE)}>
+              {t("chatBackground.reset")}
+            </ConfigButton>
+          </div>
+          {(["transparency", "gradient"] as const).map(key => (
+            <label key={key} className="chat-bg-slider">
+              {t(key === "gradient" ? "settings.tintGradient" : "settings.tintTransparency")}
+              <input type="range" min={0} max={100} value={palette[key]} aria-valuetext={palette[key] + "%"}
+                onChange={e => setPalette({ ...palette, [key]: e.target.valueAsNumber })} />
+              <span>{palette[key]}%</span>
+            </label>
+          ))}
         </div>
       </section>
 

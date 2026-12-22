@@ -59,7 +59,7 @@ returned by `/api/sessions`.
   "Show archived (N)" with an Unarchive entry. Pin and archive are browser preferences like
   archived projects (`pinnedChats`, `archivedChats`), keyed by the chat's root session id.
 
-## Settings › General › Chats
+## Settings › Chats › Chats outside projects
 
 `lib/chat-settings.ts` keeps the chat-only preferences under `chats` in Pi Web's own
 `pi-web/settings.json` (never pi's settings.json): a default model, a reasoning level and

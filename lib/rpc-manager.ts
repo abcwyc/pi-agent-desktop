@@ -1,4 +1,5 @@
 import { AsyncLocalStorage } from "node:async_hooks";
+import { automationState, behaviorDefaultsPath, behaviorScope, saveBehavior, SessionBehavior } from "./agent-behavior-settings";
 import type { ExtensionRunner } from "@earendil-works/pi-coding-agent";
 import type { ThinkingLevel } from "@earendil-works/pi-agent-core";
 import { createAgentSessionFromServices, createAgentSessionServices, getAgentDir, initTheme, SessionManager, SettingsManager, Theme, type ModelRuntime } from "@earendil-works/pi-coding-agent";
@@ -258,6 +259,7 @@ type ExtensionUiRequestBody = Record<string, unknown> & {
 type WrapperMcpHost = Pick<McpHost, "prepareForPrompt" | "dispose"> & Partial<Pick<McpHost, "debugSnapshot">>;
 
 type AgentSessionWrapperOptions = {
+  behavior?: SessionBehavior;
   exactSystemPrompt?: () => string;
   chatOnly?: boolean;
   /** A non-project chat. Chats reject tool commands, and shell commands unless unlocked. */
@@ -583,11 +585,33 @@ export class AgentSessionWrapper {
   private lastCommandType: string | null = null;
   private lastCommandAt: number | null = null;
 
+  private behavior?: SessionBehavior;
+
+  refreshBehavior(file: string) {
+    if (!this.behavior || (file !== this.behavior.file && file !== behaviorDefaultsPath())) return;
+    this.behavior.reload();
+    const { steeringMode, followUpMode } = this.behavior.current;
+    this.inner.agent.steeringMode = steeringMode;
+    this.inner.agent.followUpMode = followUpMode;
+    this.emit({ type: "automation_update", ...automationState(this.behavior.current) });
+  }
+
+  private async changeBehavior(change: unknown) {
+    if (!this.behavior) {
+      const file = await behaviorScope(this.cwd, this.chatWorkspace || this.chatUnlocked, this.sessionId, getAgentDir());
+      this.behavior = new SessionBehavior(file, this.inner.settingsManager);
+    }
+    await saveBehavior(this.behavior.file, change);
+    if (globalThis.__piSessions?.get(this.sessionId) !== this) this.refreshBehavior(this.behavior.file);
+    return automationState(this.behavior.current);
+  }
+
   constructor(
     public readonly inner: AgentSessionLike,
     options: AgentSessionWrapperOptions = {},
   ) {
     this.exactSystemPrompt = options.exactSystemPrompt;
+    this.behavior = options.behavior;
     this.policy = deriveSessionPolicy({
       chatOnly: options.chatOnly,
       chatWorkspace: options.chatWorkspace,
@@ -2037,6 +2061,7 @@ export class AgentSessionWrapper {
           streamingMessage: this.inner.agent.state?.streamingMessage,
           // isRunning, isAgentRunActive, isStreaming, isPromptRunning, isCompacting, isBashRunning.
           ...this.runState(),
+          customBehaviorEnabled: this.behavior?.current.customBehaviorEnabled ?? false,
           autoCompactionEnabled: this.inner.autoCompactionEnabled,
           autoRetryEnabled: this.inner.autoRetryEnabled,
           steeringMode: this.inner.steeringMode,
@@ -2242,9 +2267,10 @@ export class AgentSessionWrapper {
         return { text: this.inner.getLastAssistantText() ?? "" };
       }
 
+      case "set_custom_behavior":
+        return await this.changeBehavior({ customBehaviorEnabled: command.enabled });
       case "set_auto_compaction": {
-        this.inner.setAutoCompactionEnabled(command.enabled as boolean);
-        return null;
+        return await this.changeBehavior({ autoCompaction: command.enabled });
       }
 
       case "clear_queue": {
@@ -2392,18 +2418,15 @@ export class AgentSessionWrapper {
       }
 
       case "set_auto_retry": {
-        this.inner.setAutoRetryEnabled(command.enabled as boolean);
-        return null;
+        return await this.changeBehavior({ autoRetry: command.enabled });
       }
 
       case "set_steering_mode": {
-        this.inner.setSteeringMode?.(command.mode as "all" | "one-at-a-time");
-        return null;
+        return await this.changeBehavior({ steeringMode: command.mode });
       }
 
       case "set_follow_up_mode": {
-        this.inner.setFollowUpMode?.(command.mode as "all" | "one-at-a-time");
-        return null;
+        return await this.changeBehavior({ followUpMode: command.mode });
       }
 
       case "bash": {
@@ -4294,6 +4317,9 @@ async function startUnlockedRpcSession(
     const settingsManager = SettingsManager.create(sessionCwd, agentDir, {
       projectTrusted: getProjectTrustStatus(sessionCwd, agentDir).trusted,
     });
+    const behavior = new SessionBehavior(
+      await behaviorScope(sessionCwd, chatWorkspace, sessionManager.getSessionId(), agentDir), settingsManager,
+    );
     // Here the allow-list is the point: extensions stay loaded, their tools and what
     // the parent did not have stay out of the registry.
     if (sideChatTools) toolsOption = resolveShellTools(selectedToolNames ?? [], settingsManager.getDefaultTools());
@@ -4590,6 +4616,7 @@ async function startUnlockedRpcSession(
       }
       : undefined;
     const wrapper = new AgentSessionWrapper(inner, {
+      behavior,
       exactSystemPrompt,
       chatOnly,
       chatWorkspace,

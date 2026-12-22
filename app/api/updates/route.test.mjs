@@ -4,6 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 import { createJiti } from "jiti";
+import { fileURLToPath } from "node:url";
 
 const agentDir = await mkdtemp(path.join(os.tmpdir(), "pi-web-updates-route-"));
 const previousAgentDir = process.env.PI_CODING_AGENT_DIR;
@@ -21,7 +22,16 @@ const jiti = createJiti(import.meta.url, {
   interopDefault: true,
   moduleCache: false,
 });
-const { GET } = await jiti.import("./route.ts");
+const { GET: disabledGET } = await jiti.import("./route.ts");
+// Keep exercising the full release and cache paths while shipping with checks off.
+const enabled = createJiti(import.meta.url, {
+  alias: {
+    "@/lib/app-update-policy": fileURLToPath(new URL("./__fixtures__/enabled.mjs", import.meta.url)),
+    "@": process.cwd(),
+  },
+  moduleCache: false,
+});
+const { GET } = await enabled.import("./route.ts");
 const { APP_VERSION } = await jiti.import("../../../lib/branding.ts");
 
 const statePath = path.join(agentDir, "pi-web-update-check.json");
@@ -69,6 +79,18 @@ function stubGitHub(handler) {
 }
 
 const get = async (query = "") => (await GET(new Request(`http://localhost/api/updates${query}`))).json();
+
+test("disabled checks bypass both GitHub and cached notices, even on a forced refresh", async () => {
+  const cache = JSON.stringify(cachedState(newer));
+  await writeFile(statePath, cache);
+  const calls = stubGitHub(() => Response.json(githubRelease(newer)));
+  for (const query of ["", "?refresh=1"]) {
+    const response = await disabledGET(new Request("http://localhost/api/updates" + query));
+    assert.deepEqual(await response.json(), { disabled: true, components: [], updates: [] });
+  }
+  assert.deepEqual(calls, []);
+  assert.equal(await readFile(statePath, "utf8"), cache);
+});
 
 test("re-checks a fresh cache whose latest release is older than the installed app", async () => {
   if (patch === 0) return; // no older patch to stand in for the stale cache

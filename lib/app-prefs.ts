@@ -6,7 +6,10 @@
  */
 
 export const APP_PREF_KEYS = {
+  remoteWorkspaces: "pi-web:remote-workspaces",
   theme: "pi-theme",
+  lightPalette: "pi-palette-light",
+  darkPalette: "pi-palette-dark",
   fonts: "pi-fonts",
   chatBackground: "pi-chat-background",
   phrases: "pi-phrases",

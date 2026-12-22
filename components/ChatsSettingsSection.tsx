@@ -14,7 +14,7 @@ const THINKING_LABEL_KEYS: Record<string, string> = {
 };
 
 /**
- * Settings › General › Chats: what a brand-new chat starts with, and the user's own
+ * Settings › Chats › Chats outside projects covers what a brand-new chat starts with, and the user's own
  * instructions for every chat. Unset model or reasoning means "follow the global default".
  */
 export function ChatsSettingsSection() {

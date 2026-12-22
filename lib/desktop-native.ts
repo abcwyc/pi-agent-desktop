@@ -1,4 +1,5 @@
 import { isTauriDesktop } from "@/lib/desktop-updater";
+import type { RemoteWorkspace } from "@/lib/remote-workspaces";
 import { normalizeInstalledFonts, type InstalledFont } from "@/lib/installed-fonts";
 import {
   DESKTOP_API_TOKEN_HEADER,
@@ -55,6 +56,21 @@ async function desktopApiHeaders(initial?: HeadersInit): Promise<Headers> {
   const headers = new Headers(initial);
   headers.set(DESKTOP_API_TOKEN_HEADER, await getDesktopApiToken());
   return headers;
+}
+
+export async function openRemoteWorkspace({ id, origin, name }: RemoteWorkspace): Promise<string | null> {
+  const response = await fetch("/api/desktop/remote-probe", {
+    method: "POST",
+    headers: await desktopApiHeaders({ "Content-Type": "application/json" }),
+    body: JSON.stringify({ origin }),
+  });
+  const result = await response.json();
+  if (!response.ok || result.ok !== true) {
+    return ["invalid", "incompatible", "unprotected", "offline"].includes(result.error) ? result.error : "failed";
+  }
+  const { invoke } = await import("@tauri-apps/api/core");
+  await invoke("open_remote_workspace", { id, origin, name });
+  return null;
 }
 
 export async function listInstalledFontsNative(): Promise<InstalledFont[]> {

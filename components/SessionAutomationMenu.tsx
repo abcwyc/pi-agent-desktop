@@ -7,6 +7,7 @@
 import type { RefObject } from "react";
 import type { SessionAutomation, SessionAutomationChange } from "@/hooks/useSessionAutomation";
 import { useI18n } from "@/hooks/useI18n";
+import { ConfigSwitch } from "./SettingsUi";
 
 interface SessionAutomationMenuProps {
   menuRef: RefObject<HTMLDivElement | null>;
@@ -81,6 +82,14 @@ export function SessionAutomationMenu({
             <div style={{ height: 0, margin: "5px 0", borderTop: "var(--hairline) solid var(--separator)" }} />
           )}
           {onSetAutomation && automation && (<>
+          <div className="automation-custom-row">
+            <span>{t("chat.customBehavior")}</span>
+            <ConfigSwitch label={t("chat.customBehavior")}
+              checked={automation.customBehaviorEnabled}
+              onChange={customBehaviorEnabled => onSetAutomation({ customBehaviorEnabled })} />
+          </div>
+          <fieldset className="automation-custom-fields" disabled={!automation.customBehaviorEnabled}
+            aria-label={t("chat.customBehavior")}>
           {automation.autoCompactionEnabled !== null && (
             <label style={{ display: "flex", alignItems: "center", gap: 8, padding: "6px 12px", fontSize: "var(--fs-caption)", cursor: "pointer" }}>
               <input
@@ -147,6 +156,7 @@ export function SessionAutomationMenu({
               </div>
             </div>
           )}
+          </fieldset>
           </>)}
         </div>
       )}

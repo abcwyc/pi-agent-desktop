@@ -19,7 +19,15 @@ use tauri::{AppHandle, Emitter, Manager, RunEvent, Url};
 
 mod logging;
 mod native_prefs;
+mod remote_workspace;
 mod shell;
+
+// Keep every application command out of remote webviews, independently of plugin ACLs.
+fn main_window_only<R: tauri::Runtime>(
+    handler: impl Fn(tauri::ipc::Invoke<R>) -> bool,
+) -> impl Fn(tauri::ipc::Invoke<R>) -> bool {
+    move |invoke| invoke.message.webview_ref().label() == WINDOW_LABEL && handler(invoke)
+}
 
 use logging::{desktop_log, install_panic_hook, mark_process_start, since_process_start_ms};
 use native_prefs::{
@@ -1603,7 +1611,8 @@ pub fn run() {
         .manage(CloseQuits(Mutex::new(false)))
         .manage(PopupMenuSelection::default())
         .manage(DesktopApiToken(desktop_api_token))
-        .invoke_handler(tauri::generate_handler![
+        .invoke_handler(main_window_only(tauri::generate_handler![
+            remote_workspace::open_remote_workspace,
             get_desktop_api_token,
             open_external_url,
             open_path,
@@ -1619,7 +1628,7 @@ pub fn run() {
             window_painted,
             set_ui_theme,
             clear_app_cache
-        ])
+        ]))
         .setup(move |app| {
             desktop_log(
                 app.handle(),

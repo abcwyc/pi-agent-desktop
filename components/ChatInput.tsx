@@ -59,6 +59,7 @@ import {
 } from "@/lib/chat-attachments";
 import { SessionMentionMenu } from "./SessionMentionMenu";
 import { SessionAutomationMenu } from "./SessionAutomationMenu";
+import type { SessionAutomation, SessionAutomationChange } from "@/hooks/useSessionAutomation";
 import { ChatAccessRows } from "./ChatAccessRows";
 import type { ChatAccessControls } from "@/hooks/useChatAccess";
 import { ComposerProjectChip, getProjectLabel } from "./ComposerProjectChip";
@@ -139,13 +140,8 @@ interface Props {
   /** A summarized branch switch is generating its summary (blocking; abortable). */
   branchSummaryPending?: boolean;
   onAbortBranchSummary?: () => void;
-  automation?: { autoCompactionEnabled: boolean | null; autoRetryEnabled: boolean | null; steeringMode: string | null; followUpMode: string | null };
-  onSetAutomation?: (change: {
-    autoCompaction?: boolean;
-    autoRetry?: boolean;
-    steeringMode?: "all" | "one-at-a-time";
-    followUpMode?: "all" | "one-at-a-time";
-  }) => void;
+  automation?: SessionAutomation;
+  onSetAutomation?: (change: SessionAutomationChange) => void;
   queuedMessages?: QueuedMessages | null;
   onQueuedMessageAction?: (id: string, action: ComposerQueueAction) => Promise<void>;
   /** Previous prompts (text only) — the composer restores their images too. */

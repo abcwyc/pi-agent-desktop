@@ -2,9 +2,9 @@ import assert from "node:assert/strict";
 import { checkComposerGeometry } from "./composer-geometry.mjs";
 import { openSettingsSection } from "./settings-navigation.mjs";
 
-async function openGeneralSettings(page) {
-  await openSettingsSection(page, "General");
-  await page.locator(".settings-general").waitFor();
+async function openChatSettings(page) {
+  await openSettingsSection(page, "Chats");
+  await page.locator(".settings-chats-columns").waitFor();
 }
 
 export async function checkChatAppearanceReset(page) {
@@ -31,7 +31,7 @@ export async function checkChatAppearanceReset(page) {
   await page.reload({ waitUntil: "networkidle" });
   const showSidebar = page.getByRole("button", { name: "Show sidebar", exact: true });
   if (await showSidebar.isVisible()) await showSidebar.click();
-  await openGeneralSettings(page);
+  await openChatSettings(page);
   assert.equal(await width.inputValue(), "820");
   assert.equal(await fontSize.inputValue(), "14");
   assert.equal(await resetWidth.isDisabled(), true);
@@ -42,7 +42,7 @@ export async function checkChatAppearance(page) {
   await page.setViewportSize({ width: 2560, height: 1100 });
   await checkComposerGeometry(page);
   const textarea = page.locator(".chat-input-textarea");
-  const openSettings = () => openGeneralSettings(page);
+  const openSettings = () => openChatSettings(page);
   const closeSettings = () => page.keyboard.press("Escape");
   const width = page.getByRole("slider", { name: "Chat content width", exact: true });
   const fontSize = page.getByRole("slider", { name: "Chat font size", exact: true });
@@ -90,13 +90,10 @@ export async function checkChatAppearance(page) {
   assert.equal(await width.inputValue(), "2000");
   assert.equal(await fontSize.inputValue(), "18");
   await checkChatAppearanceReset(page);
-  // Language is no longer the panel's last section (15b373d moved it above
-  // Chat), so "reachable" is checked two ways: the lowest control is hit-
-  // testable once the panel is scrolled to its end, and the last language
-  // option is hit-testable once the panel itself is scrolled to it.
+  // Check the lowest Chats control and the last language option in General.
   for (const viewport of [{ width: 1280, height: 600 }, { width: 320, height: 568 }]) {
     await page.setViewportSize(viewport);
-    assert.equal(await page.locator(".settings-general").evaluate((panel) => {
+    assert.equal(await page.locator(".settings-general:visible").evaluate((panel) => {
       panel.scrollTop = panel.scrollHeight;
       // Radio inputs are 1px sr-only proxies under their labels; only visible
       // controls can be hit.
@@ -106,12 +103,16 @@ export async function checkChatAppearance(page) {
       const rect = lowest.getBoundingClientRect();
       return lowest.contains(document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2));
     }), true, "The bottom of a short settings panel must remain reachable");
+    await closeSettings();
+    await openSettingsSection(page, "General");
     assert.equal(await page.locator(".settings-language-options button:last-child").evaluate((el) => {
       const panel = el.closest(".settings-general");
       panel.scrollTop += el.getBoundingClientRect().top - panel.getBoundingClientRect().top - panel.clientHeight / 2;
       const rect = el.getBoundingClientRect();
       return el.contains(document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2));
     }), true, "Every language option must remain reachable in a short settings panel");
+    await closeSettings();
+    await openSettings();
   }
   await fontSize.press("Home");
   await closeSettings();

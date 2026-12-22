@@ -134,6 +134,7 @@ type AgentStateResponse = {
   routedModel?: RoutedModelInfo;
   cacheWarming?: CacheWarmingInfo;
   queuedMessages?: { steering?: string[]; followUp?: string[]; pending?: PendingComposerMessage[]; pendingVersion?: number } | null;
+  customBehaviorEnabled?: boolean;
   autoCompactionEnabled?: boolean;
   autoRetryEnabled?: boolean;
   steeringMode?: string;
@@ -421,7 +422,6 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
   const [agentRunning, setAgentRunning] = useState(false);
   const [bashRunning, setBashRunning] = useState(false);
   const [pendingBash, setPendingBash] = useState<PendingBash | null>(null);
-  const { automation, setAutomation, syncAutomation } = useSessionAutomation();
   // Retry backoff for compaction/branch-summary regeneration (SDK 0.86
   // `summarization_retry_*`): shown next to the compact indicator so a
   // stuck-looking "Compacting…" explains itself.
@@ -488,6 +488,7 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
   const leaseRequestRef = useRef<{ sid: string; promise: Promise<SessionLeaseOutcome> } | null>(null);
   const reattachEventStreamRef = useRef<(sid: string) => void>(() => {});
   const sessionIdRef = useRef<string | null>(session?.id ?? null);
+  const { automation, setAutomation, syncAutomation } = useSessionAutomation(sessionIdRef);
   const [appliedIdentity, setAppliedIdentity] = useState<string | null>(session?.id ?? null);
   // Bumped whenever the applied session identity changes: two loads of the
   // SAME session id (A -> B -> A) must still be distinguishable, so a
@@ -665,6 +666,7 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
     pendingInitialScrollTopRef.current = sessionScrollTops.get(sessionIdentity) ?? null;
     initialScrollDoneRef.current = Boolean(opts.deferInitialScroll);
     sessionIdRef.current = isNew ? null : existingSessionId ?? null;
+    setAutomation({ customBehaviorEnabled: false, autoCompactionEnabled: null, autoRetryEnabled: null, steeringMode: null, followUpMode: null });
     agentRunningRef.current = false;
     bashRunningRef.current = false;
     setData(null);
@@ -938,11 +940,12 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
       try {
         const stateRes = await fetch(`/api/sessions/${encodeURIComponent(sid)}/state`);
         if (!stateRes.ok) throw new Error(`HTTP ${stateRes.status}`);
-        const agentState = await stateRes.json() as { running: boolean; state?: AgentStateResponse };
+        const agentState = await stateRes.json() as { running: boolean; state?: AgentStateResponse; automation?: AgentStateResponse };
         if (!isCurrent()) return null;
 
         const liveState = agentState.state;
         syncLiveModel(liveState);
+        if (agentState.automation) syncAutomation(agentState.automation);
         if (liveState) {
           if (liveState.contextUsage !== undefined) setContextUsage(liveState.contextUsage ?? null);
           if (liveState.systemPrompt !== undefined) setSystemPrompt(liveState.systemPrompt ?? null);
@@ -972,7 +975,7 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
       if (loadFlightsRef.current.get(flightKey) === flight) loadFlightsRef.current.delete(flightKey);
     });
     return await flight;
-  }, [chatWorkspace, seedStreamingSnapshot, setToolPresetState, syncLiveModel]);
+  }, [chatWorkspace, seedStreamingSnapshot, setToolPresetState, syncAutomation, syncLiveModel]);
 
   const loadContext = useCallback(async (sid: string, leafId: string | null, before?: string | null, options?: { tail?: number; signal?: AbortSignal }) => {
     const requestId = ++contextLoadIdRef.current;
@@ -2096,6 +2099,9 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
           followUp: [...((event.followUp as string[] | undefined) ?? [])],
         }));
         break;
+      case "automation_update":
+        syncAutomation(event as AgentStateResponse);
+        break;
       case "composer_queue_update":
         setQueuedMessages(previous => ({ ...previous, ...mergeComposerQueueSnapshot(previous, {
           pending: event.items as PendingComposerMessage[], pendingVersion: event.pendingVersion as number | undefined,
@@ -2142,7 +2148,7 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
         handleForkAgentEvent(event);
         break;
     }
-  }, [addNotice, opts.chatInputRef, cancelEventStreamGrace, handleExtensionUiRequest, handleForkAgentEvent, loadSession, notifyPromptStage, onAgentEnd, onSessionEnded, reportCompactFailure, scheduleEventStreamClose, scrollToBottom, setCompactNotice, settleUiStage, syncLiveModel]);
+  }, [addNotice, opts.chatInputRef, cancelEventStreamGrace, handleExtensionUiRequest, handleForkAgentEvent, loadSession, notifyPromptStage, onAgentEnd, onSessionEnded, reportCompactFailure, scheduleEventStreamClose, scrollToBottom, setCompactNotice, settleUiStage, syncAutomation, syncLiveModel]);
   handleAgentEventRef.current = handleAgentEvent;
 
   const handleSend = useCallback(async (message: string, images?: AttachedImage[]) => {
@@ -2676,6 +2682,7 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
           // Read the live wrapper (this POST starts it if idle) so the toggle
           // follows settings.json, not the React default of `true`.
           const liveState = await sendAgentCommand<AgentStateResponse>(sid, { type: "get_state" });
+          if (!liveState?.customBehaviorEnabled) return complete({ handled: true, error: t("chat.enableCustomBehavior") });
           const nextEnabled = !(liveState?.autoCompactionEnabled ?? true);
           await sendAgentCommand(sid, {
             type: "set_auto_compaction",
@@ -2785,7 +2792,7 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
     } finally {
       if (commandName === "compact") setIsCompacting(false);
     }
-  }, [activeLeafId, addNotice, reportCompactFailure, ensureNewSession, startSideChat, isCompacting, loadModels, loadSession, loadSlashCommands, loadTools, promoteNewSession, onOpenSettings, onSessionForked, onSessionStatsPanelOpen, slashCommandsForMcp, setAutomation, setCompactNotice]);
+  }, [activeLeafId, addNotice, reportCompactFailure, ensureNewSession, startSideChat, isCompacting, loadModels, loadSession, loadSlashCommands, loadTools, promoteNewSession, onOpenSettings, onSessionForked, onSessionStatsPanelOpen, slashCommandsForMcp, setAutomation, setCompactNotice, t]);
 
   // Let AgentSession.prompt decide atomically whether to queue against the
   // current run or start a new turn if it settled while the request was in

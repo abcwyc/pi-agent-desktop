@@ -72,3 +72,8 @@ commands.allow = ["show_popup_menu"]
 identifier = "allow-clear-app-cache"
 description = "Allows the UI to clear the webview's disk caches and learn how many bytes were freed."
 commands.allow = ["clear_app_cache"]
+
+[[permission]]
+identifier = "allow-open-remote-workspace"
+description = "Open an isolated Pi Web window from the main desktop window."
+commands.allow = ["open_remote_workspace"]

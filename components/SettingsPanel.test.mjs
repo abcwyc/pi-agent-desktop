@@ -31,7 +31,7 @@ test("opens one settings panel from a single sidebar settings entry", () => {
 });
 
 test("keeps every requested configuration surface inside the settings panel", () => {
-  for (const section of ["general", "appearance", "phrases", "models", "skills", "agents", "plugins", "mcp"]) {
+  for (const section of ["general", "appearance", "chats", "phrases", "agent-behavior", "models", "skills", "agents", "plugins", "mcp"]) {
     assert.match(panelSource, new RegExp(`id: "${section}"`));
   }
   for (const component of ["ModelsConfig", "SkillsConfig", "AgentsConfig", "PluginsConfig", "McpConfig"]) {
@@ -176,7 +176,7 @@ test("keeps language selection in General settings", () => {
 test("groups chat display controls together without row backgrounds", () => {
   const chatSection = panelSource.slice(
     panelSource.indexOf('{t("settings.chat")}'),
-    panelSource.indexOf("{shellSettings?.isWindows"),
+    panelSource.indexOf("function GeneralSettings("),
   );
 
   assert.doesNotMatch(appearanceSource, /settings-chat-content/);

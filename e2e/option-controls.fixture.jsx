@@ -4,6 +4,7 @@ import {AppSelect} from '../components/AppSelect';
 import {AppCombobox} from '../components/AppCombobox';
 import {McpConfigView} from '../components/McpConfig';
 import {ChatInput} from '../components/ChatInput';
+import {SessionAutomationMenu} from '../components/SessionAutomationMenu';
 import {ProjectContextMenuPanel} from '../components/ProjectContextMenu';
 import {ProjectViewMenu} from '../components/ProjectViewMenu';
 import {SettingsPanel} from '../components/SettingsPanel';
@@ -19,6 +20,16 @@ function ProjectMenuFixture({kind}){
   canReveal={false} revealLabel="Reveal" projectRevealError={null} t={t} onShowBranches={noop} onShowWorktrees={noop} onShowNewWorktree={noop} onBackToActions={noop}
   onSwitchBranch={noop} onFetch={noop} onSelectWorktree={noop} onRequestRemove={noop} onConfirmRemove={noop} onCancelRemove={noop} onNewBranchChange={setBranch}
   onCreateWorktree={()=>{window.__createdBranch=branch;}} onClose={()=>setOpen(false)}/>;
+}
+function BehaviorFixture(){
+ const [custom,setCustom]=useState(false);
+ const [open,setOpen]=useState(false);
+ const menuRef=useRef(null);
+ return <I18nProvider><div style={{position:'fixed',bottom:20,right:20}}>
+   <SessionAutomationMenu menuRef={menuRef} open={open} onOpenChange={setOpen} alignLeft={false} onCompact={()=>{}}
+     automation={{customBehaviorEnabled:custom,autoCompactionEnabled:true,autoRetryEnabled:true,steeringMode:'one-at-a-time',followUpMode:'all'}}
+     onSetAutomation={change=>setCustom(change.customBehaviorEnabled)}/>
+ </div></I18nProvider>;
 }
 function Gallery(){
  const input=useRef(null);
@@ -62,4 +73,4 @@ function Gallery(){
  </form>:<McpConfigView cwd={null} embedded load={{state:'loaded',data:overview}} selected={'global\0github'} refreshing={false} onSelect={()=>{}} onRefresh={()=>{}} onClose={()=>{}} onCodemodeChange={()=>{}} onExposureChange={(_,next)=>setExposure(next)}/>}
  </div></I18nProvider>;
 }
-createRoot(document.getElementById('root')).render(<Gallery/>);
+createRoot(document.getElementById('root')).render(location.search==='?behavior'?<BehaviorFixture/>:<Gallery/>);

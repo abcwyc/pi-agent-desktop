@@ -64,6 +64,32 @@ try{
     await page.waitForFunction(t=>document.documentElement.dataset.theme===t,theme==='light'?'dark':'light');
     await page.getByRole('radio',{name:theme==='light'?'Light':'Dark',exact:true}).locator('..').click();
     await page.screenshot({path:`${out}/${theme}-${width}.png`});
+    const palette = page.locator('.theme-palette');
+    assert.ok(await palette.evaluate(el => el.scrollWidth <= el.clientWidth));
+    if (theme === 'light' && (width === 1280 || width === 320)) {
+      const color = palette.locator('input[type=color]');
+      const sliders = palette.locator('input[type=range]');
+      const selectMode = mode => page.locator('input[name=theme][value='+mode+']').locator('..').click();
+      await color.fill('#008877');
+      await sliders.first().fill('35');
+      await sliders.last().fill('72');
+      await selectMode('dark');
+      assert.equal(await color.inputValue(), '#808080');
+      await color.fill('#9955ee');
+      await selectMode('auto');
+      assert.equal(await color.inputValue(), '#008877');
+      await page.emulateMedia({colorScheme:'dark'});
+      await page.waitForFunction(() => document.documentElement.dataset.theme === 'dark');
+      assert.equal(await color.inputValue(), '#9955ee');
+      await palette.getByRole('button').click();
+      assert.equal(await page.locator('html').getAttribute('data-tinted'), null);
+      await page.emulateMedia({colorScheme:'light'});
+      await page.waitForFunction(() => document.documentElement.dataset.theme === 'light');
+      assert.equal(await sliders.first().inputValue(), '35');
+      await page.reload();
+      assert.equal(await sliders.last().inputValue(), '72');
+      assert.match(await page.locator('.settings-dialog-main').evaluate(el=>getComputedStyle(el).backgroundImage), /linear-gradient/);
+    }
     assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),true);
     assert.equal(await page.locator('.settings-theme-options').evaluate(el=>el.scrollWidth<=el.clientWidth),true,'Mode labels must fit without clipping');
     assert.deepEqual(errors,[]);await page.close();

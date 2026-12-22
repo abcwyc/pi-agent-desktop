@@ -1,20 +1,24 @@
 "use client";
 
 import { useCallback, useSyncExternalStore } from "react";
-import { isDarkTheme, isThemePreference, type ThemePreference, type ResolvedTheme } from "@/lib/theme";
-import { APP_PREF_KEYS, getPref, setPref } from "@/lib/app-prefs";
+import {
+  applyPalette, DEFAULT_PALETTE, isDarkTheme, isThemePreference, normalizePalette,
+  type ThemePalette, type ThemePreference, type ResolvedTheme,
+} from "@/lib/theme";
+import { APP_PREF_KEYS, getPref, getPrefJson, setPref, setPrefJson } from "@/lib/app-prefs";
 import { isTauriDesktop } from "@/lib/desktop-updater";
 
 export type { ThemePreference, ResolvedTheme } from "@/lib/theme";
 
 type ThemeState = {
+  palette: ThemePalette;
   preference: ThemePreference;
   theme: ResolvedTheme;
 };
 
 type ToggleOrigin = { x: number; y: number };
 
-const SERVER_SNAPSHOT: ThemeState = { preference: "auto", theme: "light" };
+const SERVER_SNAPSHOT: ThemeState = { preference: "auto", theme: "light", palette: DEFAULT_PALETTE };
 
 const listeners = new Set<() => void>();
 let state: ThemeState | null = null;
@@ -43,10 +47,25 @@ function resolveTheme(preference: ThemePreference): ResolvedTheme {
   return preference === "auto" ? getSystemTheme() : preference;
 }
 
-function applyDomTheme(theme: ResolvedTheme): void {
-  if (typeof document === "undefined") return;
+function paletteKey(theme: ResolvedTheme) {
+  return theme === "light" ? APP_PREF_KEYS.lightPalette : APP_PREF_KEYS.darkPalette;
+}
+
+function setPalette(value: ThemePalette) {
+  const current = ensureState();
+  const palette = normalizePalette(value);
+  setPrefJson(paletteKey(current.theme), palette);
+  applyPalette(document.documentElement, palette);
+  state = { ...current, palette };
+  emit();
+}
+
+function applyDomTheme(theme: ResolvedTheme): ThemePalette {
+  const palette = normalizePalette(getPrefJson(paletteKey(theme)));
   document.documentElement.dataset.theme = theme;
   document.documentElement.classList.toggle("dark", isDarkTheme(theme));
+  applyPalette(document.documentElement, palette);
+  return palette;
 }
 
 function ensureState(): ThemeState {
@@ -55,8 +74,7 @@ function ensureState(): ThemeState {
 
   const preference = readStoredPreference();
   const theme = resolveTheme(preference);
-  applyDomTheme(theme);
-  state = { preference, theme };
+  state = { preference, theme, palette: applyDomTheme(theme) };
   // The native window (and its macOS vibrancy behind the sidebar) starts from
   // the theme stored in the app config, which can disagree with this origin's
   // localStorage (another server port, a dev build, an interrupted toggle).
@@ -79,7 +97,7 @@ async function persistNativeTheme(theme: ResolvedTheme): Promise<void> {
 }
 
 function setThemeState(preference: ThemePreference, theme: ResolvedTheme, persist: boolean): void {
-  applyDomTheme(theme);
+  const palette = applyDomTheme(theme);
   if (persist) {
     void persistNativeTheme(theme);
     try {
@@ -88,7 +106,7 @@ function setThemeState(preference: ThemePreference, theme: ResolvedTheme, persis
       // ignore storage errors (private mode, quota, etc.)
     }
   }
-  state = { preference, theme };
+  state = { preference, theme, palette };
   emit();
 }
 
@@ -193,6 +211,8 @@ export function useTheme() {
 
   return {
     theme: snapshot.theme,
+    palette: snapshot.palette,
+    setPalette,
     preference: snapshot.preference,
     setThemePreference,
     toggleTheme,

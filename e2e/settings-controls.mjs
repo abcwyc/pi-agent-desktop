@@ -20,6 +20,7 @@ const mcpServers = ['docs','search','issues'].map(name=>({name, scope:'global', 
   variableReferences:[], masked:false, transport:'http', exposure:'codemode', url:'https://example.invalid/'+name}));
 const counts = {extensions:0, skills:0, prompts:0, themes:0};
 const data = {
+  '/api/agent-behavior':{autoCompaction:true,autoRetry:true,steeringMode:'one-at-a-time',followUpMode:'all'},
   '/api/terminal/settings':{shell:'auto',defaultShell:'PowerShell 7',options:[{value:'C:/PowerShell/pwsh.exe',label:'PowerShell 7'}],unavailable:false},
   '/api/chat-settings':{model:null,thinkingLevel:null,instructions:'',allowedTools:[],confirmSave:false,instructionsMaxChars:8000},
   '/api/updates':{components:[],updates:[]},
@@ -41,6 +42,12 @@ const server = createServer((req,res)=>{
   const path = new URL(req.url,'http://localhost').pathname;
   if(path.startsWith('/api/')) {
     res.setHeader('Content-Type','application/json');
+    if(path==='/api/agent-behavior' && req.method==='PATCH'){
+      let body='';
+      req.on('data',chunk=>{body+=chunk;});
+      req.on('end',()=>res.end(JSON.stringify({...data[path],...JSON.parse(body)})));
+      return;
+    }
     res.end(JSON.stringify(path.startsWith('/api/files/')
       ? {content:'# Preview\n\nTest document.',size:26,nextOffset:26,truncated:false}
       : data[path] ?? {})); return;
@@ -58,14 +65,23 @@ async function segments(page, group) {
   await group.scrollIntoViewIfNeeded();
   const metrics = await group.evaluate(el=>{
     const outer=el.getBoundingClientRect(), style=getComputedStyle(el);
-    return {radius:parseFloat(style.borderRadius),inset:parseFloat(style.paddingTop),
+    return {twoRows:el.matches('.chat-bg-settings .settings-send-mode-options') && style.display==='grid',
+      radius:parseFloat(style.borderRadius),inset:parseFloat(style.paddingTop),
       rows:[...el.children].map(child=>{const box=child.getBoundingClientRect(),s=getComputedStyle(child);return {
         x:box.x,y:box.y,right:box.right,bottom:box.bottom,topInset:box.top-outer.top,bottomInset:outer.bottom-box.bottom,
         leftInset:box.left-outer.left,rightInset:outer.right-box.right,radius:parseFloat(s.borderRadius),border:parseFloat(s.borderRightWidth)};})};
   });
   near(metrics.rows[0].leftInset,4,'segment leading inset'); near(metrics.rows.at(-1).rightInset,4,'segment trailing inset');
-  for(const row of metrics.rows){near(row.topInset,4,'segment top inset');near(row.bottomInset,4,'segment bottom inset');near(metrics.radius-row.radius,4,'concentric segment radius');near(row.border,0,'no inner divider');}
-  for(let i=1;i<metrics.rows.length;i++)near(metrics.rows[i].x-metrics.rows[i-1].right,4,'segment gap matches the outer inset and settings row gap');
+  const columns = metrics.twoRows ? 2 : metrics.rows.length;
+  if(metrics.twoRows) assert.equal(metrics.rows.length,4);
+  metrics.rows.forEach((row,i)=>{
+    if(i<columns) near(row.topInset,4,'segment top inset');
+    else near(row.y-metrics.rows[i-columns].bottom,4,'segment row gap');
+    if(i>=metrics.rows.length-columns) near(row.bottomInset,4,'segment bottom inset');
+    if(i%columns) near(row.x-metrics.rows[i-1].right,4,'segment gap matches the outer inset and settings row gap');
+    near(metrics.radius-row.radius,4,'concentric segment radius');
+    near(row.border,0,'no inner divider');
+  });
   const selected = group.locator(':scope > [aria-checked="true"], :scope > [aria-pressed="true"], :scope > label:has(input:checked)');
   assert.equal(await selected.count(),1,'one selected segment');
   const fill = await selected.evaluate(el=>getComputedStyle(el).backgroundColor);
@@ -86,7 +102,7 @@ try {
     const errors=[];page.on('pageerror',e=>errors.push(e.message));
     await page.route('**/*',route=>route.request().url().startsWith(base)?route.continue():route.abort());
     await page.addInitScript(theme=>{localStorage.setItem('pi-theme',theme);localStorage.setItem('pi-locale','en');},theme);
-    for(const section of ['general','appearance','agents','models','skills','plugins','mcp']) {
+    for(const section of ['general','appearance','chats','agent-behavior','agents','models','skills','plugins','mcp']) {
       await page.goto(base+'/?section='+section);
       const host = page.locator('.settings-section-host:not([hidden])');
       await host.waitFor().catch(async error=>{await page.screenshot({path:out+'/failure.png'});throw new Error(`${theme}/${width}/${section}: ${errors.join('; ')}; ${error.message}`);});
@@ -100,7 +116,22 @@ try {
       assert.ok(surfaces.actual.length>0);
       for(const color of surfaces.actual)assert.equal(color,surfaces.expected,`${section} content, sidebar and footer must share General/Appearance's surface`);
       if(theme==='light')assert.equal(surfaces.expected,'rgb(255, 255, 255)');
-      if(section==='general'||section==='appearance') {
+      if(['general','appearance','chats','agent-behavior'].includes(section)) {
+        if(section==='general'||section==='chats'){
+          const expected=section==='chats'?1:0;
+          for(const name of ['Display & input','Chats outside projects']){
+            assert.equal(await host.getByRole('heading',{name,exact:true}).count(),expected);
+          }
+        }
+        if(section==='agent-behavior'){
+          const behavior = host.locator('section').filter({has:page.getByRole('heading',{name:'Agent behavior',exact:true})});
+          const toggle = behavior.getByRole('switch').first();
+          await toggle.click();
+          await behavior.locator('[role=switch][aria-checked=false]').first().waitFor();
+          assert.equal(await behavior.getByRole('radio').count(),4);
+          assert.ok(await behavior.evaluate(el=>el.scrollWidth<=el.clientWidth));
+          await behavior.screenshot({path:out+'/'+theme+'-'+width+'-behavior.png'});
+        }
         const groups = host.locator('.settings-language-options,.settings-theme-options,.settings-send-mode-options,.settings-choice-group');
         assert.ok(await groups.count()>0);
         for(const group of await groups.all()) await segments(page,group);
@@ -109,7 +140,16 @@ try {
           await host.getByRole('radio',{name:'简体中文',exact:true}).click();
           for(const group of await groups.all())await segments(page,group);
           await page.screenshot({path:`${out}/${theme}-${width}-general.png`});
-        } else await page.screenshot({path:`${out}/${theme}-${width}-appearance.png`});
+        } else {
+          if(section==='chats'){
+            const columns=host.locator('.settings-chats-columns');
+            await columns.evaluate(el=>el.parentElement.scrollTop=0);
+            const [first,second]=await columns.locator('.settings-general-col').evaluateAll(cols=>cols.map(el=>el.getBoundingClientRect().toJSON()));
+            if(width<=390)assert.ok(second.top-first.bottom>=24);
+            else assert.ok(second.left>first.right);
+          }
+          await page.screenshot({path:`${out}/${theme}-${width}-${section}.png`});
+        }
       } else {
         const list = host.locator('.config-sidebar-list'); const rows=list.locator('.config-sidebar-item');
         await rows.nth(2).waitFor();await rows.nth(1).click();
@@ -164,11 +204,14 @@ try {
     assert.deepEqual(errors,[]);await page.close();
   }
   const touch = await browser.newPage({viewport:{width:390,height:900},hasTouch:true,isMobile:true});
-  await touch.goto(base+'/?section=general');
-  await touch.locator('.settings-language-option').first().waitFor();
-  await touch.locator('.settings-dialog-surface').evaluate(el=>Promise.all(el.getAnimations({subtree:true}).map(animation=>animation.finished)));
-  const heights=await touch.locator('.settings-language-option,.settings-send-mode-option,.settings-choice-option').evaluateAll(rows=>rows.map(el=>el.getBoundingClientRect().height));
-  assert.ok(heights.length>0&&heights.every(h=>h>=44),'touch segments must retain 44px targets: '+heights.join(','));await touch.close();
+  for(const section of ['general','chats']){
+    await touch.goto(base+'/?section='+section);
+    await touch.locator(section==='general'?'.settings-language-option':'.settings-send-mode-option').first().waitFor();
+    await touch.locator('.settings-dialog-surface').evaluate(el=>Promise.all(el.getAnimations({subtree:true}).map(animation=>animation.finished)));
+    const heights=await touch.locator('.settings-language-option,.settings-send-mode-option,.settings-choice-option').evaluateAll(rows=>rows.map(el=>el.getBoundingClientRect().height));
+    assert.ok(heights.length>0&&heights.every(h=>h>=44),'touch segments must retain 44px targets: '+heights.join(','));
+  }
+  await touch.close();
   await writeFile(out+'/results.json',JSON.stringify(results,null,2));
-  console.log('PASS: seven Settings sections, file preview/source and tool definitions, light/dark × 1280/390/320; list gaps, segment insets/radii, hover, focus and touch targets');
+  console.log('PASS: nine Settings sections, file preview/source and tool definitions, light/dark × 1280/390/320; list gaps, segment insets/radii, hover, focus and touch targets');
 } finally {await browser.close();await new Promise(r=>server.close(r));}

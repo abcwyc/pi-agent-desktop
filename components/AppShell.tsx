@@ -158,9 +158,12 @@ export function AppShell() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const [desktopMode] = useState(() => isTauriDesktop());
+  // Remote windows persist their own tabs and sessions, but have no native file access.
+  const [remoteWindow] = useState(() => typeof window !== "undefined" && !!window.__PI_REMOTE_WORKSPACE__);
+  const desktopWorkspace = desktopMode || remoteWindow;
   const autoOpenArtifacts = useServerSwitch(desktopMode ? "/api/artifacts/settings?setting=autoOpen" : null, false);
   const [persistedWorkspace] = useState(() => (
-    desktopMode ? getPrefJson<PersistedWorkspace>(APP_PREF_KEYS.workspace) : null
+    desktopWorkspace ? getPrefJson<PersistedWorkspace>(APP_PREF_KEYS.workspace) : null
   ));
   const [initialNavigation, setInitialNavigation] = useState(() => resolveInitialNavigation(searchParams, persistedWorkspace));
   // Subscribed for its side effects only: this hook installs the shared theme
@@ -922,7 +925,7 @@ export function AppShell() {
     }
   }, [desktopMode]);
 
-  const { state: connectionState, retry: retryConnection } = useDesktopConnection(desktopMode);
+  const { state: connectionState, retry: retryConnection } = useDesktopConnection(desktopWorkspace);
 
   const handleFileLineMention = useCallback((relativePath: string, startLine: number, endLine: number) => {
     chatInputRef.current?.insertText(buildFileLineMentionText(relativePath, startLine, endLine));
@@ -2078,7 +2081,7 @@ export function AppShell() {
   useReportDesktopReady(showPlaceholder, "placeholder");
 
   useDesktopWorkspaceTabs({
-    desktopMode,
+    desktopMode: desktopWorkspace,
     initialSessionRestored,
     persistedWorkspace,
     sessionId: selectedSession?.id ?? null,
@@ -2477,7 +2480,7 @@ export function AppShell() {
             zIndex: 300,
           }}
         >
-          <span>{translate("connection.offline")}</span>
+          <span>{translate(remoteWindow ? "remoteWorkspace.offline" : "connection.offline")}</span>
           <button
             type="button"
             onClick={retryConnection}

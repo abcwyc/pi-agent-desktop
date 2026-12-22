@@ -10473,6 +10473,12 @@ html.native-desktop :is(
   margin-top: 14px;
 }
 
+@container settings-section (width < 760px) {
+  .settings-chats-columns > .settings-general-col + .settings-general-col {
+    margin-top: 30px;
+  }
+}
+
 /* A one-line "about" at the foot of General instead of a card at its top. */
 .settings-general-about {
   margin-top: 32px;
@@ -10750,6 +10756,81 @@ html.native-desktop :is(
   gap: 12px;
 }
 .settings-appearance-mode-row .settings-general-heading { margin: 0; }
+
+.app-menu .automation-custom-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 6px 12px;
+  font-size: var(--fs-caption);
+}
+.app-menu .automation-custom-row button.config-switch {
+  min-height: 0;
+  border-radius: 999px !important;
+}
+.app-menu .automation-custom-row .config-switch[aria-checked="true"]:hover {
+  background: var(--accent-hover) !important;
+}
+.app-menu .automation-custom-fields {
+  border: 0;
+  margin: 0;
+  padding: 0;
+  min-width: 0;
+}
+.app-menu .automation-custom-fields:disabled {
+  opacity: 0.55;
+  pointer-events: none;
+}
+
+.theme-palette {
+  display: grid;
+  gap: 10px;
+  margin-top: 16px;
+  padding-top: 14px;
+  border-top: 1px solid var(--border);
+  font-size: var(--fs-body);
+}
+.theme-palette-row,
+.theme-palette-row label {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.theme-palette-row { justify-content: space-between; }
+.theme-palette-row input {
+  width: 48px;
+  height: 28px;
+  padding: 2px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--surface);
+  cursor: pointer;
+}
+.theme-palette .chat-bg-slider { grid-template-columns: 7em minmax(0, 1fr) 3em; }
+
+/* A translucent wash over opaque bases keeps text, menus and icons readable. */
+html[data-tinted] {
+  --palette-panel: #f0f0f1;
+  --palette-paper: #fff;
+  --palette-wash: color-mix(in srgb, var(--palette-color) var(--palette-opacity), transparent);
+  --palette-end: color-mix(in srgb, var(--palette-wash) var(--palette-gradient), transparent);
+  --palette-image: linear-gradient(135deg, color-mix(in srgb, var(--palette-end) 16%, transparent), transparent 88%);
+  --bg-panel: color-mix(in srgb, var(--palette-color) calc(var(--palette-opacity) * .15), var(--palette-panel));
+  --bg: var(--bg-panel);
+  --workbench-bg: color-mix(in srgb, var(--palette-color) calc(var(--palette-opacity) * .08), var(--palette-paper));
+  --surface-elevated: var(--workbench-bg);
+  --canvas-background: var(--palette-image), var(--bg-panel);
+}
+html.dark[data-tinted] {
+  --palette-panel: #19191a;
+  --palette-paper: #242424;
+}
+html[data-tinted] .chat-window,
+html[data-tinted] .settings-dialog-main {
+  background: var(--palette-image), var(--workbench-bg);
+}
 .settings-appearance .chat-bg-settings {
   display: grid;
   gap: 12px;

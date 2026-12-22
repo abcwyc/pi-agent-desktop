@@ -30,9 +30,10 @@ test("switching sessions immediately clears parent-owned session UI", async () =
 
 test("desktop-only workspace and health behavior is gated before use", async () => {
   const source = await readFile(new URL("./AppShell.tsx", import.meta.url), "utf8");
-  assert.match(source, /desktopMode \? getPrefJson<PersistedWorkspace>/);
-  assert.match(source, /useDesktopConnection\(desktopMode\)/);
-  assert.match(source, /useDesktopWorkspaceTabs\(\{\s*desktopMode,/);
+  assert.match(source, /const desktopWorkspace = desktopMode \|\| remoteWindow;/);
+  assert.match(source, /desktopWorkspace \? getPrefJson<PersistedWorkspace>/);
+  assert.match(source, /useDesktopConnection\(desktopWorkspace\)/);
+  assert.match(source, /useDesktopWorkspaceTabs\(\{\s*desktopMode: desktopWorkspace,/);
   const workspaceTabsSource = await readFile(new URL("../hooks/useDesktopWorkspaceTabs.ts", import.meta.url), "utf8");
   assert.match(workspaceTabsSource, /if \(!desktopMode \|\| !workspaceHydrated\) return/);
 });

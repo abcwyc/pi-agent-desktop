@@ -1,4 +1,5 @@
 import { randomUUID } from "crypto";
+import { APP_UPDATES_ENABLED } from "@/lib/app-update-policy";
 import { mkdir, readFile, rename, rm, writeFile } from "fs/promises";
 import { dirname, join } from "path";
 import { getAgentDir } from "@earendil-works/pi-coding-agent";
@@ -212,6 +213,9 @@ async function performUpdateCheck(forceRefresh = false): Promise<AppUpdatesRespo
 }
 
 export async function GET(request: Request) {
+  if (!APP_UPDATES_ENABLED) {
+    return Response.json({ disabled: true, components: [], updates: [] });
+  }
   const forceRefresh = new URL(request.url).searchParams.get("refresh") === "1";
   // A forced check (Settings) must not settle for a background check that
   // may answer from the cache; it waits for that one and then asks GitHub.

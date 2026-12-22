@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { APP_UPDATES_ENABLED } from "@/lib/app-update-policy";
 import type { AppUpdateInfo, AppUpdatesResponse } from "@/lib/app-update-types";
 import { PRODUCT_NAME } from "@/lib/branding";
 import { APP_PREF_KEYS, getPrefJson, setPrefJson } from "@/lib/app-prefs";
@@ -47,6 +48,7 @@ export function UpdateReminder({ onOpenSettings }: { onOpenSettings: () => void 
   const [updates, setUpdates] = useState<AppUpdateInfo[]>([]);
 
   useEffect(() => {
+    if (!APP_UPDATES_ENABLED) return;
     let cancelled = false;
     let timer: ReturnType<typeof setTimeout> | undefined;
     let controller: AbortController | undefined;
