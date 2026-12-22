@@ -220,7 +220,7 @@ test("nothing reintroduces a literal homedir() into an fs call", async () => {
     "lib/enabled-models-runtime.ts",
     "lib/linked-directory.ts",
     "app/api/skills/route.ts",
-    "lib/chat-workspace-policy.ts",
+    "lib/pi-tool-path.ts",
     "lib/chat-file-access.ts",
   ];
 

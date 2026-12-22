@@ -22,9 +22,9 @@ import {
   isBase64ImageWithinLimits,
 } from "@/lib/image-attachments";
 import {
-  buildEntriesFromFiles, buildAtInsertText, extractAtQuery, extractHashQuery,
+  buildEntriesFromFiles, buildAtInsertText, extractFileQuery, extractHashQuery,
   filterFileEntries,
-  type AtQueryMatch, type FileIndexEntry,
+  type AtQueryMatch, type FileIndexEntry, type OpenDirectory,
 } from "@/lib/file-fuzzy";
 import { resolveSessionReferences } from "@/lib/session-reference";
 import type { RoutedModelInfo } from "@/lib/types";
@@ -921,6 +921,8 @@ export const ChatInput = forwardRef<ChatInputHandle, Props>(function ChatInput({
   const [slashActiveIndex, setSlashActiveIndex] = useState(0);
   const [slashMenuMaxHeight, setSlashMenuMaxHeight] = useState<number | null>(null);
   const [atQuery, setAtQuery] = useState<AtQueryMatch | null>(null);
+  // The directory just completed: its "@" is no longer in the text (see extractFileQuery).
+  const openDirectoryRef = useRef<OpenDirectory | null>(null);
   const [atMenuOpen, setAtMenuOpen] = useState(false);
   const [atMenuMaxHeight, setAtMenuMaxHeight] = useState<number | null>(null);
   const [atActiveIndex, setAtActiveIndex] = useState(0);
@@ -1570,7 +1572,7 @@ export const ChatInput = forwardRef<ChatInputHandle, Props>(function ChatInput({
       return;
     }
     const pos = cursor ?? text.length;
-    setAtQuery(extractAtQuery(text.slice(0, pos)));
+    setAtQuery(extractFileQuery(text.slice(0, pos), openDirectoryRef.current));
   }, [chatOnly, cwd]);
 
   const atQueryText = atQuery?.query ?? null;
@@ -1672,7 +1674,10 @@ export const ChatInput = forwardRef<ChatInputHandle, Props>(function ChatInput({
     // setValue alone does not fire onChange — re-derive the token here. Files
     // end with a space (token closes, menu hides); directories end with "/"
     // before the caret (token stays open for drill-down into the directory).
-    setAtQuery(extractAtQuery(newValue.slice(0, newPos)));
+    openDirectoryRef.current = entry.isDir
+      ? { before, inserted: insert.text.slice(0, insert.cursorOffset) }
+      : null;
+    setAtQuery(extractFileQuery(newValue.slice(0, newPos), openDirectoryRef.current));
     setHashQuery(extractHashQuery(newValue.slice(0, newPos)));
     requestAnimationFrame(() => {
       const el = textareaRef.current;

@@ -293,7 +293,7 @@ export const forkZhCNLocale = withForkMessages(zhCNLocale, {
     "chat.branchSummaryFailed": "无法总结分支：{error}",
     "chat.attachFiles": "添加文件",
     "chat.dropFilesHint": "松开以添加到对话",
-    "chat.dropFilesDetail": "图片会作为消息附件；其他文件会复制到项目根目录并插入为 @路径。",
+    "chat.dropFilesDetail": "图片会作为消息附件；其他文件会复制到项目根目录并插入其路径。",
     "chat.dropImagesHint": "松开以添加图片、文本或 Word 文件",
     "chat.dropImagesDetail": "对话支持图片和文本文件。其他文件请打开项目后使用。",
     "chat.dropNeedsProject": "请先打开项目，再把文件拖入对话",

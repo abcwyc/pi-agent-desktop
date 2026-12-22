@@ -479,7 +479,7 @@ export const forkZhTWLocale = withForkMessages(zhTWLocale, {
     "chat.untitledSession": "未命名會話",
     "chat.messagePlaceholderShort": "輸入訊息…",
     "chat.dropFilesHint": "鬆開以新增到對話",
-    "chat.dropFilesDetail": "圖片會作為訊息附件；其他檔案會複製到專案根目錄並插入為 @路徑。",
+    "chat.dropFilesDetail": "圖片會作為訊息附件；其他檔案會複製到專案根目錄並插入其路徑。",
     "chat.dropNeedsProject": "請先開啟專案，再把檔案拖入對話",
     "chat.dropProjectSuccess": "已新增 {count} 個檔案到專案",
     "chat.dropProjectPartialFailure": "部分檔案未能新增：{detail}",
