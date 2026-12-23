@@ -573,7 +573,12 @@ try {
       await checkChatAppearance(page);
       await checkSidebarBreakpoint(page);
       await checkKeyboardMenus(page, artifacts);
-      await checkMcpManager(page, { agentDir, cwd: project });
+      try {
+        await checkMcpManager(page, { agentDir, cwd: project });
+      } finally {
+        // Keep the MCP settings fixtures out of subsequent real agent sessions.
+        rmSync(join(agentDir, "mcp.json"), { force: true });
+      }
     }
     assert.deepEqual(errors, [], `Browser errors at width ${viewport.width}`);
     console.log(`PASS: ${viewport.width}px browser pagination, branch, markdown, code, tool call, and conversation navigation`);
@@ -585,7 +590,7 @@ try {
   await checkMissingWorkspace(browser, base, missingProject);
   await checkThemes({ browser, base });
   if (mode === "start" && !stagedServer) await checkLoginPage(browser, { root, env: serverEnv });
-  await checkSendReply(browser, base, { agentDir, cwd: project });
+  await checkSendReply(browser, base, { agentDir, cwd: project, artifacts });
 } catch (error) {
   console.error(error);
   process.exitCode = 1;
