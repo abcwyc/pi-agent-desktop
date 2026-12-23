@@ -8,18 +8,20 @@ type AppComboboxProps = Omit<InputHTMLAttributes<HTMLInputElement>, "value" | "o
   value: string;
   onValueChange: (value: string) => void;
   options: readonly string[];
+  /** Search navigation supplies already filtered labels and commits a choice separately from typing. */
+  onPickOption?: (label: string) => void;
   "aria-label": string;
 };
 
 /** Free text with app-themed suggestions; typing a new value remains valid. */
-export function AppCombobox({ value, onValueChange, options, onKeyDown, onFocus, onBlur, ...props }: AppComboboxProps) {
+export function AppCombobox({ value, onValueChange, options, onPickOption, onKeyDown, onFocus, onBlur, ...props }: AppComboboxProps) {
   const inputRef = useRef<HTMLInputElement>(null);
   const panelRef = useRef<HTMLDivElement>(null);
   const id = useId();
   const [anchor, setAnchor] = useState<DOMRect | null>(null);
   const [open, setOpen] = useState(false);
   const [active, setActive] = useState(-1);
-  const matches = [...new Set(options)].filter((option) => option.toLocaleLowerCase().includes(value.toLocaleLowerCase()));
+  const matches = onPickOption ? options : [...new Set(options)].filter((option) => option.toLocaleLowerCase().includes(value.toLocaleLowerCase()));
   const visible = open && matches.length > 0 && Boolean(anchor);
 
   useEffect(() => {
@@ -44,7 +46,7 @@ export function AppCombobox({ value, onValueChange, options, onKeyDown, onFocus,
     if (active >= 0) panelRef.current?.querySelectorAll('[role="option"]')[active]?.scrollIntoView({ block: "nearest" });
   }, [active]);
 
-  const select = (next: string) => { setOpen(false); setActive(-1); onValueChange(next); };
+  const select = (next: string) => { setOpen(false); setActive(-1); (onPickOption ?? onValueChange)(next); };
   const width = anchor ? Math.min(Math.max(anchor.width, 240), window.innerWidth - 16) : 0;
   const above = anchor ? window.innerHeight - anchor.bottom < 170 && anchor.top > window.innerHeight - anchor.bottom : false;
 
@@ -60,10 +62,11 @@ export function AppCombobox({ value, onValueChange, options, onKeyDown, onFocus,
           if ((event.key === "ArrowDown" || event.key === "ArrowUp") && matches.length > 0) {
             event.preventDefault(); setAnchor(event.currentTarget.getBoundingClientRect()); setOpen(true);
             setActive((current) => current < 0 ? event.key === "ArrowDown" ? 0 : matches.length - 1 : (current + (event.key === "ArrowDown" ? 1 : -1) + matches.length) % matches.length);
-          } else if (visible && event.key === "Enter" && active >= 0 && active < matches.length) {
-            event.preventDefault(); select(matches[active]);
+          } else if (visible && event.key === "Enter" && (onPickOption || active >= 0) && active < matches.length) {
+            event.preventDefault(); select(matches[Math.max(active, 0)]);
           } else if (visible && event.key === "Escape") {
-            event.preventDefault(); event.stopPropagation(); setOpen(false);
+            event.preventDefault(); event.stopPropagation(); setOpen(false); setActive(-1);
+            if (onPickOption) onValueChange("");
           } else if (event.key === "Tab") setOpen(false);
           if (!event.defaultPrevented) onKeyDown?.(event);
         }} />

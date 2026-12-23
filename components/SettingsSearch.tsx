@@ -79,7 +79,7 @@ export function SettingsSearch({ sections, hasProject, onNavigate }: {
       </svg>
       <AppCombobox
         aria-label={t("settingsSearch.label")} placeholder={t("settingsSearch.label")} enterKeyHint="search"
-        value={query} onValueChange={setQuery} options={[...results.keys()]}
+        value={query} onValueChange={setQuery} options={[...results.keys()]} onPickOption={select}
         onKeyDown={(event) => {
           if (isImeComposing(event)) return;
           if (event.key === "Escape" && query) {

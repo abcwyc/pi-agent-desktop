@@ -26,12 +26,15 @@ export async function checkMcpManager(page, { agentDir, cwd }) {
   const alpha = dialog.getByRole("button", { name: /alpha/ });
   await alpha.waitFor();
   await alpha.click();
+  await dialog.getByRole("button", { name: "Back to MCP", exact: true }).click();
   const beta = dialog.getByRole("button", { name: /beta/ });
   await beta.click();
   // GET /api/mcp lists files only: the URL's query is masked server-side, so a
   // credential-bearing query string never reaches the browser.
   await dialog.getByText("https://beta.example/mcp?ACCESS_KEY=•••").waitFor();
   if (await dialog.getByText("secret-token").count()) throw new Error("MCP manager leaked a credential-bearing query string");
+  await page.keyboard.press("Escape");
+  await alpha.waitFor();
   await page.keyboard.press("Escape");
   console.log("PASS: Settings › MCP lists file-configured servers with masked URLs");
 }

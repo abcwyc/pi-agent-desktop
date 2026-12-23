@@ -30,6 +30,7 @@ import {
   ConfigField,
   ConfigFooter,
   ConfigListAction,
+  ConfigNotice,
   ConfigPanelShell,
   ConfigSaveTarget,
   ConfigScopeTag,
@@ -39,6 +40,7 @@ import {
   ConfigSidebarGroupSwitch,
   ConfigSidebarItem,
   ConfigSidebarList,
+  ConfigSidebarLoadError,
   ConfigSidebarText,
   ConfigSplitView,
   ConfigStatusDot,
@@ -48,6 +50,7 @@ import {
 import { isImeComposing } from "@/lib/ime";
 import { itemsToSwitch, projectTrustReloadKey } from "./settings-ui-helpers";
 import { MarkdownBody } from "./MarkdownBody";
+import { ConfigListFilter, useConfigListFilter } from "./ConfigListFilter";
 
 type SkillScope = "global" | "project" | "path";
 type Translate = ReturnType<typeof useI18n>["t"];
@@ -877,6 +880,8 @@ export function SkillsConfig({
     }
   }, [t]);
 
+  const filter = useConfigListFilter();
+  const matchingSkills = skills.filter(skill => filter.matches(skill.name));
   const selectedSkill = skills.find((s) => s.filePath === selected) ?? null;
   const bulkBusy = loading || toggling.size > 0 || updatingSkill !== null;
 
@@ -889,15 +894,20 @@ export function SkillsConfig({
         <ConfigSplitView>
           {/* Left: skill list */}
           <ConfigSidebar>
+            <ConfigListAction onClick={() => { filter.clear(); setAddMode(true); }} active={addMode}>
+              {t("i18n.addSkill")}
+            </ConfigListAction>
+            <ConfigListFilter {...filter.input} label={t("configFilter.skills")}
+              empty={filter.active && !loading && !error && skills.length > 0 && !matchingSkills.length}
+              bulkPaused={filter.active && !loading && !error && matchingSkills.length > 0} />
             <ConfigSidebarList>
+            {saveError && <ConfigSidebarGroupStatus error={saveError} />}
               {loading ? (
                 <div className="config-sidebar-message">
                    {t("i18n.loading")}
                 </div>
               ) : error ? (
-                <div className="config-sidebar-message is-error">
-                  {error}
-                </div>
+                <ConfigSidebarLoadError error={error} retryLabel={t("common.retry")} onRetry={() => void loadSkills()} />
               ) : skills.length === 0 ? (
                 <div className="config-sidebar-message is-empty">
                    {t("i18n.noSkills")}
@@ -941,7 +951,7 @@ export function SkillsConfig({
                     },
                   ];
                   for (const { label, matches } of groupDefinitions) {
-                    const grpSkills = skills.filter(matches);
+                    const grpSkills = matchingSkills.filter(matches);
                     if (grpSkills.length > 0)
                       groups.push({ label, skills: grpSkills });
                   }
@@ -953,15 +963,20 @@ export function SkillsConfig({
                       <ConfigSidebarItem
                         key={skill.filePath}
                         active={isSelected}
+                        action={<ConfigSwitch checked={!disabled} disabled={bulkBusy}
+                          loading={toggling.has(skill.filePath)}
+                          label={`${skill.name} · ${t(disabled ? "i18n.hiddenFromPrompt" : "i18n.visibleInPrompt")}`}
+                          onChange={() => void toggle(skill)} />}
                         onClick={() => {
                           setSelected(skill.filePath);
                           setAddMode(false);
                         }}
                       >
                         <ConfigStatusDot active={!disabled} />
-                        <ConfigSidebarText className={`is-grow${disabled ? " is-muted" : ""}`}>
+                        <ConfigSidebarText className={`is-grow${disabled ? " is-muted" : ""}`} summary={skill.description}>
                           {skill.name}
                         </ConfigSidebarText>
+                        {disabled && <span className="config-row-badge" title={t("i18n.hiddenButInvocable")}>{t("configFilter.manual")}</span>}
                         {(() => {
                           const key = updateKey(skill);
                           const status = key ? updateStatuses[key] : undefined;
@@ -984,6 +999,7 @@ export function SkillsConfig({
                           <ConfigSidebarGroupLabel
                             aside={
                               <ConfigSidebarGroupSwitch
+                                filtering={filter.active}
                                 enabled={visible}
                                 total={grpSkills.length}
                                 disabled={bulkBusy}
@@ -1004,18 +1020,14 @@ export function SkillsConfig({
                 })()
               )}
             </ConfigSidebarList>
-            {/* Add skill button */}
-            <ConfigListAction
-                onClick={() => setAddMode(true)}
-                active={addMode}
-              >
-                 {t("i18n.addSkill")}
-            </ConfigListAction>
           </ConfigSidebar>
 
           {/* Right: detail or add panel */}
           <ConfigDetail>
             <ConfigDetailStack className="is-fill">
+              {!addMode && selectedSkill && filter.active && !matchingSkills.includes(selectedSkill) && (
+                <ConfigNotice>{t("configFilter.outside")}</ConfigNotice>
+              )}
               {addMode ? (
               <AddSkillPanel
                 cwd={cwd}

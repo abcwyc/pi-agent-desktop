@@ -92,7 +92,7 @@ test("keeps visited settings sections mounted and contains nested Escape handlin
   // A phone hides every section on its list of sections (P1).
   assert.match(panelSource, /hidden=\{section !== id \|\| phone\.level === "home"\}/);
   // Settings closes on an Escape nothing nearer handled (lib/stacked-dialog.test.mjs pins the phases).
-  assert.match(panelSource, /useEffect\(\(\) => listenForPanelEscape\(document, \(\) => \{ if \(!busy\) onClose\(\); \}\), \[onClose, busy\]\);/);
+  assert.match(panelSource, /listenForPanelEscape\(document, \(\) => \{\s*if \(busy\) return;\s*if \(detailNavigation\.detailOpen\) detailNavigation\.closeDetail\(\);\s*else onClose\(\);/);
   assert.doesNotMatch(panelSource, /addEventListener\("keydown"/);
   // An Escape that cancels an IME composition is the input method's, not a request to close.
   assert.match(stackedDialogSource, /if \(event\.key !== "Escape" \|\| event\.defaultPrevented \|\| cancelsComposition\(event\)\) return;/);

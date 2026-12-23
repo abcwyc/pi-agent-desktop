@@ -43,7 +43,6 @@ try {
     });
     await page.goto(base);
     await page.evaluate(theme => document.documentElement.classList.toggle('dark', theme === 'dark'), theme);
-    // The catalog is the default desktop detail; phones open it from the list.
     await page.getByRole('button', { name: 'Plugin marketplace', exact: true }).click();
     await page.locator('.plugin-discovery-card').first().waitFor();
     assert.equal(await page.locator('.plugin-discovery-card').count(), 2);
@@ -68,9 +67,9 @@ try {
     await page.getByRole('button', { name: 'Search', exact: true }).click();
     await page.getByText('No matching packages.', { exact: true }).waitFor();
     // Navigating away and back must retain the search, including on the phone's detail stack.
-    if (width < 640) await page.getByRole('button', { name: 'Back to Plugins', exact: true }).click();
+    await page.getByRole('button', { name: 'Back to Plugins', exact: true }).click();
     await page.getByRole('button', { name: 'Add plugin', exact: true }).click();
-    if (width < 640) await page.getByRole('button', { name: 'Back to Plugins', exact: true }).click();
+    await page.getByRole('button', { name: 'Back to Plugins', exact: true }).click();
     await page.getByRole('button', { name: 'Plugin marketplace', exact: true }).click();
     assert.equal(await page.getByRole('textbox', { name: 'Search plugins…', exact: true }).inputValue(), 'empty');
     await page.getByText('No matching packages.', { exact: true }).waitFor();

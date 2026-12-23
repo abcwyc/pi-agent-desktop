@@ -414,7 +414,7 @@ test("when trusting removes Trust… under the keyboard, focus goes to the selec
   assert.match(source, /rowRef=\{selectedRowRef\}/);
   assert.match(source, /selectedRowRef=\{selectedRowRef\}/);
   // The shared row passes the ref on to its button (a prop since React 19).
-  assert.match(settingsUiSource, /export function ConfigSidebarItem\(\{[\s\S]*?\.\.\.props\n\}: ButtonHTMLAttributes<HTMLButtonElement> & \{ active\?: boolean; ref\?: Ref<HTMLButtonElement> \}\) \{\n\s*const \{ openDetail \} = useConfigDetailNavigation\(\);\n\s*const buttonRef = useReportDetailTitle\(active, ref\);\n\s*return \(\n\s*<button\n\s*type="button"\n\s*\{\.\.\.props\}\n\s*ref=\{buttonRef\}/);
+  assert.match(settingsUiSource, /export function ConfigSidebarItem\(\{[\s\S]*?\.\.\.props\n\}: ButtonHTMLAttributes<HTMLButtonElement> & \{ active\?: boolean; action\?: ReactNode; ref\?: Ref<HTMLButtonElement> \}\) \{\n\s*const \{ openDetail \} = useConfigDetailNavigation\(\);\n\s*const buttonRef = useReportDetailTitle\(active, ref\);\n\s*const button = \(\n\s*<button\n\s*type="button"\n\s*\{\.\.\.props\}\n\s*ref=\{buttonRef\}/);
   // A selected row with the ref attached renders as before: the ref is not an attribute.
   assert.match(view({ selected: "codemode" }), /<button type="button" aria-label="Code mode: [^"]+" aria-current="page" class="config-sidebar-item">/);
 });
@@ -461,7 +461,7 @@ test("the Code mode pane offers Automatic and Always on, and says once when its 
     { label: "Always on", pressed: false, disabled: false, describedBy: undefined },
   ]);
   assert.match(text(automatic),
-    /Add MCP Code mode The model calls tools from a short script; MCP tools use it by default\. Changes apply to sessions started afterwards\. Mode Automatic Always on Turns on when an MCP server that uses code mode connects\. Sandbox Available\./);
+    /Add MCP Code mode Automatic global No servers Code mode The model calls tools from a short script; MCP tools use it by default\. Changes apply to sessions started afterwards\. Mode Automatic Always on Turns on when an MCP server that uses code mode connects\. Sandbox Available\./);
   // Said once, in the intro, not under every row.
   assert.equal(text(codemodeView({
     sandbox: { state: "available" },
@@ -1207,7 +1207,7 @@ test("a connected test shows what it listed, and the row reads connected", () =>
   const markup = decode(html);
   // The dot and the accessible name follow the test; connected needs no badge, as on needs none.
   assert.match(row(html, "docs"), /aria-label="docs: Connected when tested"/);
-  assert.match(markup, /<button type="button" aria-label="docs: Connected when tested"[^>]*><span aria-hidden="true" class="config-status-dot is-active"><\/span><span class="config-sidebar-text is-grow">docs<\/span><\/button>/);
+  assert.match(markup, /<button type="button" aria-label="docs: Connected when tested"[^>]*><span aria-hidden="true" class="config-status-dot is-active"><\/span><span class="config-resource-copy"><span class="config-sidebar-text is-grow">docs<\/span><span class="config-resource-summary">Connected when tested · HTTP<\/span><\/span><\/button>/);
   const { value, text: shown } = connection(html);
   assert.match(value, /<span class="mcp-config-state is-on">Connected<\/span> 3 tool\(s\) listed in 0\.4 s, tested at [^.]+\./);
   assert.match(shown, /Server: docs-server 2\.1\.0/);

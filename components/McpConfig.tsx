@@ -1,6 +1,7 @@
 "use client";
 
 import { AppSelect } from "./AppSelect";
+import { ConfigListFilter, useConfigListFilter } from "./ConfigListFilter";
 
 import { useCallback, useEffect, useId, useRef, useState, type Ref } from "react";
 import type { McpExposure } from "@earendil-works/pi-coding-agent";
@@ -846,7 +847,7 @@ export function McpConfigView({
   addDraft = EMPTY_MCP_ADD_DRAFT,
   addFailure = null,
   added = null,
-  onAddOpen = () => {},
+  onAddOpen: openAddPane = () => {},
   onAddDraftChange = () => {},
   onAddSubmit = () => {},
   onSelect,
@@ -925,6 +926,12 @@ export function McpConfigView({
   const groups = data ? mcpServerGroups(data, Boolean(cwd)) : [];
   const context = data ? mcpRowContext(data) : undefined;
   const servers = groups.flatMap((group) => group.servers);
+  const filter = useConfigListFilter();
+  const onAddOpen = () => { filter.clear(); openAddPane(); };
+  const matchingGroups = filter.active ? groups.map(group => ({
+    ...group,
+    servers: group.servers.filter(server => filter.matches(revealHiddenCharacters(server.name))),
+  })).filter(group => group.servers.length > 0) : groups;
   const selectedServer = servers.find((server) => mcpServerKey(server) === selected);
   const addedServer = added ? servers.find((server) => mcpServerKey(server) === added.key) : undefined;
   const unavailable = data ? mcpUnavailableNotice(data.mcp) : undefined;
@@ -1058,7 +1065,16 @@ export function McpConfigView({
 
       <ConfigSplitView>
         <ConfigSidebar>
+          {data && (
+            <ConfigListAction ref={addActionRef} active={adding} onClick={onAddOpen}>
+              {t("mcp.add.action")}
+            </ConfigListAction>
+          )}
+          {data && <ConfigListFilter {...filter.input} label={t("configFilter.mcp")}
+            empty={filter.active && !matchingGroups.length}
+            bulkPaused={filter.active && matchingGroups.length > 0} />}
           <ConfigSidebarList>
+            {actionError && <ConfigSidebarGroupStatus error={actionFailureText(actionError.failure, t)} />}
             {load.state === "loading" ? (
               <div className="config-sidebar-message">{t("i18n.loading")}</div>
             ) : load.state === "failed" ? (
@@ -1076,12 +1092,13 @@ export function McpConfigView({
                     onSelect={onSelect}
                   />
                 </div>
-                {groups.map((group) => {
+                {matchingGroups.map((group) => {
                   const block = writeBlock(group.scope);
                   return (
                     <McpServerGroupList
                       key={group.scope}
                       group={group}
+                      filtering={filter.active}
                       context={context}
                       selected={adding ? null : selected}
                       selectedRowRef={selectedRowRef}
@@ -1091,6 +1108,7 @@ export function McpConfigView({
                       controlsBusy={controlsBusy}
                       status={groupStatus?.scope === group.scope ? groupStatus : null}
                       onSelect={onSelect}
+                      onSwitch={onServerSwitch}
                       onGroupSwitch={onGroupSwitch}
                     />
                   );
@@ -1098,15 +1116,13 @@ export function McpConfigView({
               </>
             ) : null}
           </ConfigSidebarList>
-          {data && (
-            <ConfigListAction ref={addActionRef} active={adding} onClick={onAddOpen}>
-              {t("mcp.add.action")}
-            </ConfigListAction>
-          )}
         </ConfigSidebar>
 
         <ConfigDetail>
           <ConfigDetailStack className="is-fill">
+            {!adding && selectedServer && filter.active && !matchingGroups.some(group => group.servers.includes(selectedServer)) && (
+              <ConfigNotice>{t("configFilter.outside")}</ConfigNotice>
+            )}
             {!data || !context || !autoEnable || !emptyKey ? null : adding ? (
               <McpAddServer
                 data={data}
@@ -1304,6 +1320,7 @@ function groupStatusText(status: McpGroupStatus, t: Translate): { note?: string;
 
 function McpServerGroupList({
   group,
+  filtering,
   context,
   selected,
   selectedRowRef,
@@ -1313,9 +1330,11 @@ function McpServerGroupList({
   controlsBusy,
   status,
   onSelect,
+  onSwitch,
   onGroupSwitch,
 }: {
   group: McpServerGroup;
+  filtering: boolean;
   context: McpRowContext;
   selected: string | null;
   /** Set to the selected row's button, when it is in this group. */
@@ -1328,6 +1347,7 @@ function McpServerGroupList({
   controlsBusy: boolean;
   status: McpGroupStatus | null;
   onSelect: (key: string) => void;
+  onSwitch: (server: McpServerInfo, enabled: boolean) => void;
   onGroupSwitch: (scope: McpScope, servers: McpServerInfo[], enabled: boolean) => void;
 }) {
   const { t } = useI18n();
@@ -1345,6 +1365,7 @@ function McpServerGroupList({
             enabled={enabled}
             total={total}
             checked={checked}
+            filtering={filtering}
             disabled={controlsBusy || block !== undefined}
             loading={busy === `group:${group.scope}`}
             describedBy={block ? blockNoticeId : undefined}
@@ -1368,12 +1389,20 @@ function McpServerGroupList({
             key={key}
             ref={selected === key ? selectedRowRef : undefined}
             active={selected === key}
+            action={<ConfigSwitch checked={server.enabled}
+              disabled={controlsBusy || block !== undefined || server.notAnObject === true || (!server.enabled && server.webPasswordField !== undefined)}
+              describedBy={block ? blockNoticeId : undefined} loading={busy === `switch:${key}`}
+              label={t(server.enabled ? "mcp.server.switchOff" : "mcp.server.switchOn", { name })}
+              onChange={enabled => onSwitch(server, enabled)} />}
             // The dot is aria-hidden, so the state is part of the row's name.
             aria-label={t("mcp.rowLabel", { name, state: t(mcpRowStateLabelKey(state, server.status)) })}
             onClick={() => onSelect(key)}
           >
             <ConfigStatusDot {...mcpStatusDot(tone)} />
-            <ConfigSidebarText className={`is-grow${tone === "on" ? "" : " is-muted"}`}>{name}</ConfigSidebarText>
+            <ConfigSidebarText className={`is-grow${tone === "on" ? "" : " is-muted"}`}
+              summary={[!badgeKey && t(mcpRowStateLabelKey(state, server.status)), server.transport && t(`mcp.transport.${server.transport}`)].filter(Boolean).join(" · ")}>
+              {name}
+            </ConfigSidebarText>
             {badgeKey && <span className={`mcp-sidebar-badge is-${tone}`}>{t(badgeKey)}</span>}
           </ConfigSidebarItem>
         );

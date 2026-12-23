@@ -32,6 +32,7 @@ import {
   isThinkingExpandedByDefault,
   setThinkingExpandedByDefault,
 } from "@/lib/thinking-expansion-preference";
+import { SettingsSearch, type SettingsDestination } from "./SettingsSearch";
 import { ModelsConfig } from "./ModelsConfig";
 import { SkillsConfig } from "./SkillsConfig";
 import { AgentsConfig } from "./AgentsConfig";
@@ -54,6 +55,8 @@ interface Props {
   cwd: string | null;
   sessionId: string | null;
   initialSection: SettingsSection;
+  modelSlotRef?: (slot: HTMLDivElement | null) => void;
+  onChooseSkill?: () => void;
   /** A phone opens on the list of sections instead of `initialSection` (the plain Settings button, P1). */
   openAtHome?: boolean;
   onClose: () => void;
@@ -215,7 +218,7 @@ function GeneralSettings({
           <section className="settings-general-section">
             <h3 className="settings-general-heading">{t("settings.chat")}</h3>
             <div className="settings-chat-options">
-              <div className="settings-chat-option settings-chat-switch-option">
+              <div className="settings-chat-option settings-chat-switch-option" data-topic="thinking">
                 <span>{t("settings.thinkingExpandedDefault")}</span>
                 <ConfigSwitch
                   checked={thinkingExpanded}
@@ -284,7 +287,7 @@ function GeneralSettings({
                   onChange={(event) => setFontSize(Number(event.target.value))}
                 />
               </div>
-              <div className="settings-chat-option settings-chat-switch-option">
+              <div className="settings-chat-option settings-chat-switch-option" data-topic="quote">
                 <span>{t("settings.quoteSelection")}</span>
                 <ConfigSwitch
                   checked={quoteSelectionEnabled}
@@ -292,7 +295,7 @@ function GeneralSettings({
                   onChange={onQuoteSelectionChange}
                 />
               </div>
-              <div className="settings-chat-option settings-chat-switch-option">
+              <div className="settings-chat-option settings-chat-switch-option" data-topic="sound">
                 <span>{t("settings.completionSound")}</span>
                 <ConfigSwitch
                   checked={soundEnabled}
@@ -329,7 +332,7 @@ function GeneralSettings({
                   </label>
                 </div>
               </div>
-              <div className="settings-chat-option settings-chat-choice-option">
+              <div className="settings-chat-option settings-chat-choice-option" data-topic="diff">
                 <span title={t("appSettings.diffViewModeHint")}>{t("appSettings.diffViewMode")}</span>
                 <div className="settings-choice-group" role="radiogroup" onKeyDown={handleRadioGroupKeyDown} aria-label={t("appSettings.diffViewMode")}>
                   <button
@@ -354,7 +357,7 @@ function GeneralSettings({
                   </button>
                 </div>
               </div>
-              <div className="settings-chat-option settings-chat-choice-option">
+              <div className="settings-chat-option settings-chat-choice-option" data-topic="process">
                 <span title={t("appSettings.processThinkingHint")}>{t("appSettings.processThinking")}</span>
                 <div className="settings-choice-group" role="radiogroup" onKeyDown={handleRadioGroupKeyDown} aria-label={t("appSettings.processThinking")}>
                   <button
@@ -553,6 +556,8 @@ export function SettingsPanel({
   cwd,
   sessionId,
   initialSection,
+  modelSlotRef,
+  onChooseSkill,
   openAtHome = false,
   onClose: closeSettings,
   onSessionReloaded,
@@ -570,11 +575,16 @@ export function SettingsPanel({
     () => new Set([section]),
   );
   // Which sections need a project is decided once, in lib/settings-navigation.ts.
-  const sections: { id: SettingsSection; label: string; requiresProject: boolean }[] = SETTINGS_SECTION_ITEMS.map((item) => ({
-    id: item.id,
-    label: t(item.labelKey),
-    requiresProject: settingsSectionRequiresProject(item.id),
-  }));
+  const sections = SETTINGS_SECTION_ITEMS.map((item) => {
+    const resource = item.id !== "general" && item.id !== "appearance";
+    return {
+      id: item.id,
+      label: t(item.labelKey),
+      requiresProject: settingsSectionRequiresProject(item.id),
+      resourceTitle: resource ? t(`settingsResource.${item.id}`) : undefined,
+      resourceHint: resource ? t(`settingsResource.${item.id}Hint`) : undefined,
+    };
+  });
   const sectionRequiresProject = settingsSectionRequiresProject(section);
   // P1: a phone shows one level at a time (sections, a section, a row's detail).
   const isPhone = useIsMobile();
@@ -601,18 +611,36 @@ export function SettingsPanel({
   const sectionLabel = sections.find((item) => item.id === section)?.label ?? t("settings.title");
   // Named by the detail's active row (ConfigSidebarItem); none until one reports.
   const [detailTitle, setDetailTitle] = useState<string | null>(null);
+  const [desktopDetail, setDesktopDetail] = useState(false);
+  if (isPhone && desktopDetail) setDesktopDetail(false);
+  const detailBackRef = useRef<HTMLButtonElement>(null);
+  const detailOpener = useRef<HTMLElement | null>(null);
+  useLayoutEffect(() => {
+    if (desktopDetail && !isPhone) detailBackRef.current?.focus();
+    else if (detailOpener.current) {
+      const opener = detailOpener.current.isConnected ? detailOpener.current
+        : mainRef.current?.querySelector<HTMLElement>('.settings-section-host:not([hidden]) .config-sidebar-item[aria-current="page"]');
+      opener?.focus();
+      detailOpener.current = null;
+    }
+  }, [desktopDetail, isPhone]);
   const detailNavigation = useMemo<ConfigDetailNavigation>(() => ({
-    detailOpen: phone.level === "detail",
+    detailOpen: isPhone ? phone.level === "detail" : desktopDetail,
     openDetail: () => {
       if (phoneLevelRef.current !== "section") return;
       setDetailTitle(null);
-      enterPhoneLevel("detail");
+      if (isPhone) enterPhoneLevel("detail");
+      else {
+        detailOpener.current = document.activeElement as HTMLElement | null;
+        setDesktopDetail(true);
+      }
     },
     closeDetail: () => {
-      if (phoneLevelRef.current === "detail") goUpPhoneLevel();
+      if (!isPhone) setDesktopDetail(false);
+      else if (phoneLevelRef.current === "detail") goUpPhoneLevel();
     },
     reportDetailTitle: setDetailTitle,
-  }), [enterPhoneLevel, goUpPhoneLevel, phone.level, phoneLevelRef]);
+  }), [desktopDetail, isPhone, enterPhoneLevel, goUpPhoneLevel, phone.level, phoneLevelRef]);
 
   useEffect(() => setLastSettingsSection(initialSection), [initialSection]);
 
@@ -623,7 +651,11 @@ export function SettingsPanel({
   // which opens above Settings, takes Escape in the capture phase and stops it,
   // so one Escape closes that dialog and leaves Settings open. A busy update
   // keeps the dialog open with it (see onBusyChange above).
-  useEffect(() => listenForPanelEscape(document, () => { if (!busy) onClose(); }), [onClose, busy]);
+  useEffect(() => listenForPanelEscape(document, () => {
+    if (busy) return;
+    if (detailNavigation.detailOpen) detailNavigation.closeDetail();
+    else onClose();
+  }), [onClose, busy, detailNavigation]);
 
   // Focus moves into Settings as it opens and back to what had it once it closes. Left
   // on the chat composer (a bare /mcp opens Settings from there), Escape would reach the
@@ -636,12 +668,15 @@ export function SettingsPanel({
 
   useEffect(() => {
     if (cwd || !sectionRequiresProject) return;
+    setDesktopDetail(false);
     setSection("general");
     setMountedSections((current) => new Set(current).add("general"));
     setLastSettingsSection("general");
   }, [cwd, sectionRequiresProject]);
 
   const activateSection = (nextSection: SettingsSection) => {
+    detailOpener.current = null;
+    setDesktopDetail(false);
     setMountedSections((current) => new Set(current).add(nextSection));
     setSection(nextSection);
     setLastSettingsSection(nextSection);
@@ -651,6 +686,32 @@ export function SettingsPanel({
     activateSection(nextSection);
     enterPhoneLevel("section");
   };
+
+  const [destination, setDestination] = useState<SettingsDestination | null>(null);
+  useLayoutEffect(() => {
+    if (!destination) return;
+    setDestination(null);
+    const host = mainRef.current?.querySelector<HTMLElement>(".settings-section-host:not([hidden])");
+    if (!host || section !== destination.section) return;
+    const match = destination.selector ? host.querySelector<HTMLElement>(destination.selector) : null;
+    const advanced = match?.closest("details");
+    if (advanced) advanced.open = true;
+    // Focus a row, not a switch or text box: navigation must not change a value or open a phone keyboard.
+    const intro = host.querySelector<HTMLElement>(".settings-resource-intro");
+    const target = match?.closest<HTMLElement>(".settings-chat-option, .settings-option, .settings-general-section")
+      ?? (intro?.offsetHeight ? intro : host.querySelector<HTMLElement>(".settings-general > .settings-general-title")) ?? host;
+    target.tabIndex = -1;
+    target.focus({ preventScroll: true });
+    if (target !== host) target.scrollIntoView({ block: "center", inline: "nearest" });
+  }, [destination, section]);
+  const search = (
+    <SettingsSearch sections={sections} hasProject={Boolean(cwd)} onNavigate={(result) => {
+      if (!cwd && settingsSectionRequiresProject(result.section)) return;
+      if (isPhone) openSectionFromHome(result.section);
+      else activateSection(result.section);
+      setDestination(result);
+    }} />
+  );
 
   const moveSectionFocus = (event: ReactKeyboardEvent<HTMLElement>) => {
     const tabs = Array.from(event.currentTarget.querySelectorAll<HTMLButtonElement>(".settings-section-tab:not(:disabled)"));
@@ -666,16 +727,44 @@ export function SettingsPanel({
     tabs[next].focus();
   };
 
-  const sectionHost = (id: SettingsSection, content: ReactNode) => mountedSections.has(id) ? (
-    <div
-      key={id}
-      hidden={section !== id || phone.level === "home"}
-      data-phone-level={isPhone ? phone.level : undefined}
-      className="settings-section-host"
-    >
-      {content}
-    </div>
-  ) : null;
+  const sectionHost = (id: SettingsSection, content: ReactNode) => {
+    if (!mountedSections.has(id)) return null;
+    const item = sections.find(section => section.id === id);
+    return (
+      <div
+        key={id}
+        hidden={section !== id || phone.level === "home"}
+        data-phone-level={isPhone ? phone.level : undefined}
+        className="settings-section-host"
+      >
+        {!isPhone && desktopDetail && section === id && (
+          <button type="button" ref={detailBackRef} className="settings-detail-back native-button"
+            onClick={detailNavigation.closeDetail} aria-label={t("settings.backTo", { name: sectionLabel })}>
+            <span aria-hidden="true">‹</span> {sectionLabel}
+          </button>
+        )}
+        {item?.resourceTitle && (
+          <header className="settings-resource-intro">
+            <SettingsSectionIcon section={id} size={20} />
+            <div>
+              <h2 className="settings-general-title">{item.resourceTitle}</h2>
+              <p>{item.resourceHint}</p>
+            </div>
+          </header>
+        )}
+        {id === "models" && section === id && !detailNavigation.detailOpen && modelSlotRef && <div ref={modelSlotRef} />}
+        <ConfigDetailNavigationContext.Provider value={section === id ? detailNavigation : null}>
+          {content}
+        </ConfigDetailNavigationContext.Provider>
+        {id === "skills" && onChooseSkill && !detailNavigation.detailOpen && (
+          <button type="button" className="settings-use-skill native-button" disabled={busy} onClick={() => {
+            onClose();
+            onChooseSkill();
+          }}>{t("settings.useSkill")} →</button>
+        )}
+      </div>
+    );
+  };
 
   return (
     <div
@@ -712,6 +801,7 @@ export function SettingsPanel({
               ? t("settings.title")
               : phone.level === "section" ? sectionLabel : detailTitle}
           </strong>
+          {!isPhone && search}
           <nav aria-label={t("settings.title")} className="settings-section-tabs" onKeyDown={moveSectionFocus}>
             {sections.map((item) => {
               const selected = section === item.id;
@@ -740,25 +830,24 @@ export function SettingsPanel({
         <div ref={mainRef} className="settings-dialog-main">
           {isPhone && phone.level === "home" && (
             <nav aria-label={t("settings.title")} className="settings-phone-home">
+              {search}
               {sections.map((item) => {
                 const disabled = item.requiresProject && !cwd;
+                const note = disabled ? t("settings.projectRequired") : item.resourceHint;
                 return (
                   <button
                     key={item.id}
                     type="button"
                     className="settings-phone-home-item"
                     disabled={disabled}
-                    aria-describedby={disabled ? `settings-phone-home-${item.id}-note` : undefined}
+                    aria-describedby={note ? `settings-phone-home-${item.id}-note` : undefined}
+                    aria-label={item.label}
                     onClick={() => openSectionFromHome(item.id)}
                   >
                     <SettingsSectionIcon section={item.id} size={20} />
                     <span className="settings-phone-home-label">
                       <span>{item.label}</span>
-                      {disabled && (
-                        <span id={`settings-phone-home-${item.id}-note`} className="settings-phone-home-note">
-                          {t("settings.projectRequired")}
-                        </span>
-                      )}
+                      {note && <span id={`settings-phone-home-${item.id}-note`} className="settings-phone-home-note">{note}</span>}
                     </span>
                     <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className="settings-phone-home-chevron">
                       <path d="m9 18 6-6-6-6" />
@@ -768,7 +857,6 @@ export function SettingsPanel({
               })}
             </nav>
           )}
-          <ConfigDetailNavigationContext.Provider value={detailNavigation}>
           {sectionHost("general", <GeneralSettings sessionId={sessionId} onSessionReloaded={onSessionReloaded} quoteSelectionEnabled={quoteSelectionEnabled} onQuoteSelectionChange={onQuoteSelectionChange} soundEnabled={soundEnabled} onSoundToggle={onSoundToggle} onBusyChange={setBusy} />)}
           {sectionHost("appearance", <AppearanceSettings />)}
           {sectionHost("models", <ModelsConfig embedded cwd={cwd} onClose={onClose} onOpenMcp={() => activateSection("mcp")} />)}
@@ -779,7 +867,6 @@ export function SettingsPanel({
           {cwd && sectionHost("plugins", <PluginsConfig embedded key={cwd} cwd={cwd} sessionId={sessionId} trust={projectTrust} onClose={onClose} onReloaded={onSessionReloaded} />)}
           {/* No project needed: the global mcp.json is listed alone, and a project adds its group. */}
           {sectionHost("mcp", <McpConfig embedded key={cwd ?? ""} cwd={cwd} trust={projectTrust} onTrustProject={onOpenTrustDialog} onProjectTrustChanged={onProjectTrustChanged} onClose={onClose} />)}
-          </ConfigDetailNavigationContext.Provider>
         </div>
       </div>
     </div>
