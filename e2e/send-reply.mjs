@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { setTimeout as delay } from "node:timers/promises";
 
 // The one path every other feature hangs off, end to end with nothing mocked but the model:
 // a prompt goes in through the real API, pi runs it in this server, the reply streams over SSE
@@ -61,7 +62,7 @@ function messagesOnDisk(path) {
     });
 }
 
-export async function checkSendReply(browser, base, { agentDir, cwd }) {
+export async function checkSendReply(browser, base, { agentDir, cwd, artifacts }) {
   const sessionsRoot = join(agentDir, "sessions");
   // Read by every session that starts from now on.
   writeFileSync(join(agentDir, "extensions", "e2e-faux.js"), fauxExtensionSource);
@@ -77,16 +78,28 @@ export async function checkSendReply(browser, base, { agentDir, cwd }) {
   const sessionId = body.sessionId;
   assert.deepEqual(body.model, { provider: FAUX_PROVIDER, modelId: FAUX_MODEL }, "the session runs on the faux model");
 
+  // Prompt admission can precede publication of the live session. URL restore
+  // looks up the id once, so wait for the same catalogue the sidebar reads.
+  const deadline = Date.now() + 10_000;
+  while (true) {
+    const response = await fetch(`${base}/api/sessions?summary=1`, { signal: AbortSignal.timeout(5000) });
+    assert.ok(response.ok, `GET /api/sessions -> ${response.status}`);
+    const { sessions } = await response.json();
+    if (sessions.some((session) => session.id === sessionId)) break;
+    assert.ok(Date.now() < deadline, "New faux session missing from the session list");
+    await delay(100);
+  }
+
   const context = await browser.newContext({ viewport: { width: 1280, height: 800 }, locale: "en-US" });
+  const errors = [];
+  const deltas = [];
   try {
     const page = await context.newPage();
     page.setDefaultTimeout(30_000);
-    const errors = [];
     page.on("pageerror", (error) => errors.push(error.message));
     page.on("console", (event) => {
       if (event.type() === "error" && !event.text().startsWith("Failed to load resource")) errors.push(event.text());
     });
-    const deltas = [];
     page.on("response", (response) => {
       if (response.url().includes(`/api/agent/${sessionId}/events`)) deltas.push(response.url());
     });
@@ -94,6 +107,7 @@ export async function checkSendReply(browser, base, { agentDir, cwd }) {
     await page.goto(`${base}/?session=${sessionId}`, { waitUntil: "domcontentloaded" });
     const firstReply = page.getByText(`${REPLY_PREFIX} ${first}.`, { exact: false });
     await firstReply.first().waitFor();
+    await page.locator('button[data-action="send"]').waitFor();
 
     // The composer path: typed, sent with Enter, streamed back into the page.
     const composer = page.locator("textarea").last();
@@ -111,7 +125,7 @@ export async function checkSendReply(browser, base, { agentDir, cwd }) {
     // pi appends each message as it ends; give the last one a moment past the page's own idle state.
     let onDisk = messagesOnDisk(path);
     for (let i = 0; i < 50 && onDisk.length < 4; i += 1) {
-      await new Promise((resolve) => setTimeout(resolve, 100));
+      await delay(100);
       onDisk = messagesOnDisk(path);
     }
     assert.equal(onDisk.length, 4, `two exchanges on disk: ${JSON.stringify(onDisk)}`);
@@ -131,6 +145,13 @@ export async function checkSendReply(browser, base, { agentDir, cwd }) {
     }
     assert.deepEqual(errors, [], "browser errors on the send path");
     console.log("PASS: prompt -> faux model -> SSE stream -> page -> session file -> reload");
+  } catch (error) {
+    const page = context.pages()[0];
+    console.error("Send/reply failed", {
+      sessionId, streams: deltas.length, persisted: Boolean(sessionFileFor(sessionsRoot, sessionId)), errors,
+    });
+    await page?.screenshot({ path: join(artifacts, "send-reply.png"), timeout: 5000 }).catch(() => {});
+    throw error;
   } finally {
     await context.close();
   }
