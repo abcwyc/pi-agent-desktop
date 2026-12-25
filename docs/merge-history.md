@@ -12,6 +12,17 @@ Merges before segment E are recorded in the git log.
 > merge (`9d65248`) later recorded `6fcd7d4` as merged so `git merge-base` and
 > `npm run drift` use the right base. For future syncs make a real merge commit.
 
+## Evolution mode change (2026-12-25)
+Decision: gradually move to independent evolution, following the pi SDK closely and cherry-picking from pi-web as needed (rules in `AGENTS.md`, "Evolution mode").
+
+- **State at the change**: merge base pi-web v0.15.0 (`f130910`); fixes up to v0.21.0 ported by hand on 2026-12-08 (#281, #282, #283, #285); pi SDK 1.11.0, adapted here in `444d8f76` independently of upstream's #2202.
+- **Reviewed up to** `9e1f32be` (2026-12-25, after v0.25.0). The ports it led to are listed below; anything else after v0.21.0 is not ported.
+- **Batch 1 (2026-12-25), fixes only**, adapted to the fork's structure (wrapper code stays in `lib/rpc-manager.ts`):
+  - Security: #1972 `8008c102` and #2176 `d94f81a4` (a subdirectory no longer widens file access or manages worktrees), #2175 `7b7bf753` + `7d7d209a` (subagent shell environment), `0f36ef55` (preview secrets; also applied to `scripts/lan-server.mjs` and the desktop launcher).
+  - Sessions: #2080 `86026501` (stale wrapper), #2208 `e61e4d90` (images on Recall and Stop), #2017 `5a5a0de4` (inherited parent context), #2146 `46d32649` (title `maxTokens` only with thinking off).
+  - Other: #2133 `824c7f4f` (terminal IME punctuation), #2194 `2d41089b` (search limits, on the fork's own text cache), #2021 `9e68d619` (headless TUI), #1977 `595071f1` (extension panel Close sends Esc).
+  - Not ported: #1795's submodule project roots and #1875's missing-folder answer, whose tests sat beside these.
+
 ## Segment E merge (1eb5e66) — what was adopted and what was declined
 Merged upstream 974c8bb..1eb5e66 on top of v0.10.0. Adopted: scroll-to-latest button (with upstream's empty-session branding header, rebranded to PRODUCT_NAME and stripped of the NEXT_PUBLIC version badge per fork branding policy — **the icon and PRODUCT_NAME of that header were removed outright later: the new-session row above the composer now renders only `NewSessionUpdateLink`, and `fork-extractions.test.mjs`'s `forbiddenMarkers` pin `apple-touch-icon`/`PRODUCT_NAME` out of `ChatWindow.tsx` so a merge cannot re-adopt it**), streaming first-chunk dedup, PDF `#page=` fragments (MarkdownBody's link context + widened onOpenFile signatures), selection-toolbar z-index, subagent/provider fixes. Declined: upstream's sidebar explorer + resizable session/explorer panes (ed50d88) — this fork keeps the project-tree sidebar and the FileExplorer in the right panel; `SessionSidebar.test.mjs` pins that decision, so a future merge that re-adds `data-resize-handle="sidebar-sections"` should be treated as the merge re-introducing declined UI, not as a test to satisfy. Upstream's `/auto-compact` command is superseded by the composer automation gear.
 

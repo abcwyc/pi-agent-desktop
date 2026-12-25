@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import test from "node:test";
 import { setImmediate } from "node:timers/promises";
 import { createTerminalWriter, terminalRequest } from "../lib/terminal-client.ts";
@@ -93,4 +94,12 @@ test("an upright phone gets the extra key row, and CTRL / ALT latch for the next
   // Typed keys take the latched modifiers too, then the latch clears.
   assert.match(panel, /writer\.write\(applyTerminalModifiers\(data, consumeModifiers\(\)\)\)/);
   assert.match(panel, /terminalExtraKeySequence\(key, consumeModifiers\(\), terminal\.modes\.applicationCursorKeysMode\)/);
+});
+
+test("the terminal keeps xterm's screen-reader mode off, which is what lets an IME commit punctuation", () => {
+  const source = readFileSync(new URL("./TerminalPanel.tsx", import.meta.url), "utf8");
+  // xterm 6 drops an IME's `insertText` while that mode is on (xtermjs/xterm.js#3679), and a
+  // Chinese IME commits its punctuation that way instead of through a composition (#5835).
+  assert.match(source, /screenReaderMode: false,/);
+  assert.doesNotMatch(source, /screenReaderMode: true/);
 });

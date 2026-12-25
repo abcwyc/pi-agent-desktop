@@ -1,11 +1,17 @@
 import { open, stat } from "node:fs/promises";
 import type { SessionInfo } from "./types";
 
-const MAX_FILES = 500;
 const MAX_RESULTS = 30;
-const MAX_FILE_BYTES = 16 * 1024 * 1024;
-const MAX_LINE_CHARS = 1024 * 1024;
-const TIME_BUDGET_MS = 3000;
+// Also what bounds a single line: a pasted image is megabytes of base64 on one line.
+const MAX_FILE_BYTES = 64 * 1024 * 1024;
+// Only a cold cache comes near this: the first search after a start.
+const TIME_BUDGET_MS = 10_000;
+// The newest sessions are searched whether or not the cache can hold them. Past these, a
+// full cache ends the search: what it cannot keep would be read again on every keystroke.
+const ALWAYS_SEARCHED = 500;
+const CACHE_TEXT_CHARS = 32 * 1024 * 1024;
+// Flat allowance per message for its objects, so many tiny messages count too.
+const MESSAGE_OVERHEAD_CHARS = 64;
 
 export interface SessionSearchResult {
   session: SessionInfo;
@@ -29,8 +35,6 @@ interface SearchableMessage {
   text: string;
   /** `[blockIndex, length]` of each joined text block, in order. */
   blocks: Array<[number, number]>;
-  /** A line over MAX_LINE_CHARS, left unsearched, comes before this message. */
-  afterLongLine: boolean;
 }
 
 /** What a search needs from one session file, kept while the file is unchanged. */
@@ -38,12 +42,12 @@ interface SearchableFile {
   size: number;
   mtimeMs: number;
   messages: SearchableMessage[];
-  /** Some line over MAX_LINE_CHARS was left unsearched. */
-  hasLongLine: boolean;
+  /** What the file counts for against CACHE_TEXT_CHARS. */
+  chars: number;
 }
 
 declare global {
-  var __piSessionSearchCache: Map<string, SearchableFile> | undefined;
+  var __piSessionSearchText: Map<string, SearchableFile> | undefined;
 }
 
 // Session files dwarf their message text (tool output, images): 520 MB of
@@ -52,13 +56,13 @@ declare global {
 // extracted text is kept per file instead, keyed by size and mtime, so a
 // repeated search only scans memory and a changed file is read again.
 function searchCache(): Map<string, SearchableFile> {
-  return (globalThis.__piSessionSearchCache ??= new Map());
+  return (globalThis.__piSessionSearchText ??= new Map());
 }
 
 // A cheap filter before JSON.parse: only user and assistant messages are searched.
 const SEARCHED_ROLE = /"role"\s*:\s*"(?:user|assistant)"/;
 
-function extractMessage(line: string, afterLongLine: boolean): SearchableMessage | null {
+function extractMessage(line: string): SearchableMessage | null {
   let entry;
   try { entry = JSON.parse(line); } catch { return null; }
   if (entry?.type !== "message" || !["user", "assistant"].includes(entry.message?.role)) return null;
@@ -75,15 +79,21 @@ function extractMessage(line: string, afterLongLine: boolean): SearchableMessage
     ...(typeof entry.id === "string" ? { entryId: entry.id } : {}),
     text: texts.join("\n"),
     blocks: spans,
-    afterLongLine,
   };
 }
 
-async function readSearchableFile(path: string, signal: AbortSignal): Promise<SearchableFile> {
+function cachedChars(): number {
+  let total = 0;
+  for (const file of searchCache().values()) total += file.chars;
+  return total;
+}
+
+/** `kept` is false when the cache has no room for the file, so the next search reads it again. */
+async function readSearchableFile(path: string, signal: AbortSignal): Promise<{ file: SearchableFile; kept: boolean }> {
   const info = await stat(path);
   const cache = searchCache();
   const cached = cache.get(path);
-  if (cached && cached.size === info.size && cached.mtimeMs === info.mtimeMs) return cached;
+  if (cached && cached.size === info.size && cached.mtimeMs === info.mtimeMs) return { file: cached, kept: true };
 
   const length = Math.min(info.size, MAX_FILE_BYTES);
   const buffer = Buffer.allocUnsafe(length);
@@ -102,27 +112,28 @@ async function readSearchableFile(path: string, signal: AbortSignal): Promise<Se
   const text = buffer.toString("utf8", 0, bytesRead);
 
   const messages: SearchableMessage[] = [];
-  let hasLongLine = false;
+  let chars = 0;
   for (let start = 0; start < text.length;) {
     let end = text.indexOf("\n", start);
     if (end < 0) end = text.length;
     const next = end + 1;
     // As readline splits it: "\r\n" ends a line too.
     if (end > start && text.charCodeAt(end - 1) === 13) end -= 1;
-    if (end - start > MAX_LINE_CHARS) {
-      hasLongLine = true;
-    } else {
-      const line = text.slice(start, end);
-      if (SEARCHED_ROLE.test(line)) {
-        const message = extractMessage(line, hasLongLine);
-        if (message) messages.push(message);
+    const line = text.slice(start, end);
+    if (SEARCHED_ROLE.test(line)) {
+      const message = extractMessage(line);
+      if (message) {
+        messages.push(message);
+        chars += message.text.length + MESSAGE_OVERHEAD_CHARS;
       }
     }
     start = next;
   }
-  const file: SearchableFile = { size: bytesRead === length ? info.size : bytesRead, mtimeMs: info.mtimeMs, messages, hasLongLine };
-  cache.set(path, file);
-  return file;
+  const file: SearchableFile = { size: bytesRead === length ? info.size : bytesRead, mtimeMs: info.mtimeMs, messages, chars };
+  cache.delete(path);
+  const kept = cachedChars() + chars <= CACHE_TEXT_CHARS;
+  if (kept) cache.set(path, file);
+  return { file, kept };
 }
 
 export async function searchSessionContents(
@@ -144,14 +155,16 @@ export async function searchSessionContents(
     .sort((a, b) => b.modified.localeCompare(a.modified));
   pruneSearchCache(candidates);
 
+  let cacheFull = false;
   for (const [index, session] of candidates.entries()) {
-    if (index >= MAX_FILES || response.results.length >= MAX_RESULTS || signal.aborted || Date.now() >= deadline) {
+    if (cacheFull || response.results.length >= MAX_RESULTS || signal.aborted || Date.now() >= deadline) {
       response.truncated = true;
       break;
     }
     let found = false;
     try {
-      const file = await readSearchableFile(session.path, signal);
+      const { file, kept } = await readSearchableFile(session.path, signal);
+      if (!kept && index >= ALWAYS_SEARCHED) cacheFull = true;
       for (const message of file.messages) {
         if (signal.aborted || Date.now() >= deadline) {
           response.truncated = true;
@@ -159,7 +172,6 @@ export async function searchSessionContents(
         }
         const match = matcher.exec(message.text);
         if (!match) continue;
-        if (message.afterLongLine) response.truncated = true;
         const { text } = message;
         const start = match.index;
         const end = start + match[0].length;
@@ -180,7 +192,7 @@ export async function searchSessionContents(
         found = true;
         break;
       }
-      if (!found && (file.hasLongLine || file.size >= MAX_FILE_BYTES)) response.truncated = true;
+      if (!found && file.size > MAX_FILE_BYTES) response.truncated = true;
     } catch {
       // Missing/unreadable files and interrupted reads must not hide other results.
       response.truncated = true;

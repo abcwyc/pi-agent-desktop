@@ -51,7 +51,7 @@ try {
 // Proxy-bypass guard. Next skips middleware (proxy.ts: the password gate and
 // the Host/Origin/Fetch-Metadata checks) for any request whose
 // `x-prerender-revalidate` header equals the build's `previewModeId`, which sits
-// in `.next-desktop/prerender-manifest.json` — the same value in every copy of
+// in `.next-desktop/server/preview-props.json` and `prerender-manifest.json` — the same value in every copy of
 // a release, readable by anyone who downloads the installer. Two layers close
 // it: the header is stripped from every request before Next sees it (the app
 // never uses on-demand revalidation), and the preview secrets are rewritten
@@ -78,27 +78,35 @@ try {
   const crypto = require("node:crypto");
   const nextDir = path.join(__dirname, ".next-desktop");
   const manifestPath = path.join(nextDir, "prerender-manifest.json");
+  // Since Next 16.4 the running server reads this copy, not the manifest's.
+  const propsPath = path.join(nextDir, "server", "preview-props.json");
+  const secrets = {
+    // Lengths mirror what Next generates at build time.
+    previewModeId: crypto.randomBytes(16).toString("hex"),
+    previewModeSigningKey: crypto.randomBytes(32).toString("hex"),
+    previewModeEncryptionKey: crypto.randomBytes(32).toString("hex"),
+  };
+  // Temp file + rename so the server never reads a half-written file.
+  const replaceJson = (file, value) => {
+    const tempPath = `${file}.${process.pid}.tmp`;
+    try {
+      fs.writeFileSync(tempPath, JSON.stringify(value));
+      fs.renameSync(tempPath, file);
+    } catch (writeError) {
+      fs.rmSync(tempPath, { force: true });
+      throw writeError;
+    }
+  };
+  if (fs.existsSync(propsPath)) {
+    replaceJson(propsPath, { ...JSON.parse(fs.readFileSync(propsPath, "utf8")), ...secrets });
+  }
   if (fs.existsSync(manifestPath)) {
     const manifest = JSON.parse(fs.readFileSync(manifestPath, "utf8"));
     if (!manifest || typeof manifest.preview !== "object" || manifest.preview === null) {
       throw new Error("prerender-manifest.json has no preview block");
     }
-    manifest.preview = {
-      ...manifest.preview,
-      // Lengths mirror what Next generates at build time.
-      previewModeId: crypto.randomBytes(16).toString("hex"),
-      previewModeSigningKey: crypto.randomBytes(32).toString("hex"),
-      previewModeEncryptionKey: crypto.randomBytes(32).toString("hex"),
-    };
-    // Temp file + rename so the server never reads a half-written manifest.
-    const tempPath = `${manifestPath}.${process.pid}.tmp`;
-    try {
-      fs.writeFileSync(tempPath, JSON.stringify(manifest));
-      fs.renameSync(tempPath, manifestPath);
-    } catch (writeError) {
-      fs.rmSync(tempPath, { force: true });
-      throw writeError;
-    }
+    manifest.preview = { ...manifest.preview, ...secrets };
+    replaceJson(manifestPath, manifest);
   }
 } catch (rotateError) {
   // The header strip above still blocks the bypass; this only loses the second layer.

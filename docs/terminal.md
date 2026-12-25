@@ -72,6 +72,14 @@ it opens one for the current project.
 - Explicit termination and expiry signal the shell, escalating to SIGKILL after
   two seconds if it ignores SIGHUP. Server shutdown force-kills shells immediately.
 
+## Input
+
+The terminal keeps xterm.js's `screenReaderMode` off. With it on, xterm drops text
+an IME commits as `insertText` (xtermjs/xterm.js#3679), which is how a Chinese IME
+types its punctuation, so `，。！？` never reached the shell. The cost is that screen
+readers do not get the terminal's output. Turn it back on when xterm fixes #5835 and
+#6354, and re-check punctuation with a Chinese IME first.
+
 ## Transport
 
 Output events carry a monotonically increasing UTF-16 offset in SSE `id`.

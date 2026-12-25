@@ -2600,7 +2600,12 @@ function ExtensionCustomPanel({
               </svg>
             </button>
             <button
-              onClick={() => onInput(request, "\x03")}
+              // Esc is pi's cancel key, the one extensions listen for (pi-system-prompt closes on
+              // Esc or q, not Ctrl+C). A component that ignores it stays open and keeps the keys.
+              onClick={() => {
+                onInput(request, "\x1b");
+                inputRef.current?.focus();
+              }}
               style={{
                 padding: "5px 9px",
                 borderRadius: "var(--radius-sm)",

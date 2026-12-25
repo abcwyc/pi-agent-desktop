@@ -59,6 +59,11 @@ test("launchers propagate verbosity and retain startup, diagnostics and unknown 
     for (const file of ["bin/pi-web-options.js", "bin/pi-web-node-args.js", "bin/process-lifecycle.js", "bin/pi-web.js", "bin/rotate-preview-secrets.js", "bin/node-version.js", "bin/network-exposure-warning.js", "lib/browser-open.js", "scripts/web-dev.mjs", "scripts/web-dev-port.mjs", "next.config.ts"]) {
       await cp(new URL(`../${file}`, import.meta.url), path.join(dir, file));
     }
+    // The production launcher rotates the build's preview secrets first, or refuses to start.
+    const preview = { previewModeId: "id", previewModeSigningKey: "sign", previewModeEncryptionKey: "encrypt" };
+    await mkdir(path.join(dir, ".next/server"), { recursive: true });
+    await writeFile(path.join(dir, ".next/server/preview-props.json"), JSON.stringify(preview));
+    await writeFile(path.join(dir, ".next/prerender-manifest.json"), JSON.stringify({ preview }));
     await writeFile(path.join(dir, "package.json"), JSON.stringify({ scripts: { web: "node scripts/web-dev.mjs" } }));
     await writeFile(path.join(dir, "node_modules/next/package.json"), JSON.stringify({ name: "next", version: "0.0.0" }));
     await writeFile(path.join(dir, "node_modules/next/dist/bin/next.js"), `
