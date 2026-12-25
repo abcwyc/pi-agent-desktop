@@ -2,17 +2,23 @@
 
 import { useI18n } from "@/hooks/useI18n";
 import type { ChatAccessControls } from "@/hooks/useChatAccess";
+import type { ChatFoldersControls } from "@/hooks/useChatFolders";
+import { ChatFolderRows } from "./ChatFolderRows";
 
 /**
  * The chat rows of the composer's run menu: what this chat can do now, where its files are,
- * and the switch that lets it use the computer. A legacy chat (no folder) shows only the
+ * the folders it may read (not while it can use the computer, when they add nothing), and the switch that lets it use the computer. A legacy chat (no folder) shows only the
  * description. The switch asks the parent, which holds the confirmation.
  */
 export function ChatAccessRows({
   access,
+  folders = null,
+  onAddFolder,
   onToggleUnlocked,
 }: {
   access: ChatAccessControls | null;
+  folders?: ChatFoldersControls | null;
+  onAddFolder?: () => void;
   onToggleUnlocked: (nextUnlocked: boolean) => void;
 }) {
   const { t } = useI18n();
@@ -50,6 +56,7 @@ export function ChatAccessRows({
           <span style={{ flex: 1 }}>{t("chat.chatFolderReveal")}</span>
         </button>
       )}
+      {folders && onAddFolder && !unlocked && !legacy && <ChatFolderRows folders={folders} onAdd={onAddFolder} />}
       {access?.state.available && (
         <button
           type="button"

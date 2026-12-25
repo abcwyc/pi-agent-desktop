@@ -194,6 +194,23 @@ off (and the prompt says so) when `PI_WEB_HOSTNAME` is a non-loopback address
   readable even when named (`isSensitivePath`: `~/.ssh`, `~/.aws`, `~/.gnupg`,
   `.netrc`/`.npmrc`, Pi's own `*.json` settings and keys). A named path is read-only; writes
   stay in the folder.
+- **Added folders (read-only).** (`lib/chat-folders.ts`, `GET/POST
+  /api/sessions/[id]/chat-folders`) the user can open up to ten folders to one chat. `read`,
+  `read_document`, `grep`, `find` and `ls` work there; `write` and `edit` do not. The list is a
+  `pi-web:chat-folders` entry (newest wins) that names its session, so a fork or a copy starts
+  without it. The policy reads it on every call, so a change needs no restart and a removal
+  counts for the next call. Adding is local-only, removing is not; nothing applies on a
+  network-exposed server. Refused: disk roots, the home folder and anything above it, the agent
+  directory, hidden folders in home, `~/Library` (cloud drives excepted) and `AppData`. pi's
+  `grep` searches hidden files, so a recursive search can show a login kept inside an added
+  folder; only opening such a file by path is refused. The UI is `ChatFolderRows` in the run
+  menu and `useChatFolders`; a refusal that adding a folder would fix starts with
+  `CHAT_FOLDER_BLOCK_MARKER`, and the page then offers it above the composer.
+- **`read_document`** (`lib/chat-document-tool.ts`) reads a PDF, Excel or Word file under the
+  same path rules as `read`, with the attachment parser, and keeps the copy and its full text in
+  the chat's `attachments/`. Project sessions do not get it.
+- **Compare real paths with `realPathOf()`**, never plain `realpathSync`: on macOS and Windows
+  the plain call keeps the caller's letter case, and `~/library` is then not `~/Library`.
 - **Legacy chats only: `save_to_downloads`.** (`lib/chat-downloads-tool.ts`) a bare file name
   written into Downloads without replacing anything, up to 8 MB; its result renders as a
   `SavedFileCard` (kept so old transcripts still show the card) with "Show in folder"

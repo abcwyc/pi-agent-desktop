@@ -48,8 +48,11 @@ import {
 import { sessionVisibleCounts } from "@/lib/scroll-memory";
 import { isImeComposing } from "@/lib/ime";
 import { useChatAccess } from "@/hooks/useChatAccess";
+import { isTauriDesktop, selectDirectoryNative } from "@/lib/desktop-native";
+import { useChatFolders } from "@/hooks/useChatFolders";
 import { ChatShellPrompt } from "./ChatShellPrompt";
-import { lastTurnHitChatShellBlock } from "@/lib/chat-shell-block";
+import { DirectoryPicker } from "./DirectoryPicker";
+import { lastTurnHitChatFolderBlock, lastTurnHitChatShellBlock } from "@/lib/chat-shell-block";
 import { assignMessageKeys, createMessageKeyTracker } from "@/lib/message-keys";
 import { visibleExtensionWidgets } from "@/lib/extension-widgets";
 
@@ -351,7 +354,7 @@ export function ChatWindow({ session, workspaceKind, searchTarget, onSearchTarge
     retryLoad,
     dismissModelScopeWarnings,
     handleRecallQueue,
-    handleBuiltinSlashCommand,
+    handleBuiltinSlashCommand, ensureNewSession,
     handleToolPresetChange, handleChatAccessRebuilt, handleThinkingLevelChange, handleSetDefaultModel, handleSetDefaultThinkingLevel, loadSlashCommands, scrollUserMsgToTop,
     loadContext, activeLeafId, scrollToBottom, scrollToMessage, resumeLiveFollow,
   } = useAgentSession({
@@ -384,6 +387,20 @@ export function ChatWindow({ session, workspaceKind, searchTarget, onSearchTarge
   // The model asked for a shell this chat does not have: offer the permission right here.
   const chatNeedsShell = Boolean(
     chatAccess?.state.available && !chatAccess.state.unlocked && !sessionBusy && lastTurnHitChatShellBlock(messages),
+  );
+  // The folders this chat may read. A chat that has not started gets its session with the first.
+  const [startedChat, setStartedChat] = useState<{ draftKey: string | null; id: string } | null>(null);
+  const chatFolderSessionId = session?.id ?? (startedChat?.draftKey === newSessionDraftKey ? startedChat?.id ?? null : null);
+  const ensureChatSession = useCallback(async () => {
+    const id = await ensureNewSession();
+    if (id) setStartedChat({ draftKey: newSessionDraftKey, id });
+    return id;
+  }, [ensureNewSession, newSessionDraftKey]);
+  const chatFolders = useChatFolders(chatFolderSessionId, chatOnly, ensureChatSession);
+  // Which "add folder" is choosing: the menu's, or the prompt's, which also asks the model to go on.
+  const [folderPicker, setFolderPicker] = useState<"menu" | "prompt" | null>(null);
+  const chatNeedsFolder = Boolean(
+    !chatNeedsShell && chatFolders?.canAdd && chatAccess && !chatAccess.state.unlocked && !sessionBusy && lastTurnHitChatFolderBlock(messages),
   );
   // The desktop window stays hidden until the conversation it opens on is
   // loaded (or its load failed and the error is what the user will see).
@@ -1192,6 +1209,32 @@ export function ChatWindow({ session, workspaceKind, searchTarget, onSearchTarge
     }));
   }, [messages.length, scrollContainerRef]);
 
+  const addChatFolder = async (path: string, from: "menu" | "prompt") => {
+    const added = await chatFolders?.add(path);
+    if (!added) return;
+    if ("error" in added) {
+      // The app's own dialog and the prompt show it themselves; the menu has closed.
+      if (from === "menu" && isTauriDesktop()) addNotice({ type: "error", message: added.error });
+      return;
+    }
+    setFolderPicker(null);
+    if (from === "prompt") void handleSend(t("chat.chatFolderPromptContinue", { name: added.name }));
+  };
+  // The system's dialog in the desktop app, the app's own in a browser.
+  const chooseChatFolder = async (from: "menu" | "prompt") => {
+    chatFolders?.clearError();
+    if (!isTauriDesktop()) {
+      setFolderPicker(from);
+      return;
+    }
+    try {
+      const path = await selectDirectoryNative(undefined, t("chat.chatFolderDialogTitle"));
+      if (path) await addChatFolder(path, from);
+    } catch (e) {
+      addNotice({ type: "error", message: e instanceof Error ? e.message : String(e) });
+    }
+  };
+
   const chatInputElement = (
     <ChatInput
       ref={chatInputRef}
@@ -1260,6 +1303,8 @@ export function ChatWindow({ session, workspaceKind, searchTarget, onSearchTarge
       chatOnly={chatOnly}
       chatAccess={chatAccess}
       onToggleChatUnlocked={handleToggleChatUnlocked}
+      chatFolders={chatFolders}
+      onAddChatFolder={() => void chooseChatFolder("menu")}
       onSessionStatsPanelOpen={onSessionStatsPanelOpen}
       contextUsage={contextUsage}
       sessionStats={sessionStats}
@@ -1844,6 +1889,22 @@ export function ChatWindow({ session, workspaceKind, searchTarget, onSearchTarge
                 if (ok) void handleSend(t("chat.chatShellPromptContinue"));
               });
             }}
+          />
+        )}
+        {chatNeedsFolder && chatFolders && (
+          <ChatShellPrompt
+            need="folder"
+            busy={chatFolders.busy}
+            error={folderPicker ? null : chatFolders.error}
+            onAllow={() => void chooseChatFolder("prompt")}
+          />
+        )}
+        {folderPicker && chatFolders && (
+          <DirectoryPicker
+            busy={chatFolders.busy}
+            error={chatFolders.error}
+            onCancel={() => { setFolderPicker(null); chatFolders.clearError(); }}
+            onSelect={(path) => void addChatFolder(path, folderPicker)}
           />
         )}
         {chatInputElement}

@@ -52,7 +52,7 @@ export function createChatDownloadsExtension(options: {
           const saved = saveDownload((options.downloadsDir ?? chatDownloadsDir)(), name.name, data);
           // So the chat can read it back, through realpath like every other grant.
           try {
-            options.grants.noteSaved(realpathSync(saved.path));
+            options.grants.noteSaved(realpathSync.native(saved.path));
           } catch {
             options.grants.noteSaved(saved.path);
           }
