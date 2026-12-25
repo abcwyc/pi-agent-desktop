@@ -29,7 +29,9 @@ function call(handler, method, body) {
   }));
 }
 
-const git = (cwd, ...args) => execFileSync("git", args, { cwd, encoding: "utf8", stdio: "pipe" }).trim();
+// Its own identity and no signing: a CI runner has no git config to commit with.
+const GIT_CONFIG = ["-c", "user.name=Test", "-c", "user.email=test@example.com", "-c", "commit.gpgsign=false"];
+const git = (cwd, ...args) => execFileSync("git", [...GIT_CONFIG, ...args], { cwd, encoding: "utf8", stdio: "pipe" }).trim();
 
 async function listing(cwd) {
   const response = await route.GET(new Request(`http://localhost/api/worktrees?cwd=${encodeURIComponent(cwd)}`));
@@ -53,9 +55,6 @@ async function tempRepo(t) {
   t.after(() => rm(parent, { recursive: true, force: true }));
   const repo = path.join(parent, "repo");
   execFileSync("git", ["init", "-q", "-b", "main", repo]);
-  git(repo, "config", "user.email", "test@example.com");
-  git(repo, "config", "user.name", "Test");
-  git(repo, "config", "commit.gpgsign", "false");
   await writeFile(path.join(repo, "README.md"), "hi\n");
   git(repo, "add", ".");
   git(repo, "commit", "-q", "-m", "init");
