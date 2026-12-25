@@ -108,13 +108,13 @@ const CHAT_PROMPT_FILES = `This is a general chat, not a project. You have no sh
 
 const CHAT_PROMPT_NO_FILES = `This is a general chat, not a project. You have no access of your own to the user's files and no shell. The user can attach images and files to a message; what they attach is included in the message itself. ${CHAT_PROMPT_TOOLS} When the task needs files or a shell, tell the user to open a project instead.`;
 
-const CHAT_PROMPT_FOLDER = `This is a general chat, not a project. This chat has a working folder of its own: relative paths start there, and you can read, write, edit, search and list files inside it. Keep what you create there and tell the user the file name so they can find it in the chat's folder. You have no shell and cannot read or change files outside that folder. The user can attach images and files to a message; what they attach is included in the message itself.`;
+const CHAT_PROMPT_FOLDER = `This is a general chat, not a project. This chat has a working folder of its own: relative paths start there, and you can read, write, edit, search and list files inside it. Keep what you create there and tell the user the file name so they can find it in the chat's folder. You have no shell and cannot read or change files outside that folder. The user can attach images and files to a message; what they attach is included in the message itself, and a long document only in part, with the path of its full text in this chat's folder.`;
 
 const CHAT_PROMPT_FOLDER_NAMED = ` You can also read (never change) a file elsewhere on the computer when the user writes its full path in their own message.`;
 
 const CHAT_PROMPT_FOLDER_END = ` When the task needs a shell or to change files outside the folder, tell the user they can let this chat use their computer from the chat's menu, or open a project.`;
 
-const CHAT_PROMPT_UNLOCKED = `This is a general chat, not a project, and the user has let it use their computer: you have a shell and can read and change files anywhere their account can. This chat's working folder is where new files go by default. Do only what the user asked, say what you changed, and ask before anything destructive or outside the working folder. The user can attach images and files to a message; what they attach is included in the message itself.`;
+const CHAT_PROMPT_UNLOCKED = `This is a general chat, not a project, and the user has let it use their computer: you have a shell and can read and change files anywhere their account can. This chat's working folder is where new files go by default. Do only what the user asked, say what you changed, and ask before anything destructive or outside the working folder. The user can attach images and files to a message; what they attach is included in the message itself, and a long document only in part, with the path of its full text in this chat's folder.`;
 
 export interface ChatPromptScope {
   /** The chat owns a folder (chats made after chats got folders). */
