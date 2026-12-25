@@ -106,6 +106,9 @@ jobs:
             echo "$d: $(ls "$d" | wc -l) entries"
           done
 
+      - name: Read Chinese PDF samples with the staged server
+        run: node scripts/verify-packaged-pdf.mjs
+
       - name: Look for junction loops in the profile
         shell: pwsh
         continue-on-error: true

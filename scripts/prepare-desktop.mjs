@@ -171,6 +171,22 @@ async function clearTracedBuildOutput() {
   console.log(`Cleared previous build output: ${removed.length} path(s)`);
 }
 
+/**
+ * Text extraction needs the parser, its worker and the CJK character maps: about
+ * 3 MB of the 37 MB package. No canvas either: `@napi-rs/canvas` only draws pages.
+ * `scripts/verify-packaged-pdf.mjs` reads Chinese samples with the result.
+ */
+async function stagePdfjs(stagedNodeModulesDir) {
+  const source = join(rootDir, "node_modules", "pdfjs-dist");
+  const destination = join(stagedNodeModulesDir, "pdfjs-dist");
+  await rm(destination, { recursive: true, force: true });
+  await mkdir(join(destination, "legacy", "build"), { recursive: true });
+  for (const file of ["package.json", "LICENSE", "legacy/build/pdf.min.mjs", "legacy/build/pdf.worker.min.mjs"]) {
+    await copyFile(join(source, file), join(destination, file));
+  }
+  await cp(join(source, "cmaps"), join(destination, "cmaps"), { recursive: true });
+}
+
 async function assembleServer() {
   await access(join(standaloneDir, "server.js"), constants.R_OK);
   await rm(serverResourcesDir, { recursive: true, force: true });
@@ -296,6 +312,8 @@ async function assembleServer() {
     sourceRoot: rootDir,
     stagedNodeModulesDir,
   });
+
+  await stagePdfjs(stagedNodeModulesDir);
 
   await copyFile(
     join(rootDir, "desktop", "server-launcher.cjs"),
