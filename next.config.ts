@@ -58,7 +58,14 @@ const nextConfig: NextConfig = {
   },
   experimental: {
     ...(isDesktopBuild
-      ? { webpackBuildWorker: true, webpackMemoryOptimizations: true }
+      ? {
+          webpackBuildWorker: true,
+          webpackMemoryOptimizations: true,
+          // Next would copy its prerendered pages into the build at runtime,
+          // inside the installed app: that breaks the macOS signature and
+          // outlives an overwrite install (#149). It keeps them in memory.
+          isrFlushToDisk: false,
+        }
       : {}),
     // proxy.ts matches /api/:path*, and Next buffers the request body whenever
     // a proxy is present, capped at 10 MB by default. The upload route accepts

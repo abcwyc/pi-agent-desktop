@@ -39,7 +39,7 @@ const rootDir = dirname(dirname(fileURLToPath(import.meta.url)));
 const resourcesDir = join(rootDir, "src-tauri", "resources");
 const serverDir = join(resourcesDir, "server");
 
-const NODE_CANDIDATES = [
+export const NODE_CANDIDATES = [
   join(resourcesDir, "Pi Agent Server.app", "Contents", "MacOS", "node"),
   join(resourcesDir, "node", "node"),
   join(resourcesDir, "node", "node.exe"),
@@ -53,7 +53,7 @@ function fail(message) {
   process.exitCode = 1;
 }
 
-function freePort() {
+export function freePort() {
   return new Promise((resolve, reject) => {
     const probe = createServer();
     probe.once("error", reject);
@@ -75,7 +75,7 @@ export function findKey(value, key) {
   return undefined;
 }
 
-async function waitForServer(baseUrl, child) {
+export async function waitForServer(baseUrl, child) {
   const deadline = Date.now() + STARTUP_TIMEOUT_MS;
   while (Date.now() < deadline) {
     if (child.exitCode !== null) throw new Error(`the server exited early (code ${child.exitCode})`);

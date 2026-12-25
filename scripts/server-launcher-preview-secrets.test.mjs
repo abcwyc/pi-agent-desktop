@@ -11,7 +11,8 @@ const rootDir = join(dirname(fileURLToPath(import.meta.url)), "..");
 // Next skips proxy.ts (password gate, Host/Origin checks) for requests whose
 // `x-prerender-revalidate` header equals the build's previewModeId, and the
 // packaged app ships that id in `.next-desktop/prerender-manifest.json`. The
-// launcher strips the header and rotates the secrets on every start.
+// launcher strips the header and gives Next fresh secrets on every start, without
+// touching the installed files.
 
 const SHIPPED = {
   previewModeId: "0".repeat(32),
@@ -43,35 +44,59 @@ function runLauncher(dir) {
   });
 }
 
-const exitServer = `process.exit(0);\n`;
+// Next's own readers, on the paths Next uses: loadManifest() and fs/promises.
+const readingServer = `
+const path = require("node:path");
+const { loadManifest } = require(${JSON.stringify(join(rootDir, "node_modules/next/dist/server/load-manifest.external.js"))});
+const promises = require("fs/promises");
+const manifestPath = path.join(__dirname, ".next-desktop", "prerender-manifest.json");
+const propsPath = path.join(__dirname, ".next-desktop", "server", "preview-props.json");
+(async () => {
+  const esm = await import("node:fs");
+  process.stdout.write(JSON.stringify({
+    manifest: loadManifest(manifestPath),
+    props: [
+      loadManifest(propsPath),
+      JSON.parse(await promises.readFile(propsPath, "utf8")),
+      JSON.parse(await promises.readFile(propsPath)),
+      JSON.parse(esm.readFileSync(propsPath, { encoding: "utf8" })),
+    ],
+    other: require("node:fs").readFileSync(path.join(__dirname, "other.txt"), "utf8"),
+  }));
+  process.exit(0);
+})();
+`;
 
-test("the launcher replaces the shipped preview secrets with fresh ones on every start", async (t) => {
+test("Next reads fresh preview secrets on every start and the installed files stay as shipped", async (t) => {
   const manifest = { version: 4, routes: { "/": {} }, preview: { ...SHIPPED } };
-  const dir = await stageLauncher(t, exitServer, manifest);
-  const manifestPath = join(dir, ".next-desktop", "prerender-manifest.json");
+  const dir = await stageLauncher(t, readingServer, manifest);
+  await writeFile(join(dir, "other.txt"), "kept");
+  const files = [join(dir, ".next-desktop", "prerender-manifest.json"), join(dir, ".next-desktop", "server", "preview-props.json")];
+  const shipped = await Promise.all(files.map((file) => readFile(file, "utf8")));
 
   const seen = [];
   for (let run = 0; run < 2; run += 1) {
     const result = runLauncher(dir);
     assert.equal(result.status, 0, result.stderr);
     assert.doesNotMatch(result.stderr, /could not rotate/);
-    const rotated = JSON.parse(await readFile(manifestPath, "utf8"));
-    assert.deepEqual(rotated.routes, manifest.routes, "the rest of the manifest is kept");
-    assert.equal(rotated.version, 4);
-    assert.match(rotated.preview.previewModeId, /^[0-9a-f]{32}$/);
-    assert.match(rotated.preview.previewModeSigningKey, /^[0-9a-f]{64}$/);
-    assert.match(rotated.preview.previewModeEncryptionKey, /^[0-9a-f]{64}$/);
-    for (const [key, shipped] of Object.entries(SHIPPED)) {
-      assert.notEqual(rotated.preview[key], shipped, `${key} is no longer the shipped value`);
+    // The launcher stamps each line with the time.
+    const read = JSON.parse(result.stdout.slice(result.stdout.indexOf("{")));
+    assert.deepEqual(read.manifest.routes, manifest.routes, "the rest of the manifest is kept");
+    assert.equal(read.manifest.version, 4);
+    assert.equal(read.other, "kept", "other files are read from disk");
+    const { preview } = read.manifest;
+    assert.match(preview.previewModeId, /^[0-9a-f]{32}$/);
+    assert.match(preview.previewModeSigningKey, /^[0-9a-f]{64}$/);
+    assert.match(preview.previewModeEncryptionKey, /^[0-9a-f]{64}$/);
+    for (const [key, value] of Object.entries(SHIPPED)) {
+      assert.notEqual(preview[key], value, `${key} is no longer the shipped value`);
     }
-    // The copy the running server reads (Next 16.4+) carries the same fresh secrets.
-    assert.deepEqual(
-      JSON.parse(await readFile(join(dir, ".next-desktop", "server", "preview-props.json"), "utf8")),
-      rotated.preview,
-    );
-    seen.push(rotated.preview.previewModeId);
+    // The copy the running server reads (Next 16.4+), whichever way it reads it.
+    for (const props of read.props) assert.deepEqual(props, preview);
+    seen.push(preview.previewModeId);
   }
   assert.notEqual(seen[0], seen[1], "each start gets its own id");
+  assert.deepEqual(await Promise.all(files.map((file) => readFile(file, "utf8"))), shipped);
 });
 
 test("the launcher strips the revalidate headers from every request, after the timing hook unwraps too", async (t) => {

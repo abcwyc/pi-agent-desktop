@@ -9,10 +9,10 @@
 ; the installer immediately writes a complete fresh tree over it.
 ;
 ; The same goes for the page cache (issue #149): the package ships no
-; server\route-cache, Next writes one at runtime from the build's prerendered
-; pages and reads it before them, so an upgrade would keep serving the old UI.
-; desktop-server.cjs repeats this check on start for installs made before the
-; hook existed.
+; server\route-cache, but versions up to 0.9.6 wrote one at runtime and Next reads
+; it before the build's own pages, so an upgrade would keep serving the old UI.
+; desktop-server.cjs repeats this on start for installs made before the hook
+; existed.
 !macro NSIS_HOOK_PREINSTALL
   RMDir /r "$INSTDIR\resources\server\node_modules"
   RMDir /r "$INSTDIR\resources\server\.next-desktop\server\route-cache"
