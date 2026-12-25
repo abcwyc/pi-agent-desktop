@@ -94,3 +94,41 @@ test("the shell prompt offers one button and shows an error", () => {
   assert.match(html, /role="alert"[^>]*>Send a message first/);
   assert.match(render(React.createElement(ChatShellPrompt, { busy: true, error: null, onAllow() {} })), /disabled/);
 });
+
+const folders = (extra = {}) => ({
+  folders: [
+    { path: "/home/me/Documents/Invoices", access: "read", name: "Invoices", status: "ok" },
+    { path: "/home/me/Contracts", access: "read", name: "Contracts", status: "missing" },
+  ],
+  canAdd: true, busy: false, error: null, add: async () => ({ name: "x" }), remove: async () => {}, clearError() {}, ...extra,
+});
+const rows = (state, extra) => render(React.createElement(ChatAccessRows, {
+  access: state && access(state), folders: folders(extra), onAddFolder() {}, onToggleUnlocked() {},
+}));
+
+test("the folders a chat can read are listed, with a way to remove each and to add one", () => {
+  const html = rows({});
+  assert.match(html, /Folders it can read/);
+  assert.match(html, /~\/Documents\/Invoices/);
+  assert.match(html, /aria-label="Remove Invoices"/);
+  assert.match(html, /data-warning="true">Not found/);
+  assert.match(html, /Add folder…/);
+  assert.match(html, /can read everything in them, but cannot change anything/);
+  // A chat that has not started offers them too.
+  assert.match(rows(null, { folders: [] }), /Add folder…/);
+});
+
+test("folders are not offered where they do nothing, and a phone can only remove", () => {
+  assert.doesNotMatch(rows({ unlocked: true }), /Folders it can read/);
+  assert.doesNotMatch(rows({ folder: null }), /Folders it can read/);
+  const phone = rows({}, { canAdd: false });
+  assert.match(phone, /Remove Invoices/);
+  assert.doesNotMatch(phone, /Add folder…/);
+  assert.doesNotMatch(rows({}, { canAdd: false, folders: [] }), /Folders it can read/);
+});
+
+test("the prompt for a closed folder offers to add one", () => {
+  const html = render(React.createElement(ChatShellPrompt, { need: "folder", busy: false, error: null, onAllow() {} }));
+  assert.match(html, /needs files outside the chat&#x27;s folder/);
+  assert.match(html, />Add folder…</);
+});

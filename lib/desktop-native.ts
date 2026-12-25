@@ -106,7 +106,7 @@ async function readResponseBytesWithinLimit(
 }
 
 /** Native folder-selection dialog (desktop shell only). Resolves null when cancelled. */
-export async function selectDirectoryNative(defaultPath?: string): Promise<string | null> {
+export async function selectDirectoryNative(defaultPath?: string, title = "Select project folder"): Promise<string | null> {
   if (!isTauriDesktop()) {
     throw new Error("Native directory selection is only available in the desktop app.");
   }
@@ -115,7 +115,7 @@ export async function selectDirectoryNative(defaultPath?: string): Promise<strin
     directory: true,
     multiple: false,
     defaultPath,
-    title: "Select project folder",
+    title,
   });
   return typeof selection === "string" ? selection : null;
 }

@@ -40,6 +40,12 @@ const answer = (context) => {
   const text = lastUserText(context);
   const fullText = /\\[Full text: ([^;\\]]+)/.exec(text)?.[1];
   const last = context.messages.at(-1);
+  // "List folder <base64 path>": encoded, because a path in a user's message may be read anyway.
+  const folder = /List folder (\\S+)/.exec(text)?.[1];
+  if (folder && last.role === "user") {
+    return fauxAssistantMessage([fauxToolCall("ls", { path: Buffer.from(folder, "base64").toString() })], { stopReason: "toolUse" });
+  }
+  if (folder) return fauxAssistantMessage("E2E listed: " + last.content.map((block) => block.text ?? "").join("").slice(0, 200));
   if (fullText && last.role === "toolResult") {
     const read = last.content.map((block) => block.type === "text" ? block.text : "").join("").trim();
     return fauxAssistantMessage(${JSON.stringify(FULL_TEXT_REPLY)} + " " + read.slice(-200));

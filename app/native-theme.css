@@ -12183,3 +12183,104 @@ html.dark .artifacts-thumb[data-tone="data"] { --tone: #4fc1d6; }
 }
 /* The file panel toggle follows: the first of the two does the pushing. */
 .terminal-toggle ~ .main-file-toggle { margin-left: 0; }
+
+/* Folders a chat may read, in the composer's run menu. */
+.composer-run-menu:has(.chat-folder-rows) {
+  width: min(380px, calc(100vw - 40px));
+}
+
+.chat-folder-rows {
+  /* A long name or path is cut, not allowed to widen the menu. */
+  contain: inline-size;
+}
+
+.chat-folder-rows:not(:last-child) {
+  margin-bottom: 5px;
+  padding-bottom: 3px;
+  border-bottom: var(--hairline) solid var(--separator);
+}
+
+.chat-folder-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  padding: 3px 4px 3px 9px;
+  border-radius: var(--radius-sm);
+  color: var(--text-muted);
+  font-size: var(--fs-small);
+}
+
+.chat-folder-row > svg {
+  flex: 0 0 auto;
+}
+
+.chat-folder-name,
+.chat-folder-path {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.chat-folder-name {
+  flex: 1 1 auto;
+  min-width: 0;
+  color: var(--text);
+}
+
+.chat-folder-path {
+  flex: 0 100 auto;
+  min-width: 0;
+  max-width: 190px;
+  color: var(--text-dim);
+  font-size: var(--fs-micro);
+}
+
+.chat-folder-path[data-warning] {
+  flex-shrink: 0;
+  color: var(--warning);
+}
+
+.app-menu .chat-folder-remove[role="menuitem"] {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--text-dim);
+  cursor: pointer;
+}
+
+.app-menu .chat-folder-remove[role="menuitem"]:hover:not(:disabled) {
+  background: var(--bg-hover);
+  color: var(--text);
+}
+
+.chat-folder-remove:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+.chat-folder-note {
+  padding: 2px 9px 6px;
+  color: var(--text-dim);
+  font-size: var(--fs-micro);
+  line-height: 1.45;
+  white-space: normal;
+}
+
+.chat-folder-note[data-error] {
+  color: var(--danger);
+}
+
+@media (pointer: coarse) {
+  .app-menu .chat-folder-remove[role="menuitem"] {
+    width: 44px;
+    height: 44px;
+  }
+}

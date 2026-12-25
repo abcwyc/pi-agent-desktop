@@ -136,18 +136,26 @@ export function claimChatDocuments(folder: string, message: string, agentDir = g
   for (const file of splitAttachedFiles(message).files) {
     const key = chatDocumentKey(file.text);
     if (!key) continue;
-    const attachments = join(folder, ATTACHMENTS_DIRNAME);
-    const target = join(attachments, key);
-    if (existsSync(target)) continue;
-    const staged = join(chatDocumentStagingDir(agentDir), key);
-    if (!existsSync(staged)) throw new Error(`"${file.name}" is no longer available. Remove it and attach the file again.`);
-    mkdirSync(attachments, { recursive: true });
-    const partial = join(attachments, `.${key}-${randomUUID()}`);
-    try {
-      cpSync(staged, partial, { recursive: true });
-      renameSync(partial, target);
-    } finally {
-      rmSync(partial, { recursive: true, force: true });
+    if (!keepChatDocument(folder, key, agentDir)) {
+      throw new Error(`"${file.name}" is no longer available. Remove it and attach the file again.`);
     }
   }
+}
+
+/** Copy one staged document into the chat's folder, unless it is there; false when the stage no longer has it. */
+export function keepChatDocument(folder: string, key: string, agentDir = getAgentDir()): boolean {
+  const attachments = join(folder, ATTACHMENTS_DIRNAME);
+  const target = join(attachments, key);
+  if (existsSync(target)) return true;
+  const staged = join(chatDocumentStagingDir(agentDir), key);
+  if (!existsSync(staged)) return false;
+  mkdirSync(attachments, { recursive: true });
+  const partial = join(attachments, `.${key}-${randomUUID()}`);
+  try {
+    cpSync(staged, partial, { recursive: true });
+    renameSync(partial, target);
+  } finally {
+    rmSync(partial, { recursive: true, force: true });
+  }
+  return true;
 }
