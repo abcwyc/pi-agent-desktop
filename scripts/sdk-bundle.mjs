@@ -6,7 +6,8 @@
 // it opens, which is most of the tens of seconds in #299.
 //
 // The staged package keeps only what still loads by file path:
-//  - `bundle/`: the SDK itself, its chunks and its worker files.
+//  - `bundle/`: the SDK itself, its chunks and its worker files, and the CLI
+//    lib/session-export.ts runs to export a session as HTML.
 //  - `modes/interactive/theme` and `core/export-html`: getThemesDir() and
 //    getExportTemplateDir() read them from `dist/` even in the bundle, and
 //    lib/extension-ui-theme.ts imports theme/system-theme.js.
@@ -31,8 +32,9 @@ export const SDK_BUNDLE_KEEP = [
   "extensions/llama",
 ];
 
-/** Files pi-web imports by path from a bundled SDK; their relative imports must survive the prune. */
+/** Files pi-web imports or runs by path from a bundled SDK; their relative imports must survive the prune. */
 export const SDK_BUNDLE_PATH_ENTRIES = [
+  "bundle/cli.js",
   "extensions/llama/provider.js",
   "modes/interactive/theme/system-theme.js",
 ];
