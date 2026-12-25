@@ -1,3 +1,7 @@
+// Imported statically: loaded on the first click, this chunk waited behind the
+// packaged server's busy start, and copy did nothing for up to half a minute (#373).
+import { writeText } from "@tauri-apps/plugin-clipboard-manager";
+
 import { isTauriDesktop } from "@/lib/desktop-updater";
 
 async function copyWithExecCommand(text: string): Promise<void> {
@@ -7,6 +11,7 @@ async function copyWithExecCommand(text: string): Promise<void> {
   ta.style.position = "fixed";
   ta.style.opacity = "0";
   document.body.appendChild(ta);
+  ta.focus();
   ta.select();
   const ok = document.execCommand("copy");
   document.body.removeChild(ta);
@@ -17,7 +22,6 @@ async function copyWithExecCommand(text: string): Promise<void> {
 export async function copyText(text: string): Promise<void> {
   if (isTauriDesktop()) {
     try {
-      const { writeText } = await import("@tauri-apps/plugin-clipboard-manager");
       await writeText(text);
       return;
     } catch {
