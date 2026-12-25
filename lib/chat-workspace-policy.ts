@@ -1,11 +1,13 @@
-import { existsSync, realpathSync } from "node:fs";
-import { basename, dirname, isAbsolute, join, relative, sep } from "node:path";
+import { existsSync } from "node:fs";
+import { basename, dirname, isAbsolute, join } from "node:path";
 import type { InlineExtension, LoadExtensionsResult } from "@earendil-works/pi-coding-agent";
 import { isMcpTool } from "./mcp-read-only-policy";
-import { isSensitivePath, type ChatFileGrants } from "./chat-file-access";
+import { isPathInside, isSensitivePath, realPathOf, type ChatFileGrants } from "./chat-file-access";
+import { READ_DOCUMENT_TOOL_NAME } from "./chat-document-tool";
+import { chatFoldersSection } from "./chat-folders";
 import { SAVE_TO_DOWNLOADS_TOOL_NAME } from "./chat-downloads-tool";
 import { resolvePiToolPath } from "./pi-tool-path";
-import { CHAT_SHELL_BLOCK_MARKER } from "./chat-shell-block";
+import { CHAT_FOLDER_BLOCK_MARKER, CHAT_SHELL_BLOCK_MARKER } from "./chat-shell-block";
 
 /**
  * What a chat (the non-project workspace) may and may not do.
@@ -17,7 +19,8 @@ import { CHAT_SHELL_BLOCK_MARKER } from "./chat-shell-block";
  * - A chat made after chats got folders (`folder`) owns a folder; `read`, `write`, `edit`,
  *   `grep`, `find` and `ls` work inside that folder and nowhere else. `read` also opens
  *   skill files and files the user named by full path in their own message (never to
- *   write). MCP tools run only when their server marks them read-only.
+ *   write), and every file tool that only reads opens the folders the user added to the
+ *   chat (lib/chat-folders.ts). MCP tools run only when their server marks them read-only.
  * - A legacy chat (the old shared cwd, no folder) keeps its original policy: `read` for
  *   skills and named files, `save_to_downloads` as its one write, no other coding tool.
  * - `bash` and `powershell` are blocked in both, unless the user unlocked the chat
@@ -71,6 +74,7 @@ export const CHAT_DEFAULT_TOOL_NAMES: readonly string[] = [
 /** The default loadout of a chat with a folder: the file tools replace `save_to_downloads`. */
 export const CHAT_FOLDER_DEFAULT_TOOL_NAMES: readonly string[] = [
   ...CHAT_FOLDER_TOOL_NAMES,
+  READ_DOCUMENT_TOOL_NAME,
   ...CHAT_DEFAULT_TOOL_NAMES.filter((name) => name !== CHAT_READ_TOOL_NAME && name !== SAVE_TO_DOWNLOADS_TOOL_NAME),
 ];
 const CHAT_ALLOWED_TOOL_NAMES: ReadonlySet<string> = new Set(CHAT_DEFAULT_TOOL_NAMES);
@@ -108,11 +112,11 @@ const CHAT_PROMPT_FILES = `This is a general chat, not a project. You have no sh
 
 const CHAT_PROMPT_NO_FILES = `This is a general chat, not a project. You have no access of your own to the user's files and no shell. The user can attach images and files to a message; what they attach is included in the message itself. ${CHAT_PROMPT_TOOLS} When the task needs files or a shell, tell the user to open a project instead.`;
 
-const CHAT_PROMPT_FOLDER = `This is a general chat, not a project. This chat has a working folder of its own: relative paths start there, and you can read, write, edit, search and list files inside it. Keep what you create there and tell the user the file name so they can find it in the chat's folder. You have no shell and cannot read or change files outside that folder. The user can attach images and files to a message; what they attach is included in the message itself, and a long document only in part, with the path of its full text in this chat's folder.`;
+const CHAT_PROMPT_FOLDER = `This is a general chat, not a project. This chat has a working folder of its own: relative paths start there, and you can read, write, edit, search and list files inside it. Keep what you create there and tell the user the file name so they can find it in the chat's folder. You have no shell, cannot change files outside that folder, and cannot read them unless the user opened a folder to this chat (those are listed below when there are any). The user can attach images and files to a message; what they attach is included in the message itself, and a long document only in part, with the path of its full text in this chat's folder.`;
 
 const CHAT_PROMPT_FOLDER_NAMED = ` You can also read (never change) a file elsewhere on the computer when the user writes its full path in their own message.`;
 
-const CHAT_PROMPT_FOLDER_END = ` When the task needs a shell or to change files outside the folder, tell the user they can let this chat use their computer from the chat's menu, or open a project.`;
+const CHAT_PROMPT_FOLDER_END = ` When the task needs to read a folder you cannot open, tell the user they can add it to this chat from the chat's menu. When it needs a shell or to change files outside the folder, tell them they can let this chat use their computer from the chat's menu, or open a project.`;
 
 const CHAT_PROMPT_UNLOCKED = `This is a general chat, not a project, and the user has let it use their computer: you have a shell and can read and change files anywhere their account can. This chat's working folder is where new files go by default. Do only what the user asked, say what you changed, and ask before anything destructive or outside the working folder. The user can attach images and files to a message; what they attach is included in the message itself, and a long document only in part, with the path of its full text in this chat's folder.`;
 
@@ -152,7 +156,7 @@ export function skillReadRoots(
   const directories = new Set<string>();
   const files = new Set<string>();
   for (const skill of skills) {
-    const real = safeRealpath(skill.filePath);
+    const real = realPathOf(skill.filePath);
     if (!real) continue;
     if (basename(skill.filePath).toLowerCase() === "skill.md") {
       directories.add(dirname(real));
@@ -161,19 +165,6 @@ export function skillReadRoots(
     }
   }
   return { directories: [...directories], files: [...files] };
-}
-
-function safeRealpath(path: string): string | null {
-  try {
-    return realpathSync(path);
-  } catch {
-    return null;
-  }
-}
-
-function isInside(root: string, target: string): boolean {
-  const rel = relative(root, target);
-  return rel === "" || (!rel.startsWith("..") && !isAbsolute(rel) && !rel.startsWith(`..${sep}`));
 }
 
 /**
@@ -191,7 +182,7 @@ function resolveThroughSymlinks(absolute: string): string {
     missing.unshift(basename(current));
     current = parent;
   }
-  const real = safeRealpath(current) ?? current;
+  const real = realPathOf(current) ?? current;
   return missing.length ? join(real, ...missing) : real;
 }
 
@@ -200,17 +191,39 @@ export function isInsideChatFolder(rawPath: unknown, folder: string, mode: "writ
   if (typeof rawPath !== "string" || !rawPath.trim()) return false;
   const target = resolvePiToolPath(rawPath, folder, mode);
   if (!target) return false;
-  const realFolder = safeRealpath(folder) ?? folder;
-  return isInside(realFolder, resolveThroughSymlinks(target));
+  const realFolder = realPathOf(folder) ?? folder;
+  return isPathInside(realFolder, resolveThroughSymlinks(target));
+}
+
+/**
+ * Whether a tool that only reads may open `rawPath` through a folder the user added:
+ * `"sensitive"` for a login kept in it. `folders` are real paths, already checked.
+ */
+function addedFolderAccess(rawPath: unknown, cwd: string, folders: readonly string[]): "allowed" | "sensitive" | null {
+  if (folders.length === 0 || typeof rawPath !== "string" || !rawPath.trim()) return null;
+  const target = resolvePiToolPath(rawPath, cwd, "existing");
+  if (!target) return null;
+  const real = resolveThroughSymlinks(target);
+  if (!folders.some((folder) => isPathInside(folder, real))) return null;
+  return isSensitivePath(real) ? "sensitive" : "allowed";
 }
 
 const FOLDER_ONLY_REFUSAL = (toolName: string): string =>
-  `"${toolName}" only works inside this chat's own folder. Give a path in the folder (relative paths start there), or let this chat use the computer from the chat's menu, or open a project.`;
+  `"${toolName}" only works inside this chat's own folder. Give a path in the folder (relative paths start there). The user can let this chat use the computer from the chat's menu, or open a project.`;
+
+const READ_ONLY_FOLDER_REFUSAL = (toolName: string): string =>
+  `"${toolName}" cannot change this folder: the user opened it to this chat for reading only. Write the result in this chat's own folder instead.`;
+
+const SEARCH_REFUSAL = (toolName: string): string =>
+  `"${toolName}" only works inside this chat's own folder and the folders the user added to this chat. The user can add a folder from the chat's menu.`;
+
+const SENSITIVE_REFUSAL = "Credentials and keys (such as ~/.ssh and Pi's own settings) are never readable in a chat, even when named.";
 
 /**
  * Why a chat with a folder may not run this file tool with these arguments, or null. `write`,
  * `edit`, `ls`, `find` and `grep` stay inside the folder; `read` additionally opens skill
- * files and files the user named (see `chatReadBlockReason`).
+ * files and files the user named (see `chatReadBlockReason`). `addedFolders` widens the
+ * tools that only read, never `write` and `edit`.
  */
 export function chatFolderToolBlockReason(
   toolName: string,
@@ -218,25 +231,31 @@ export function chatFolderToolBlockReason(
   folder: string,
   skills: readonly { filePath: string; baseDir?: string }[],
   grants?: ChatFileGrants,
+  addedFolders: readonly string[] = [],
 ): string | null {
   const args = (input && typeof input === "object" ? input : {}) as Record<string, unknown>;
-  if (toolName === "read") {
+  if (toolName === "read" || toolName === READ_DOCUMENT_TOOL_NAME) {
     if (isInsideChatFolder(args.path, folder)) return null;
+    const added = addedFolderAccess(args.path, folder, addedFolders);
+    if (added) return added === "allowed" ? null : SENSITIVE_REFUSAL;
     return chatReadBlockReason(args.path, folder, skills, grants, true);
   }
   if (toolName === "write" || toolName === "edit") {
-    return isInsideChatFolder(args.path, folder, toolName === "write" ? "write" : "existing")
-      ? null
-      : FOLDER_ONLY_REFUSAL(toolName);
+    if (isInsideChatFolder(args.path, folder, toolName === "write" ? "write" : "existing")) return null;
+    return addedFolderAccess(args.path, folder, addedFolders) ? READ_ONLY_FOLDER_REFUSAL(toolName) : FOLDER_ONLY_REFUSAL(toolName);
   }
   if (toolName === "ls" || toolName === "find" || toolName === "grep") {
-    if (args.path !== undefined && !isInsideChatFolder(args.path, folder)) return FOLDER_ONLY_REFUSAL(toolName);
+    if (args.path !== undefined && !isInsideChatFolder(args.path, folder)) {
+      const added = addedFolderAccess(args.path, folder, addedFolders);
+      if (added === "sensitive") return SENSITIVE_REFUSAL;
+      if (!added) return `${CHAT_FOLDER_BLOCK_MARKER} ${SEARCH_REFUSAL(toolName)}`;
+    }
     // A glob that starts at the root or climbs out would look beyond the searched folder.
     const globs = [toolName === "find" ? args.pattern : undefined, toolName === "grep" ? args.glob : undefined];
     for (const glob of globs) {
       if (typeof glob !== "string") continue;
       if (isAbsolute(glob) || /^[A-Za-z]:[\\/]/.test(glob) || glob.startsWith("~") || glob.split(/[\\/]/).includes("..")) {
-        return FOLDER_ONLY_REFUSAL(toolName);
+        return SEARCH_REFUSAL(toolName);
       }
     }
   }
@@ -256,20 +275,20 @@ export function chatReadBlockReason(
   hasFolder = false,
 ): string | null {
   const refusal = hasFolder
-    ? "Chats can read files in their own folder, skill files, and files the user named by full path in their own message. Ask the user to give the file's full path or attach it, or let this chat use the computer, or open a project."
+    ? `${CHAT_FOLDER_BLOCK_MARKER} Chats can read files in their own folder, skill files, and files the user named by full path in their own message, and in folders the user added to the chat. Ask the user to give the file's full path, attach it, or add its folder from the chat's menu.`
     : grants
     ? "Chats can read skill files, files you saved, and files the user named by full path in their own message. Ask the user to give the file's full path or attach it, or open a project to read files."
     : "Chats can only read skill files. Ask the user to attach the file to the message, or open a project to read files.";
   if (typeof rawPath !== "string" || !rawPath.trim()) return refusal;
   const target = resolvePiToolPath(rawPath, cwd, "existing");
-  const real = target && safeRealpath(target);
+  const real = target && realPathOf(target);
   if (!real) return refusal;
   if (grants && isSensitivePath(real)) {
-    return "Credentials and keys (such as ~/.ssh and Pi's own settings) are never readable in a chat, even when named.";
+    return SENSITIVE_REFUSAL;
   }
   const roots = skillReadRoots(skills);
   if (roots.files.includes(real)) return null;
-  if (roots.directories.some((root) => isInside(root, real))) return null;
+  if (roots.directories.some((root) => isPathInside(root, real))) return null;
   if (grants?.allows(real, cwd)) return null;
   return refusal;
 }
@@ -334,6 +353,8 @@ export function createChatWorkspaceExtension(options: {
   grants?: ChatFileGrants;
   /** The chat owns a folder (its cwd): file tools work inside it, only the shell is blocked. */
   folder?: boolean;
+  /** Folders the user opened to this chat, read on every run and call so that removing one applies at once. */
+  getAddedFolders?: () => readonly string[];
   /** The user let this chat use their computer: keep the chat prompt, lift every tool limit. */
   unrestricted?: boolean;
 }): InlineExtension {
@@ -361,6 +382,9 @@ export function createChatWorkspaceExtension(options: {
         const instructions = options.getInstructions?.();
         if (instructions) event.systemPromptOptions.sections.instructions = instructions;
         else delete event.systemPromptOptions.sections.instructions;
+        const folders = hasFolder && !options.unrestricted ? chatFoldersSection(options.getAddedFolders?.() ?? []) : undefined;
+        if (folders) event.systemPromptOptions.sections.folders = folders;
+        else delete event.systemPromptOptions.sections.folders;
         // Pi appends the working directory to every prompt: a chat with a folder names it,
         // the legacy shared cwd is not worth naming.
         event.systemPromptOptions.cwd = hasFolder ? options.getCwd() : "(none)";
@@ -394,6 +418,7 @@ export function createChatWorkspaceExtension(options: {
             options.getCwd(),
             options.getSkills(),
             options.grants,
+            options.getAddedFolders?.() ?? [],
           );
           if (reason) return { block: true, reason };
         } else if (event.toolName === CHAT_READ_TOOL_NAME) {

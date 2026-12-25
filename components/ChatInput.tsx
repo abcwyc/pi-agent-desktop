@@ -60,6 +60,7 @@ import { chatDocumentInfo, chatDocumentKind, readChatDocument } from "@/lib/chat
 import { AttachmentIcon, DocumentMeta } from "./DocumentAttachment";
 import { ChatAccessRows } from "./ChatAccessRows";
 import type { ChatAccessControls } from "@/hooks/useChatAccess";
+import type { ChatFoldersControls } from "@/hooks/useChatFolders";
 import { ComposerProjectChip, getProjectLabel } from "./ComposerProjectChip";
 import { ComposerOutbox, type ComposerQueueAction } from "./ComposerOutbox";
 import { useSessionMentionPalette } from "@/hooks/useSessionMentionPalette";
@@ -167,6 +168,9 @@ interface Props {
   chatOnly?: boolean;
   /** A chat's folder and computer access (null while unknown or for a legacy chat). */
   chatAccess?: ChatAccessControls | null;
+  /** The folders the chat may read (null while unknown). */
+  chatFolders?: ChatFoldersControls | null;
+  onAddChatFolder?: () => void;
   /** The user flipped "let this chat use my computer"; the parent confirms and applies it. */
   onToggleChatUnlocked?: (nextUnlocked: boolean) => void;
   /** Project root shown in the composer so the session context is always visible. */
@@ -873,6 +877,8 @@ export const ChatInput = forwardRef<ChatInputHandle, Props>(function ChatInput({
   cwd,
   chatOnly = false,
   chatAccess = null,
+  chatFolders = null,
+  onAddChatFolder,
   onToggleChatUnlocked,
   projectPath,
   onSelectProject,
@@ -2340,6 +2346,7 @@ export const ChatInput = forwardRef<ChatInputHandle, Props>(function ChatInput({
   const rawToolPresetLabel = Object.entries(TOOL_PRESET_MAP).find(([, v]) => v === (toolPreset ?? "configured"))?.[0] ?? "configured";
   // A chat (no folder) and the "Chat only" tool preset of a project are different things.
   const chatUnlocked = chatOnly && Boolean(chatAccess?.state.unlocked);
+  const chatFolderCount = chatOnly && !chatUnlocked ? chatFolders?.folders.length ?? 0 : 0;
   const toolPresetLabel = chatOnly
     ? t(chatUnlocked ? "chat.chatUnlocked" : "chat.chatWorkspace")
     : t(`chat.toolPresetName.${rawToolPresetLabel}`);
@@ -2349,6 +2356,7 @@ export const ChatInput = forwardRef<ChatInputHandle, Props>(function ChatInput({
     onThinkingLevelChange ? thinkingDisplayLabel : null,
     chatOnly ? t(chatUnlocked ? "chat.chatUnlocked" : "chat.chatWorkspace") : null,
     !onThinkingLevelChange && chatOnly ? toolPresetLabel : null,
+    chatFolderCount > 0 ? t(chatFolderCount === 1 ? "chat.chatFolderCountOne" : "chat.chatFolderCount", { count: chatFolderCount }) : null,
   ].filter(Boolean).join(" · ");
   const runSettingsTitle = [
     onThinkingLevelChange
@@ -3339,7 +3347,7 @@ export const ChatInput = forwardRef<ChatInputHandle, Props>(function ChatInput({
             }}>
             {/* Keep reasoning and Config as separate, consistent option menus. */}
             {(onThinkingLevelChange || chatOnly) && (
-              <div ref={thinkingDropdownRef} style={{ position: "relative" }}>
+              <div ref={thinkingDropdownRef} style={{ position: chatOnly && isNarrow ? "static" : "relative" }}>
                 <button
                   className="native-toolbar-button"
                   onClick={() => setThinkingDropdownOpen((v) => !v)}
@@ -3374,7 +3382,8 @@ export const ChatInput = forwardRef<ChatInputHandle, Props>(function ChatInput({
                   <div className="native-popover app-menu composer-run-menu" role="listbox" style={{
                     position: "absolute",
                     bottom: "calc(100% + 6px)",
-                    ...(isMobile ? { left: 0 } : { right: 0 }),
+                    // A chat's menu is wide: on a phone it lines up with the whole strip of controls.
+                    ...(chatOnly && isNarrow ? { right: 0 } : isMobile ? { left: 0 } : { right: 0 }),
                     zIndex: 100,
                     overflow: "hidden", minWidth: 240,
                     maxHeight: maxH, display: "flex", flexDirection: "column",
@@ -3437,6 +3446,11 @@ export const ChatInput = forwardRef<ChatInputHandle, Props>(function ChatInput({
                         </div>
                         <ChatAccessRows
                           access={chatAccess}
+                          folders={chatFolders}
+                          onAddFolder={onAddChatFolder && (() => {
+                            setThinkingDropdownOpen(false);
+                            onAddChatFolder();
+                          })}
                           onToggleUnlocked={(next) => {
                             setThinkingDropdownOpen(false);
                             onToggleChatUnlocked?.(next);

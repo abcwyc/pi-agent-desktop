@@ -113,6 +113,16 @@ import {
   isChatWorkspacePath,
 } from "./chat-workspace";
 import { appendChatUnlock, readChatUnlocked } from "./chat-unlock";
+import {
+  appendChatFolders,
+  changeChatFolders,
+  readChatFolders,
+  usableChatFolders,
+  type ChatFolderChange,
+  type ChatFolderChangeError,
+  type ChatFolderGrant,
+} from "./chat-folders";
+import { createChatDocumentExtension } from "./chat-document-tool";
 import { saveAttachedFilesToFolder } from "./chat-attachment-files";
 import { claimChatDocuments } from "./chat-document-store";
 import { splitAttachedFiles } from "./chat-attachments";
@@ -3753,6 +3763,38 @@ export async function setRpcChatUnlock(
   return { session: started.session, sessionId: started.realSessionId, recreated: true };
 }
 
+/**
+ * Add or remove a folder the chat may read. Nothing restarts: the policy reads the list from
+ * the session on every call, so this also works, and counts, while the chat is running.
+ */
+export async function changeRpcChatFolders(
+  sessionId: string,
+  sessionFile: string | undefined,
+  change: ChatFolderChange,
+): Promise<{ ok: true; folders: ChatFolderGrant[] } | { ok: false; reason: ChatFolderChangeError }> {
+  if (change.action === "add" && isNetworkExposedServer()) {
+    throw new Error("A chat cannot read folders on this computer while the server is open to other machines.");
+  }
+  const live = getRpcSession(sessionId);
+  if (!live?.isAlive()) {
+    const pending = closingRpcSessionWait(sessionId) ?? getLocks().get(sessionId);
+    if (pending) {
+      await pending.catch(() => undefined);
+      return changeRpcChatFolders(sessionId, sessionFile, change);
+    }
+    if (!sessionFile || !existsSync(sessionFile)) throw new Error("Session not found");
+  }
+  const manager = live?.isAlive() ? live.inner.sessionManager : SessionManager.open(sessionFile!, undefined);
+  if (!isChatFolderPath(manager.getCwd())) throw new Error("Only a chat with its own folder can be given folders.");
+  const current = readChatFolders(manager.getEntries() as unknown as SessionEntry[], manager.getSessionId());
+  const result = changeChatFolders(current, change);
+  if (result.ok && result.folders.length !== current.length) {
+    appendChatFolders(manager as SessionManager, result.folders);
+    invalidateSessionListCache();
+  }
+  return result;
+}
+
 function runtimeMessageText(entry: SessionMessageEntry): string {
   if (entry.message.role === "bashExecution") return "";
   const content = entry.message.content;
@@ -4360,11 +4402,16 @@ async function startUnlockedRpcSession(
                 ...(chatGrants && !chatFolder
                   ? [createChatDownloadsExtension({ grants: chatGrants })]
                   : []),
+                ...(chatFolder ? [createChatDocumentExtension({ folder: sessionCwd })] : []),
                 createChatWorkspaceExtension({
                   getSkills: () => chatSessionRef.current?.resourceLoader.getSkills().skills ?? [],
                   getCwd: () => sessionCwd,
                   getInstructions: () => chatInstructionsSection(readChatSettings()),
                   getExtraTools: () => readChatSettings().allowedTools,
+                  // From the live log, so a folder added or removed mid-run counts for the next call.
+                  getAddedFolders: () => !isNetworkExposedServer()
+                    ? usableChatFolders(sessionManager.getEntries() as unknown as SessionEntry[], sessionManager.getSessionId())
+                    : [],
                   folder: chatFolder,
                   unrestricted: chatUnlocked,
                   ...(chatGrants ? { grants: chatGrants } : {}),

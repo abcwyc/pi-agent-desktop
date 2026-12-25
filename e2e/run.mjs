@@ -18,6 +18,7 @@ import { checkMissingWorkspace, MISSING_WORKSPACE, missingWorkspaceReply } from 
 import { checkCodeBackground } from "./code-background.mjs";
 import { checkSendReply } from "./send-reply.mjs";
 import { checkChatDocuments } from "./chat-documents.mjs";
+import { checkChatFolders } from "./chat-folders.mjs";
 import { checkThemes } from "./themes.mjs";
 import { checkKeyboardMenus } from "./keyboard-menus.mjs";
 import { checkLoginPage } from "./login-page.mjs";
@@ -586,6 +587,7 @@ try {
   if (mode === "start" && !stagedServer) await checkLoginPage(browser, { root, env: serverEnv });
   await checkSendReply(browser, base, { agentDir, cwd: project });
   await checkChatDocuments(browser, base, { agentDir, artifacts });
+  await checkChatFolders(browser, base, { agentDir, artifacts, home: serverEnv.HOME });
 } catch (error) {
   console.error(error);
   process.exitCode = 1;

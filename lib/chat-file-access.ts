@@ -75,14 +75,20 @@ function userPath(value: string, cwd: string): string {
   return isAbsolute(next) ? resolve(next) : resolve(cwd, next);
 }
 
-function isInside(root: string, target: string): boolean {
+/** Whether `target` is `root` or something in it; both real paths. */
+export function isPathInside(root: string, target: string): boolean {
   const rel = relative(root, target);
-  return rel === "" || (!rel.startsWith("..") && !isAbsolute(rel));
+  return rel === "" || (rel !== ".." && !rel.startsWith(`..${sep}`) && !isAbsolute(rel));
 }
 
-function safeRealpath(path: string): string | null {
+/**
+ * The real path, spelled as the disk spells it, or null. The native call matters: on macOS
+ * and Windows the plain one keeps the caller's letter case, so `~/.SSH` would pass for a
+ * folder other than `~/.ssh`.
+ */
+export function realPathOf(path: string): string | null {
   try {
-    return realpathSync(path);
+    return realpathSync.native(path);
   } catch {
     return null;
   }
@@ -97,19 +103,19 @@ const SECRET_FILE_NAMES = new Set([".netrc", ".npmrc", ".pypirc", ".git-credenti
  * somewhere should not hand over a login.
  */
 export function isSensitivePath(realPath: string): boolean {
-  const home = safeRealpath(userHome()) ?? userHome();
-  if (SECRET_HOME_DIRS.some((dir) => isInside(join(home, dir), realPath))) return true;
+  const home = realPathOf(userHome()) ?? userHome();
+  if (SECRET_HOME_DIRS.some((dir) => isPathInside(join(home, dir), realPath))) return true;
   if (SECRET_FILE_NAMES.has(basename(realPath))) return true;
-  const agentDir = safeRealpath(getAgentDir()) ?? getAgentDir();
+  const agentDir = realPathOf(getAgentDir()) ?? getAgentDir();
   // Pi's own settings, keys and tokens live as JSON beside the sessions folder.
-  return isInside(agentDir, realPath)
-    && !isInside(join(agentDir, "sessions"), realPath)
+  return isPathInside(agentDir, realPath)
+    && !isPathInside(join(agentDir, "sessions"), realPath)
     && basename(realPath).toLowerCase().endsWith(".json");
 }
 
 /** The real path of an existing regular file the user named, or null. */
 export function resolveNamedFile(candidate: string, cwd: string): string | null {
-  const real = safeRealpath(userPath(candidate, cwd));
+  const real = realPathOf(userPath(candidate, cwd));
   if (!real || isSensitivePath(real)) return null;
   try {
     return statSync(real).isFile() ? real : null;
