@@ -91,8 +91,8 @@ export function ModelSelector({
 
   const currentName = selectedLabel ?? (value
     ? sortedOptions.find((option) => option.modelId === value.modelId && option.provider === value.provider)?.name ?? value.modelId
-    : emptyLabel ?? (sortedOptions.length > 0 ? "Select model" : "No models"));
-  const buttonTitle = busy ? "Switching model" : locked ? currentName : sortedOptions.length > 0 || onClear ? "Change model" : "No available models";
+    : emptyLabel ?? (sortedOptions.length > 0 ? t("chat.selectModel") : t("chat.noModels")));
+  const buttonTitle = busy ? t("chat.switchingModel") : locked ? currentName : sortedOptions.length > 0 || onClear ? t("chat.changeModel") : t("chat.noAvailableModels");
 
   useEffect(() => {
     const handleOutsideClick = (event: MouseEvent) => {

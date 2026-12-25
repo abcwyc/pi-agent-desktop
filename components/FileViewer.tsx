@@ -74,10 +74,10 @@ interface FileData {
 }
 
 const SOURCE_HIGHLIGHT_MAX_LINES = 1_000;
-const DISPLAY_MODE_LABELS: Record<DisplayMode, string> = {
-  source: "Source",
-  preview: "Preview",
-  diff: "Diff",
+const DISPLAY_MODE_LABEL_KEYS: Record<DisplayMode, string> = {
+  source: "i18n.source",
+  preview: "i18n.preview",
+  diff: "i18n.diff",
 };
 
 const FILE_CODE_STYLE: CSSProperties = {
@@ -1743,7 +1743,7 @@ function TextFileViewer({
                     aria-pressed={active}
                     className="file-viewer-mode-button"
                   >
-                    {DISPLAY_MODE_LABELS[mode]}
+                    {t(DISPLAY_MODE_LABEL_KEYS[mode])}
                   </button>
                 );
               })}

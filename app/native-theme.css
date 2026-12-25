@@ -12050,6 +12050,80 @@ html.dark .artifacts-thumb[data-tone="data"] { --tone: #4fc1d6; }
 .thinking-refusal-action:hover { background: var(--bg-hover); }
 .thinking-refusal-action:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 1px; }
 
+/* Chat › a reply the provider failed (components/ProviderErrorCard.tsx) */
+.provider-error-card {
+  padding: 10px 12px;
+  border: var(--hairline) solid color-mix(in srgb, var(--danger) 30%, transparent);
+  border-radius: var(--radius-md);
+  background: color-mix(in srgb, var(--danger) 5%, transparent);
+  font-size: var(--fs-caption);
+  line-height: 1.5;
+}
+.provider-error-title { color: var(--danger); font-weight: var(--fw-semibold); }
+.provider-error-body { color: var(--text-muted); }
+.provider-error-details { margin-top: 4px; color: var(--text-dim); }
+.provider-error-details > summary { width: fit-content; cursor: pointer; }
+.provider-error-raw {
+  margin-top: 4px;
+  color: var(--text-muted);
+  font-family: var(--font-mono);
+  font-size: var(--fs-micro);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.provider-error-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+.provider-error-action {
+  min-height: 28px;
+  padding: 3px 12px;
+  border: var(--hairline) solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--bg);
+  color: var(--text);
+  font: inherit;
+  cursor: pointer;
+}
+.provider-error-action:hover { background: var(--bg-hover); }
+
+/* Composer › no provider connected yet (ConnectModelBanner in components/ChatInput.tsx) */
+.connect-model-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+  margin-bottom: 10px;
+  padding: 10px 12px 10px 16px;
+  border: var(--hairline) solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--bg-panel);
+  color: var(--text-muted);
+  font-size: var(--fs-caption);
+  line-height: 1.5;
+}
+.connect-model-text { display: flex; flex-direction: column; min-width: 0; }
+.connect-model-text > strong { color: var(--text); font-size: var(--fs-body); font-weight: var(--fw-semibold); }
+.connect-model-action {
+  flex-shrink: 0;
+  min-height: 32px;
+  padding: 4px 14px;
+  border: 0;
+  border-radius: var(--radius-md);
+  background: var(--text);
+  color: var(--bg);
+  font: inherit;
+  font-weight: var(--fw-medium);
+  cursor: pointer;
+}
+.connect-model-action:hover { opacity: 0.88; }
+.provider-error-action:focus-visible,
+.connect-model-action:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 1px; }
+@media (hover: none) {
+  .provider-error-action, .connect-model-action { min-height: 44px; }
+}
+
+/* Settings › Models with nothing selected */
+.models-empty-state { display: flex; flex-direction: column; align-items: center; gap: 12px; }
+
 
 /* Terminals (components/TerminalHost.tsx, TerminalDock.tsx): each lives in a
    .terminal-host that moves between the .terminal-slot of the right panel and

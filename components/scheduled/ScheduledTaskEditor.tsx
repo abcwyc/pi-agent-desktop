@@ -373,7 +373,7 @@ export function ScheduledTaskEditor({ task, projectRoots, defaultCwd, onBrowseFo
         <div className="scheduled-field">
           <label htmlFor={`${ids}-thinking`}>{t("scheduled.field.thinking")}</label>
           <AppSelect id={`${ids}-thinking`} className="scheduled-input" aria-label={t("scheduled.field.thinking")} value={form.thinking} onValueChange={(value) => set("thinking", value)}
-            options={[{ value: "", label: t("scheduled.thinking.default") }, ...THINKING_LEVELS.map((level) => ({ value: level, label: level }))]} />
+            options={[{ value: "", label: t("scheduled.thinking.default") }, ...THINKING_LEVELS.map((level) => ({ value: level, label: t(`chat.thinkingName.${level}`) }))]} />
         </div>
         <div className="scheduled-field">
           <label htmlFor={`${ids}-limit`}>{t("scheduled.field.timeLimit")}</label>

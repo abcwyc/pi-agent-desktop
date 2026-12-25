@@ -3,6 +3,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { APP_PREF_KEYS, getPref, setPref } from "@/lib/app-prefs";
 import { LOCALE_OPTIONS, loadLocale, loadedMessages } from "@/lib/i18n/lazy-locales";
+import { resolveBrowserLocale } from "@/lib/i18n/browser-locale";
 import { translateMessage } from "@/lib/i18n/format";
 import type { Locale, TranslationParams } from "@/lib/i18n/types";
 
@@ -22,9 +23,8 @@ const I18nContext = createContext<I18nContextValue | null>(null);
 function readInitialLocale(): Locale {
   const stored = getPref(APP_PREF_KEYS.locale);
   if (stored === "en" || stored === "zh-CN" || stored === "zh-TW") return stored;
-  // UI defaults to English; browser language is intentionally not consulted
-  // (the topbar language switcher was removed).
-  return defaultLocale;
+  // Nothing chosen yet: the system's language. A choice in Settings › General wins from then on.
+  return typeof navigator === "undefined" ? defaultLocale : resolveBrowserLocale(navigator.languages ?? [navigator.language]);
 }
 
 // Asked for while the page's code is still starting, so a stored language is on

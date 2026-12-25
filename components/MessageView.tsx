@@ -1,6 +1,7 @@
 "use client";
 
 import { memo, useState, useRef, useEffect, useMemo, type CSSProperties } from "react";
+import { ProviderErrorCard } from "./ProviderErrorCard";
 import ReactMarkdown from "react-markdown";
 import { MarkdownBody } from "./MarkdownBody";
 import { ImagePreview } from "./ImagePreview";
@@ -241,6 +242,10 @@ interface Props {
   compactError?: string | null;
   /** Opens Settings › Models on this provider/model (a refused thinking level's error). */
   onOpenModelSettings?: (provider: string, modelId: string) => void;
+  /** Set on the last reply while nothing runs: tries its failed turn again. */
+  onRetry?: () => void;
+  /** That turn already ran tools, so trying again goes on from where it stopped. */
+  retryContinues?: boolean;
 }
 
 export function getModelDisplayName(
@@ -310,12 +315,12 @@ function haveSameRelevantToolResults(
   return true;
 }
 
-export const MessageView = memo(function MessageView({ message, isStreaming, toolsPending, toolResults, modelNames, cwd, onOpenFile, onOpenSession, entryId, searchBlock, onFork, forking, onEditContent, editDisabled, onCancelEdit, isEditing, showTimestamp, hideModel, prevTimestamp, sessionId, writtenFiles, onCompact, isCompacting, compactError, onOpenModelSettings }: Props) {
+export const MessageView = memo(function MessageView({ message, isStreaming, toolsPending, toolResults, modelNames, cwd, onOpenFile, onOpenSession, entryId, searchBlock, onFork, forking, onEditContent, editDisabled, onCancelEdit, isEditing, showTimestamp, hideModel, prevTimestamp, sessionId, writtenFiles, onCompact, isCompacting, compactError, onOpenModelSettings, onRetry, retryContinues }: Props) {
   if (message.role === "user") {
     return <UserMessageView message={message as UserMessage} cwd={cwd} onOpenFile={onOpenFile} entryId={entryId} onFork={onFork} forking={forking} onEditContent={onEditContent} editDisabled={editDisabled} onCancelEdit={onCancelEdit} isEditing={isEditing} />;
   }
   if (message.role === "assistant") {
-    return <AssistantMessageView message={message as AssistantMessage} isStreaming={isStreaming} toolsPending={toolsPending} toolResults={toolResults} modelNames={modelNames} cwd={cwd} onOpenFile={onOpenFile} onOpenSession={onOpenSession} showTimestamp={showTimestamp} hideModel={hideModel} prevTimestamp={prevTimestamp} sessionId={sessionId} entryId={entryId} searchBlock={searchBlock} writtenFiles={writtenFiles} onCompact={onCompact} isCompacting={isCompacting} compactError={compactError} onOpenModelSettings={onOpenModelSettings} />;
+    return <AssistantMessageView message={message as AssistantMessage} isStreaming={isStreaming} toolsPending={toolsPending} toolResults={toolResults} modelNames={modelNames} cwd={cwd} onOpenFile={onOpenFile} onOpenSession={onOpenSession} showTimestamp={showTimestamp} hideModel={hideModel} prevTimestamp={prevTimestamp} sessionId={sessionId} entryId={entryId} searchBlock={searchBlock} writtenFiles={writtenFiles} onCompact={onCompact} isCompacting={isCompacting} compactError={compactError} onOpenModelSettings={onOpenModelSettings} onRetry={onRetry} retryContinues={retryContinues} />;
   }
   if (message.role === "toolResult") {
     // Rendered inline under its toolCall — skip standalone rendering if paired
@@ -358,7 +363,9 @@ export const MessageView = memo(function MessageView({ message, isStreaming, too
     && prev.onCompact === next.onCompact
     && prev.isCompacting === next.isCompacting
     && prev.compactError === next.compactError
-    && prev.onOpenModelSettings === next.onOpenModelSettings;
+    && prev.onOpenModelSettings === next.onOpenModelSettings
+    && prev.onRetry === next.onRetry
+    && prev.retryContinues === next.retryContinues;
 });
 
 function UserMessageView({ message, cwd, onOpenFile, entryId, onFork, forking, onEditContent, editDisabled, onCancelEdit, isEditing }: {
@@ -685,6 +692,8 @@ function AssistantMessageView({
   isCompacting,
   compactError,
   onOpenModelSettings,
+  onRetry,
+  retryContinues,
 }: {
   message: AssistantMessage;
   isStreaming?: boolean;
@@ -705,6 +714,8 @@ function AssistantMessageView({
   isCompacting?: boolean;
   compactError?: string | null;
   onOpenModelSettings?: (provider: string, modelId: string) => void;
+  /** Set on the last reply while nothing runs: tries its failed turn again. */
+  onRetry?: () => void; retryContinues?: boolean;
 }) {
   const { t, locale } = useI18n();
   const time = showTimestamp ? formatTime(message.timestamp, locale) : null;
@@ -905,24 +916,15 @@ function AssistantMessageView({
       </div>
 
       {providerError && (
-        <div
-          role="alert"
-          style={{
-            marginTop: blocks.length > 0 ? 8 : 0,
-            padding: "7px 10px",
-            border: "var(--hairline) solid color-mix(in srgb, var(--danger) 30%, transparent)",
-            borderRadius: "var(--radius-sm)",
-            background: "color-mix(in srgb, var(--danger) 7%, transparent)",
-            color: "var(--danger)",
-            fontFamily: "var(--font-mono)",
-            fontSize: "var(--fs-caption)",
-            lineHeight: 1.5,
-            whiteSpace: "pre-wrap",
-            overflowWrap: "anywhere",
-          }}
-        >
-          Error: {providerError}
-        </div>
+        <ProviderErrorCard
+          error={providerError}
+          spaced={blocks.length > 0}
+          onRetry={levelRefused ? undefined : onRetry}
+          retryContinues={retryContinues}
+          onOpenModelSettings={!levelRefused && onOpenModelSettings && message.provider && message.model
+            ? () => onOpenModelSettings(message.provider, message.model)
+            : undefined}
+        />
       )}
 
       {aborted && (

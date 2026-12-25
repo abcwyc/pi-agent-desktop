@@ -120,6 +120,13 @@ test("offers the downstream context-menu hook only on a normal session row", () 
   );
 });
 
+test("right-clicking a session opens its own menu whenever no native one is shown", () => {
+  const handler = sessionItemSource.slice(sessionItemSource.indexOf("const handleContextMenu"), sessionItemSource.indexOf("const toggleMenu"));
+  assert.match(handler, /if \(!session\.transient\) \{/);
+  assert.doesNotMatch(handler, /isTauriDesktop\(\)/);
+  assert.match(handler, /if \(canUseNativeMenu\(\)\) \{[\s\S]*?if \(!shown\) openDomMenu\(at\);[\s\S]*?return;\s*\}\s*openDomMenu\(at\);/);
+});
+
 test("lifecycle refreshes bypass the cache while cross-window polling reuses it", () => {
   assert.match(source, /function sessionListUrl\(summary: boolean, force: boolean\)/);
   assert.match(source, /if \(summary\) return "\/api\/sessions\?summary=1"/);

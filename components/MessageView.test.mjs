@@ -383,7 +383,8 @@ test("renders a provider error when the assistant message has no content", () =>
   });
 
   assert.match(html, /role="alert"/);
-  assert.match(html, /Error: OpenAI API error \(403\)/);
+  assert.match(html, /data-kind="auth"/);
+  assert.match(html, /OpenAI API error \(403\)/, "the provider's own words stay in the details");
   assert.match(html, /&lt;html&gt;request forbidden&lt;\/html&gt;/);
 });
 
@@ -444,7 +445,22 @@ test("renders partial assistant content before the provider error", () => {
   });
 
   assert.match(html, /Partial response/);
-  assert.match(html, /Error: Connection closed/);
+  assert.match(html, /data-kind="network"/);
+  assert.match(html, /Connection closed/);
+});
+
+test("a failed reply offers Retry only when it can run, and Model settings where that is the fix", () => {
+  const failure = (errorMessage) => ({ role: "assistant", provider: "openai", model: "gpt-test", content: [], stopReason: "error", errorMessage });
+  const limited = renderMessage(failure("429 Too many requests"), { onRetry() {}, onOpenModelSettings() {} });
+  assert.match(limited, />Retry</);
+  assert.doesNotMatch(limited, />Model settings</);
+  assert.match(renderMessage(failure("429 Too many requests"), { onRetry() {}, retryContinues: true }), />Continue</);
+  assert.match(renderMessage(failure("401 invalid api key"), { onOpenModelSettings() {} }), />Model settings</);
+  assert.doesNotMatch(renderMessage(failure("429 Too many requests")), />Retry</);
+  // Nothing is guessed about an error no rule knows: it is shown as it came.
+  const unknown = renderMessage(failure("400 roles must alternate"));
+  assert.match(unknown, /400 roles must alternate/);
+  assert.doesNotMatch(unknown, /<details/);
 });
 
 test("a stopped reply says Stopped, never the abort error its provider's client threw", () => {

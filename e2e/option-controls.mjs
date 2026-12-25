@@ -106,7 +106,7 @@ try{
   await assertSelectionPill(page.getByRole('listbox').locator('.app-option-row[data-selected]'));
   const saveDefault=page.getByRole('listbox').locator('.app-option-row > button:not([role])').first();
   if(await saveDefault.count())assert.equal(await saveDefault.evaluate(el=>parseFloat(getComputedStyle(el).marginTop)),0,'default star must not get row spacing');
-  const low=reasoningRows.filter({has:page.getByRole('option',{name:/^low\b/})});
+  const low=reasoningRows.filter({has:page.getByRole('option',{name:/^低/})});
   const star=low.locator('button.app-default-star');await star.hover();
   // Read the settled hover state: popover buttons transition their background, so an
   // immediate read races the first frame and can pass while the star still paints one.
@@ -116,7 +116,7 @@ try{
   await star.click();await low.locator('.app-default-star.is-default').waitFor();
   assert.equal(await low.locator('[role="option"]').getAttribute('aria-selected'),'true','saved reasoning is applied through the existing callback');
   // The star is reachable and usable from the keyboard: Right from a row, Enter to save, Left back.
-  const medium=reasoningRows.filter({has:page.getByRole('option',{name:/^medium\b/})});
+  const medium=reasoningRows.filter({has:page.getByRole('option',{name:/^中/})});
   await medium.getByRole('option').focus();await page.keyboard.press('ArrowRight');
   await page.waitForFunction(()=>document.activeElement?.classList.contains('app-default-star'));
   await page.keyboard.press('ArrowLeft');await page.waitForFunction(()=>document.activeElement?.getAttribute('role')==='option');
@@ -126,7 +126,7 @@ try{
   await page.getByRole('listbox').screenshot({path:`test-results/ui-send/selection-reasoning-${theme}-${width}.png`});
   await page.keyboard.press('Escape');
   await page.locator('textarea').click();
-  await page.getByRole('button',{name:'Change model',exact:true}).click();await assertRowGaps(page.getByRole('listbox').locator('.app-option-row'),'actual model choices');
+  await page.getByRole('button',{name:'更换模型',exact:true}).click();await assertRowGaps(page.getByRole('listbox').locator('.app-option-row'),'actual model choices');
   await assertChoiceGeometry(page.getByRole('listbox'),page.getByRole('listbox').locator('.app-option-row'),'actual models');await page.keyboard.press('Escape');
   const input=page.locator('textarea');await input.fill('');await input.press('ArrowUp');
   const history=page.locator('.app-suggestion-menu');await history.waitFor();await assertRowGaps(history.locator('button'),'actual input history');
