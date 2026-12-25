@@ -4,6 +4,15 @@
 
 `pi-agent-desktop` is a local AI agent desktop app for macOS, Windows and Linux. It packages the agent capabilities of [pi](https://github.com/earendil-works/pi) into a standalone, installable application.
 
+## What It Is For
+
+Pi Agent is a Cowork-style app: install it, hand a task to the agent, and look at the result. You should not need to know the terminal to get started.
+
+- **Ready to use**: good defaults and a simple interface, with little to learn or configure.
+- **Compatible with the pi CLI**: the app and the terminal share the sessions, models, and sign-ins under `~/.pi/agent`, so you can start in one and continue in the other.
+
+It is not an IDE or a professional coding tool, and it is not a personal agent. See [Contributing](./CONTRIBUTING.md) for the full scope.
+
 ## Features
 
 - Browse and resume past Pi sessions by project, without digging through terminal history or `.jsonl` files.

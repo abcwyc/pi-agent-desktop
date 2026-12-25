@@ -4,6 +4,24 @@
 
 > **This fork (Pi Agent desktop) differs from upstream Pi Web in two places below.** It ships its own scheduled tasks ([docs/agents/scheduled-tasks.md](./docs/agents/scheduled-tasks.md)), so the "no schedulers" scope rule is upstream's, not this repository's. Its styling rules are in [AGENTS.md](./AGENTS.md): `app/globals.css` stays byte-identical to upstream and every fork rule goes in `app/native-theme.css`.
 
+## Product direction of this repository
+
+Pi Agent desktop is a Cowork-style app: install it, hand a task to the agent, and look at the result. People who do not use a terminal should be able to start right away. Two things guide what gets merged here:
+
+- **Ready to use.** Defaults are good enough, the interface stays simple, and there is little to learn or configure.
+- **Compatible with the pi CLI.** The app and the terminal share the sessions, models and sign-ins under `~/.pi/agent`. A session started in one can be continued in the other, and extensions written for the CLI should work here.
+
+Two directions are ruled out:
+
+- **An IDE or a professional coding tool**, such as code editing, a full code review workflow or a Git client.
+- **A personal agent.** It would change too much of the app and blur what it is for.
+
+For a new feature or a visible interface change, open an issue with the use case and a screenshot or sketch, and wait until the direction is agreed before writing code.
+
+The rest of this page comes from upstream Pi Web and also applies here, apart from the differences noted above.
+
+## Scope inherited from Pi Web
+
 Pi Web is a light web front end for the [pi coding agent](https://github.com/earendil-works/pi). It reads and writes the same agent directory as the pi CLI and runs sessions through pi's SDK. Most declined pull requests are well built but fall outside that scope, so please read this page before starting on a feature.
 
 ## What Pi Web is for
