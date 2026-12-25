@@ -153,41 +153,49 @@ jobs:
           tagName: v__VERSION__
           releaseName: pi-agent-desktop v__VERSION__
           releaseBody: |
-            ## Pi Agent Desktop 0.9.6
+            ## Pi Agent Desktop 0.9.7
 
             ### New
 
-            - **Open pages in your browser.** Pages, images and components that Pi creates in a reply have a "…" menu that opens them in your default browser or shows the file in Finder, Explorer or the file manager. A copy is saved outside your project first.
+            - **Documents in chats.** Attach PDF, Excel (.xlsx) and Word (.docx) files to a chat, and Pi reads their text. Scanned pages without text are not supported.
+            - **Folders in chats.** Add folders to a chat for Pi to read. It cannot change anything in them.
+            - **Clearer failures.** When a reply fails, a card explains why and offers Retry, Continue or Model settings. Without a connected model, a banner takes you straight to setup.
 
             ### Improved
 
-            - **Safer chats.** A chat could reach files outside its own folder through a file:// address. That is now blocked.
-            - **Plain file paths.** Picking a file with @ now inserts its path without the @, as pi's terminal does.
-            - **Full artifact titles.** Titles that begin with a curly quote are no longer cut off after the first word.
-            - **Reliable updates.** Updates download through direct links, so a shared network no longer runs into GitHub's hourly limit.
-            - **Saved file cards.** In older chats, the card for a file saved to Downloads stays after the reply ends or the chat is reopened.
-            - **pi 1.11.0.** Adds Claude Opus 5.6 and Sonnet 5.6, and file names that contain full-width spaces now work.
+            - **Responsive copy buttons.** Copy buttons and window controls no longer stall right after the app starts.
+            - **Full history works.** Opening a session's full history shows the page again instead of an error.
+            - **Tighter access.** Opening a subfolder as a project no longer gives file access to the whole repository around it.
+            - **Intact Mac signature.** The app no longer changes its own files while running, which invalidated its macOS signature.
+            - **Easier to follow.** The app starts in your system language, right-clicking a session opens its menu, tool presets say what they allow, and projects whose folder is gone are greyed out.
+            - **Better search.** Session search now covers messages with images and more than 500 sessions.
+            - **Chinese punctuation.** The terminal accepts punctuation typed with a Chinese input method. Screen readers no longer receive the terminal's output.
+            - **Simpler start page.** The greeting above the input box on new sessions is gone.
 
-            Bundled components: pi 1.11.0, pi-web 0.15.0 with upstream fixes through 0.21.0.
+            Bundled components: pi 1.11.0, pi-web 0.15.0 with selected upstream fixes through 0.25.0.
 
             ---
 
-            ## Pi Agent Desktop 0.9.6
+            ## Pi Agent Desktop 0.9.7
 
             ### 新增
 
-            - **浏览器打开。** Pi 在回复中生成的网页、图片和组件多了「…」菜单，可以用默认浏览器打开，也可以在访达、资源管理器或文件管理器中显示文件。应用会先在项目之外保存一份副本。
+            - **对话读文档。** 对话里可以附上 PDF、Excel（.xlsx）和 Word（.docx）文件，Pi 会读取其中的文字。没有文字的扫描件暂不支持。
+            - **对话读文件夹。** 可以为对话添加文件夹供 Pi 读取，Pi 不能修改里面的内容。
+            - **失败有说明。** 回复失败时会用卡片说明原因，并提供重试、继续或打开模型设置。没有连接模型时，横幅会直接带你去设置。
 
             ### 改进
 
-            - **聊天更安全。** 聊天原本可能通过 file:// 地址访问自己文件夹之外的文件，现在会被拦下。
-            - **纯文件路径。** 用 @ 选中文件后，输入框里只插入路径，不再保留 @，与 pi 终端一致。
-            - **标题完整。** 以中文引号开头的产物标题，不再只显示第一个词。
-            - **更新更稳定。** 更新包改用直接下载链接，多人共用网络时不再受 GitHub 每小时次数限制影响。
-            - **保存卡片保留。** 在旧版聊天里，回复结束或重新打开聊天后，「已保存到下载」的文件卡片不再消失。
-            - **pi 1.11.0。** 新增 Claude Opus 5.6 和 Sonnet 5.6，文件名含全角空格时也能正常读写。
+            - **复制不卡顿。** 应用刚启动时，复制按钮和窗口按钮不再长时间没有反应。
+            - **完整历史恢复。** 打开会话的完整历史时，不再显示报错，页面恢复正常。
+            - **访问更严格。** 把子文件夹作为项目打开后，不再能访问外层整个仓库的文件。
+            - **签名保持有效。** 应用运行时不再改动自身文件，macOS 签名不会因此失效。
+            - **操作更清楚。** 首次启动跟随系统语言，右键会话会打开菜单，工具预设会说明允许做什么，文件夹已不存在的项目会变灰。
+            - **搜索更全。** 会话搜索现在包括带图片的消息，会话超过 500 个时也能搜全。
+            - **中文标点。** 终端里可以用中文输入法输入标点。屏幕阅读器将不再读出终端内容。
+            - **起始页更简洁。** 新会话输入框上方的问候语已去掉。
 
-            内置组件版本：pi 1.11.0、pi-web 0.15.0（含上游至 0.21.0 的修复）。
+            内置组件版本：pi 1.11.0、pi-web 0.15.0（含上游至 0.25.0 的部分修复）。
           releaseDraft: true
           prerelease: false
           uploadUpdaterJson: true
