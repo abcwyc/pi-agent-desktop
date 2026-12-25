@@ -21,7 +21,6 @@ import { groupToolSteps, stepKind, summarizeToolSteps } from "@/lib/tool-step-gr
 import { useReportDesktopReady } from "./desktop";
 import { MarkdownBody } from "./MarkdownBody";
 import { ChatInput, type ChatInputHandle } from "./ChatInput";
-import { NewSessionWelcome } from "./NewSessionWelcome";
 import { ConversationNavigator, type ConversationTurnLocation } from "./ConversationNavigator";
 import { ExtensionWidgets } from "./ExtensionWidgets";
 import { ExtensionStatusLine, formatExtensionStatusLine } from "./ExtensionStatusLine";
@@ -1856,12 +1855,6 @@ export function ChatWindow({ session, workspaceKind, searchTarget, onSearchTarge
                 if (ok) void handleSend(t("chat.chatShellPromptContinue"));
               });
             }}
-          />
-        )}
-        {isEmptyNew && (
-          <NewSessionWelcome
-            cwd={newSessionCwd}
-            isChat={chatOnly}
           />
         )}
         {chatInputElement}
