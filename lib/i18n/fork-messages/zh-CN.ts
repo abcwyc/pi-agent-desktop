@@ -4,6 +4,14 @@ import { withForkMessages } from "../fork-locale.ts";
 /** The fork's patch of this language: see ../fork-locale.ts. */
 export const forkZhCNLocale = withForkMessages(zhCNLocale, {
   "set": {
+    "chat.toolPresetDesc.configured": "沿用 pi 设置里的默认工具",
+    "chat.toolPresetDesc.chat-only": "不使用任何工具，只回答问题",
+    "chat.toolPresetDesc.read-only": "可读取和搜索文件，不能修改，也不能运行命令",
+    "chat.toolPresetDesc.default": "可读写文件、运行命令",
+    "chat.toolPresetDesc.full": "在「标准」之上，增加专用的搜索和列目录工具",
+    "i18n.newSession": "分叉",
+    "i18n.newSessionTitle": "从此处创建一个独立的会话副本",
+    "project.folderMissing": "目录不存在",
     "chat.error.continue": "继续",
     "chat.reasoningChip": "推理：{level}",
     "files.folderNotFound": "文件夹不存在，可能已被移动或删除。",

@@ -12121,6 +12121,10 @@ html.dark .artifacts-thumb[data-tone="data"] { --tone: #4fc1d6; }
   .provider-error-action, .connect-model-action { min-height: 44px; }
 }
 
+/* Project choosers › a project whose folder is gone (hooks/useMissingProjects.ts) */
+.project-missing-note { flex-shrink: 0; margin-left: auto; color: var(--text-dim); font-family: var(--font-sans, inherit); font-size: var(--fs-micro); }
+.app-option-row > button:disabled, .project-picker-option:disabled { opacity: 0.7; }
+
 /* Settings › Models with nothing selected */
 .models-empty-state { display: flex; flex-direction: column; align-items: center; gap: 12px; }
 

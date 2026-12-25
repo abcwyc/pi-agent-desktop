@@ -4,6 +4,14 @@ import { withForkMessages } from "../fork-locale.ts";
 /** The fork's patch of this language: see ../fork-locale.ts. */
 export const forkEnLocale = withForkMessages(enLocale, {
   "set": {
+    "chat.toolPresetDesc.configured": "Uses the default tools from pi's settings",
+    "chat.toolPresetDesc.chat-only": "No tools: answers only",
+    "chat.toolPresetDesc.read-only": "Reads and searches files; cannot change them or run commands",
+    "chat.toolPresetDesc.default": "Reads and changes files, runs commands",
+    "chat.toolPresetDesc.full": "Standard, plus dedicated search and folder-listing tools",
+    "i18n.newSession": "Fork",
+    "i18n.newSessionTitle": "Create an independent copy of this session from here",
+    "project.folderMissing": "Folder not found",
     "chat.error.continue": "Continue",
     "chat.reasoningChip": "{level}",
     "files.folderNotFound": "This folder no longer exists. It may have been moved or deleted.",

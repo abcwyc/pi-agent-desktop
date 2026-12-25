@@ -1249,12 +1249,12 @@ function ToolCallBlock({ block, result, duration, pending, aborted, defaultExpan
         fontSize: "var(--fs-caption)",
         border: isError
           ? "1px solid rgba(248,113,113,0.45)"
-          : aborted
+          : aborted || pending
             ? "1px solid rgba(148,163,184,0.4)"
             : "1px solid rgba(34,197,94,0.25)",
         background: isError
           ? "rgba(248,113,113,0.05)"
-          : aborted
+          : aborted || pending
             ? "rgba(148,163,184,0.06)"
             : "rgba(34,197,94,0.04)",
       }}
@@ -1280,7 +1280,7 @@ function ToolCallBlock({ block, result, duration, pending, aborted, defaultExpan
         >
           <span
             title={mcpLabel ? block.toolName : undefined}
-            style={{ color: isError ? "var(--danger)" : aborted ? "var(--text-dim)" : "var(--success)", fontFamily: "var(--font-mono)", fontWeight: "var(--fw-semibold)", fontSize: "var(--fs-micro)", flexShrink: 0 }}
+            style={{ color: isError ? "var(--danger)" : aborted ? "var(--text-dim)" : pending ? "var(--text-muted)" : "var(--success)", fontFamily: "var(--font-mono)", fontWeight: "var(--fw-semibold)", fontSize: "var(--fs-micro)", flexShrink: 0 }}
           >
             {mcpLabel ? (
               <>
@@ -1336,7 +1336,7 @@ function ToolCallBlock({ block, result, duration, pending, aborted, defaultExpan
             style={{
               padding: "6px 10px 8px",
               background: "var(--bg-subtle)",
-              borderTop: isError ? "1px solid rgba(248,113,113,0.25)" : "1px solid rgba(34,197,94,0.2)",
+              borderTop: isError ? "1px solid rgba(248,113,113,0.25)" : aborted || pending ? "1px solid rgba(148,163,184,0.3)" : "1px solid rgba(34,197,94,0.2)",
             }}
           >
             <ToolFieldRows fields={toolFields} />
@@ -1351,7 +1351,7 @@ function ToolCallBlock({ block, result, duration, pending, aborted, defaultExpan
               lineHeight: 1.5,
               overflow: "auto",
               background: "var(--bg-subtle)",
-              borderTop: isError ? "1px solid rgba(248,113,113,0.25)" : "1px solid rgba(34,197,94,0.2)",
+              borderTop: isError ? "1px solid rgba(248,113,113,0.25)" : aborted || pending ? "1px solid rgba(148,163,184,0.3)" : "1px solid rgba(34,197,94,0.2)",
               whiteSpace: "pre-wrap",
               wordBreak: "break-all",
             }}
@@ -2370,7 +2370,7 @@ function BashExecutionView({ message, sessionId }: { message: BashExecutionMessa
       };
   return (
     <div style={{ margin: "6px 0" }}>
-      <ToolCallBlock block={block} result={result} defaultExpanded={isRunning} />
+      <ToolCallBlock block={block} result={result} pending={isRunning} defaultExpanded={isRunning} />
       {message.truncated && fullOutputUrl && (
         <div style={{ padding: "4px 10px", fontSize: "var(--fs-micro)", marginTop: -1 }}>
           {showFullButton && (

@@ -3543,12 +3543,6 @@ export const ChatInput = forwardRef<ChatInputHandle, Props>(function ChatInput({
                     {TOOL_PRESETS.map((lvl) => {
                       const preset = TOOL_PRESET_MAP[lvl];
                       const isActive = (toolPreset ?? "configured") === preset;
-                      let desc: string;
-                      if (lvl === "configured") desc = t("chat.configuredTools");
-                      else if (lvl === "chat-only") desc = t("chat.chatOnly");
-                      else if (lvl === "read-only") desc = t("chat.readOnlyTools", { count: 4 });
-                      else if (lvl === "default") desc = t("chat.builtInTools", { count: 4 });
-                      else desc = t("chat.allBuiltInTools");
                       return (
                         <SelectorRow
                           key={lvl}
@@ -3557,7 +3551,7 @@ export const ChatInput = forwardRef<ChatInputHandle, Props>(function ChatInput({
                         >
                           <span className="app-menu-copy">
                             <span>{t(`chat.toolPresetName.${lvl}`)}</span>
-                            <small>{desc}</small>
+                            <small>{t(`chat.toolPresetDesc.${lvl}`)}</small>
                           </span>
                         </SelectorRow>
                       );

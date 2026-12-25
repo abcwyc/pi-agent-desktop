@@ -55,7 +55,8 @@ export function formatRelativeTime(date: Date | string, locale: Locale, now = ne
       : absMs < 86_400_000
         ? ["hour", 3_600_000]
         : ["day", 86_400_000];
-  const value = Math.round(diffMs / divisor);
+  // Whole units passed, as the sidebar's compact times count them.
+  const value = Math.trunc(diffMs / divisor);
   return new Intl.RelativeTimeFormat(locale, { numeric: "always" }).format(value, unit as Intl.RelativeTimeFormatUnit);
 }
 

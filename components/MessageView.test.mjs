@@ -908,3 +908,13 @@ test("pi's read, edit, write and ls cards show the home folder as ~ (#1846)", ()
   assert.equal(preview("mcp__fs__read", { path: "/Users/alex/repo/x.ts" }), "/Users/alex/repo/x.ts");
   assert.equal(preview("bash", { command: "cat /Users/alex/repo/x.ts" }), "cat /Users/alex/repo/x.ts");
 });
+
+test("a tool is green only once it has succeeded", () => {
+  const message = { role: "assistant", provider: "p", model: "m", stopReason: "toolUse", content: [{ type: "toolCall", toolCallId: "c1", toolName: "bash", input: { command: "ls" } }] };
+  const color = (html) => html.match(/color:(var\(--[\w-]+\))[^>]*>bash</)?.[1];
+  const result = (isError) => new Map([["c1", { role: "toolResult", toolCallId: "c1", toolName: "bash", content: [], isError }]]);
+  assert.equal(color(renderMessage(message, { toolsPending: true })), "var(--text-muted)");
+  assert.doesNotMatch(renderMessage(message, { toolsPending: true }), /rgba\(34,197,94/, "nor does its frame look successful");
+  assert.equal(color(renderMessage(message, { toolResults: result(false) })), "var(--success)");
+  assert.equal(color(renderMessage(message, { toolResults: result(true) })), "var(--danger)");
+});
