@@ -4,6 +4,15 @@
 
 `pi-agent-desktop` 是一个面向 macOS、Windows 和 Linux 的本地 AI Agent 桌面应用。它将 [pi](https://github.com/earendil-works/pi) 的 Agent 能力封装成一个可独立安装的 App。
 
+## 产品定位
+
+Pi Agent 是一个类似 Cowork 的产品：装好就能用，把任务交给 Agent，然后看结果。不熟悉终端也应该能直接上手。
+
+- **开箱即用**：默认设置就够好，界面保持简单，少一些需要学习和配置的东西。
+- **与 pi CLI 兼容**：客户端和终端共用 `~/.pi/agent` 下的会话、模型和登录信息，可以在一边开始、到另一边继续。
+
+它不是 IDE 或专业写代码的工具，也不是 personal agent。完整的范围见[贡献指南](./docs/CONTRIBUTING.zh-CN.md)。
+
 ## 主要功能
 
 - 按项目浏览和继续历史 Pi 会话，无需查找终端历史或 `.jsonl` 文件。
