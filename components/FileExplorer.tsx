@@ -1557,7 +1557,7 @@ export const FileExplorer = forwardRef<FileExplorerHandle, Props>(function FileE
             </div>
           ) : error ? (
             <div className="file-tree-message is-error" role="alert">
-              <span>{error}</span>
+              <span>{error === "Not found" ? t("files.folderNotFound") : error}</span>
               <button
                 type="button"
                 onClick={() => {

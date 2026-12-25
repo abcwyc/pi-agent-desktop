@@ -29,14 +29,14 @@ function sessionTitle(session: SessionInfo): string {
 function formatRelativeTime(value: string, locale: string): string {
   const timestamp = new Date(value).getTime();
   if (!Number.isFinite(timestamp)) return "";
-  const elapsedSeconds = Math.round((timestamp - Date.now()) / 1000);
+  const elapsedSeconds = Math.trunc((timestamp - Date.now()) / 1000);
   const formatter = new Intl.RelativeTimeFormat(locale, { numeric: "auto" });
   if (Math.abs(elapsedSeconds) < 60) return formatter.format(elapsedSeconds, "second");
-  const elapsedMinutes = Math.round(elapsedSeconds / 60);
+  const elapsedMinutes = Math.trunc(elapsedSeconds / 60);
   if (Math.abs(elapsedMinutes) < 60) return formatter.format(elapsedMinutes, "minute");
-  const elapsedHours = Math.round(elapsedMinutes / 60);
+  const elapsedHours = Math.trunc(elapsedMinutes / 60);
   if (Math.abs(elapsedHours) < 24) return formatter.format(elapsedHours, "hour");
-  return formatter.format(Math.round(elapsedHours / 24), "day");
+  return formatter.format(Math.trunc(elapsedHours / 24), "day");
 }
 
 function statusColor(status: SubagentSessionStatus): string {

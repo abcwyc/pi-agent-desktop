@@ -3002,6 +3002,15 @@ function SessionItem({
     return shown;
   }, [archive, beginDeleteConfirmation, onContinueInProject, onFork, pin, session, locale, startRename, t]);
 
+  const openDomMenu = useCallback((anchor: MenuAnchor) => {
+    const left = Math.max(8, Math.min(anchor.right - MENU_WIDTH, window.innerWidth - MENU_WIDTH - 8));
+    setMenuPos({ top: anchor.bottom + 4, left });
+    // The menu measures itself and flips above the row when the space below
+    // is too small, so the delete entry stays reachable.
+    setMenuAnchor(anchor);
+    setMenuOpen(true);
+  }, []);
+
   const handleContextMenu = useCallback((e: React.MouseEvent<HTMLDivElement>) => {
     const handled = dispatchSessionRowContextMenu({
       id: session.id,
@@ -3017,36 +3026,33 @@ function SessionItem({
       e.stopPropagation();
       return;
     }
-    // Replace the webview's own context menu (Reload / Inspect) with the row's actions.
-    if (isTauriDesktop() && !session.transient) {
-      // Suppresses the webview menu (Reload / Inspect); the row actions open
-      // natively only while native popups are on, otherwise via the "…" button.
+    // The row's actions instead of the browser's or webview's own menu, as on a project row.
+    if (!session.transient) {
+      const { clientX: x, clientY: y } = e;
+      const at = { top: y, bottom: y, right: x + MENU_WIDTH };
       e.preventDefault();
       e.stopPropagation();
-      void showNativeSessionMenu({ x: e.clientX, y: e.clientY });
+      if (canUseNativeMenu()) {
+        void showNativeSessionMenu({ x, y }).then((shown) => { if (!shown) openDomMenu(at); });
+        return;
+      }
+      openDomMenu(at);
     }
-  }, [onRenamed, session.cwd, session.id, session.name, session.path, session.transient, showNativeSessionMenu]);
+  }, [onRenamed, openDomMenu, session.cwd, session.id, session.name, session.path, session.transient, showNativeSessionMenu]);
 
   const toggleMenu = useCallback((e: React.MouseEvent) => {
     e.stopPropagation();
     if (menuOpen) { setMenuOpen(false); return; }
     const rect = e.currentTarget.getBoundingClientRect();
-    const openDomMenu = () => {
-      const left = Math.max(8, Math.min(rect.right - MENU_WIDTH, window.innerWidth - MENU_WIDTH - 8));
-      setMenuPos({ top: rect.bottom + 4, left });
-      // The menu measures itself and flips above the row when the space below
-      // is too small, so the delete entry stays reachable.
-      setMenuAnchor({ top: rect.top, bottom: rect.bottom, right: rect.right });
-      setMenuOpen(true);
-    };
+    const at = { top: rect.top, bottom: rect.bottom, right: rect.right };
     if (canUseNativeMenu()) {
       void showNativeSessionMenu(menuPointBelow(e.currentTarget)).then((shown) => {
-        if (!shown) openDomMenu();
+        if (!shown) openDomMenu(at);
       });
       return;
     }
-    openDomMenu();
-  }, [menuOpen, showNativeSessionMenu]);
+    openDomMenu(at);
+  }, [menuOpen, openDomMenu, showNativeSessionMenu]);
 
   useEffect(() => {
     if (!menuOpen) return;

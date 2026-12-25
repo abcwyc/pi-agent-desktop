@@ -7,6 +7,7 @@ import { isTauriDesktop } from "@/lib/desktop-updater";
 import { selectDirectoryNative } from "@/lib/desktop-window";
 import { isImeComposing } from "@/lib/ime";
 import { useI18n } from "@/hooks/useI18n";
+import { useMissingProjects } from "@/hooks/useMissingProjects";
 
 interface ProjectPickerProps {
   recentProjects: string[];
@@ -184,6 +185,7 @@ export function ProjectPicker({ recentProjects, selectedCwd, selectedProject, ho
   const showProjectFilter = shouldShowProjectFilter(recentProjects);
   const visibleProjects = selectVisibleProjects(recentProjects, selectedProject, projectFilter);
   const isPanel = variant === "panel";
+  const missingProjects = useMissingProjects(visibleProjects, isPanel || dropdownOpen);
 
   const pickerBody = (
     <>
@@ -230,6 +232,7 @@ export function ProjectPicker({ recentProjects, selectedCwd, selectedProject, ho
             type="button"
             className="project-picker-option"
             aria-current={project === selectedProject ? "true" : undefined}
+            disabled={missingProjects.has(project)}
             onClick={() => {
               onSelectCwd(project);
               closeDropdown();
@@ -243,8 +246,8 @@ export function ProjectPicker({ recentProjects, selectedCwd, selectedProject, ho
               background: "none",
               border: "none",
               borderBottom: index < visibleProjects.length - 1 ? "1px solid var(--border)" : "none",
-              color: project === selectedProject ? "var(--text)" : "var(--text-muted)",
-              cursor: "pointer",
+              color: missingProjects.has(project) ? "var(--text-dim)" : project === selectedProject ? "var(--text)" : "var(--text-muted)",
+              cursor: missingProjects.has(project) ? "not-allowed" : "pointer",
               textAlign: "left",
               fontSize: "var(--fs-micro)",
               fontFamily: "var(--font-mono)",
@@ -255,6 +258,7 @@ export function ProjectPicker({ recentProjects, selectedCwd, selectedProject, ho
             title={project}
           >
             <PathLabel text={displayCwd(project, homeDir)} style={{ flex: 1 }} />
+            {missingProjects.has(project) && <span className="project-missing-note">{t("project.folderMissing")}</span>}
           </button>
         ))}
         {visibleProjects.length === 0 && trimmedFilter && (

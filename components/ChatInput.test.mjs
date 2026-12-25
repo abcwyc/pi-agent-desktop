@@ -1016,9 +1016,19 @@ test("handleSend sends exactly once and routes builtin commands through the pend
   assert.equal(local.builtinCalls, 1);
 });
 
+test("a composer without any model says so and offers to connect one", () => {
+  const render = (props) => renderWithI18n(React.createElement(ChatInput, { onSend() {}, onAbort() {}, onModelChange() {}, isStreaming: false, ...props }));
+  const model = { provider: "unknown", modelId: "unknown" };
+  const html = render({ onConnectModel() {}, model });
+  assert.match(html, /class="connect-model-banner"[\s\S]*Connect a model/);
+  assert.doesNotMatch(html, />unknown</, "pi's placeholder model is not offered as a choice");
+  assert.doesNotMatch(render({}), /connect-model-banner/);
+  assert.doesNotMatch(render({ onConnectModel() {}, modelError: "bad json" }), /connect-model-banner/);
+});
+
 test("a missing workspace replaces the model error and disables Send", () => {
   const source = readFileSync(new URL("./ChatInput.tsx", import.meta.url), "utf8");
-  assert.match(source, /workspaceUnavailable\s*\?\s*<WorkspaceUnavailableBanner[\s\S]*?:\s*<ModelErrorBanner error=\{modelError\} \/>/);
+  assert.match(source, /workspaceUnavailable\s*\?\s*<WorkspaceUnavailableBanner[\s\S]*?:\s*modelError\s*\?\s*<ModelErrorBanner error=\{modelError\} \/>/);
   assert.match(source, /const canSend = canQueueStreamingMessage && !workspaceUnavailable && readingHere\.length === 0;/);
   assert.match(source, /disabled=\{!showStop && \(!canSend/);
 });

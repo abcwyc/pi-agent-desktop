@@ -2025,10 +2025,12 @@ function AddProviderPicker({
 
 // ── Main component ────────────────────────────────────────────────────────────
 
-export function ModelsConfig({ onClose, embedded = false, cwd = null, onOpenMcp }: {
+export function ModelsConfig({ onClose, embedded = false, cwd = null, onOpenMcp, addProviderOnOpen = false }: {
   onClose: () => void; embedded?: boolean; cwd?: string | null;
   /** Settings › MCP holds the Code mode choice the non-chat models depend on. */
   onOpenMcp?: () => void;
+  /** Opened from the composer's "Connect a model": starts on the provider picker. */
+  addProviderOnOpen?: boolean;
 }) {
   const { t } = useI18n();
   // `enabledModels` lives in pi's settings, not models.json, so these switches
@@ -2052,7 +2054,7 @@ export function ModelsConfig({ onClose, embedded = false, cwd = null, onOpenMcp 
   const [savedNames, setSavedNames] = useState<Map<string, string>>(() => new Map());
   /** Set once the provider lists have answered; until then an overrides-only entry may be a managed provider's. */
   const [authListed, setAuthListed] = useState(false);
-  const [pickerOpen, setPickerOpen] = useState(false);
+  const [pickerOpen, setPickerOpen] = useState(addProviderOnOpen);
   /** Provider ids as models.json has them on disk, and where renames moved them. */
   const savedProvidersRef = useRef<Set<string>>(new Set());
   const renamesRef = useRef<Map<string, string>>(new Map());
@@ -2620,7 +2622,12 @@ export function ModelsConfig({ onClose, embedded = false, cwd = null, onOpenMcp 
           <ConfigDetail>
             <ConfigDetailStack className="is-fill">
               {loading ? null : detailContent ?? (
-                <ConfigEmptyState>{t("i18n.selectProviderModel")}</ConfigEmptyState>
+                <ConfigEmptyState>
+                  <div className="models-empty-state">
+                    <span>{t("i18n.selectProviderModel")}</span>
+                    <ConfigButton onClick={() => setPickerOpen(true)}>{t("i18n.addProvider")}</ConfigButton>
+                  </div>
+                </ConfigEmptyState>
               )}
             </ConfigDetailStack>
           </ConfigDetail>

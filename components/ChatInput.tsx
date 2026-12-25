@@ -5,7 +5,7 @@ import type { BuiltinSlashCommandResult, CompactResultInfo, QueuedMessages, Slas
 import type { SkillsResponse } from "@/lib/api-types";
 import type { ModelScopeWarning } from "@/lib/model-scope-warnings";
 import type { UnavailableWorkspaceNotice } from "@/lib/workspace-availability";
-import type { TextContent, UserMessage } from "@/lib/types";
+import type { UserMessage } from "@/lib/types";
 import {
   clearDraft,
   getDraft,
@@ -43,6 +43,7 @@ import { ContextUsageRing } from "./ContextUsageRing";
 import { useChatAppearance } from "@/hooks/useChatAppearance";
 import type { ToolPreset } from "@/lib/tool-presets";
 import { SelectorRow } from "./SelectorRow";
+import { getUserMessageDraftImages, getUserMessageText } from "@/lib/user-message-content";
 import { ModelSelector } from "./ModelSelector";
 import {
   composeMessageWithAttachedFiles,
@@ -104,6 +105,8 @@ interface Props {
   onDismissModelScopeWarnings?: () => void;
   /** Open the provider/auth configuration modal (offered for unauthenticated-provider warnings). */
   onOpenModelsConfig?: () => void;
+  /** Set only while no model is available: opens the provider picker. */
+  onConnectModel?: () => void;
   onModelChange?: (provider: string, modelId: string) => void;
   modelSwitching?: boolean;
   /** The model new sessions start with, starred in the model selector. */
@@ -471,7 +474,10 @@ function slashMatchRank(command: SlashCommandPaletteItem, query: string, t: (key
 }
 
 function getSlashDescription(command: SlashCommandPaletteItem, t: (key: string) => string): string {
-  return command.source === "builtin" ? t(command.description) : command.description ?? "";
+  if (command.source === "builtin") return t(command.description);
+  // pi's built-in MCP extension ships this one English line; another `/mcp` keeps its own words.
+  if (command.name === "mcp" && command.description?.startsWith("Manage MCP servers: sign in")) return t("chat.slashMcp");
+  return command.description ?? "";
 }
 
 // Skill slash commands are named "skill:<skillName>"; look the skill up in the
@@ -594,36 +600,14 @@ function draftImagesToAttachedImages(images: ChatDraftImage[] | undefined): Atta
     .map(draftImageToAttachedImage);
 }
 
+export { getUserMessageDraftImages, getUserMessageText };
+
 export function canRestoreUserMessage(
   value: string,
   attachedImageCount: number,
   pendingImageCount: number,
 ): boolean {
   return !value.trim() && attachedImageCount === 0 && pendingImageCount === 0;
-}
-
-export function getUserMessageText(message: UserMessage): string {
-  if (typeof message.content === "string") return message.content;
-  return message.content
-    .filter((block): block is TextContent => block.type === "text")
-    .map((block) => block.text)
-    .join("\n");
-}
-
-export function getUserMessageDraftImages(message: UserMessage): ChatDraftImage[] {
-  if (typeof message.content === "string") return [];
-  return message.content.flatMap((block) => {
-    if (block.type !== "image") return [];
-
-    // Support both the current nested image format and older flat pi-ai entries.
-    const flat = block as unknown as { data?: unknown; mimeType?: unknown };
-    const data = block.source?.type === "base64" ? block.source.data : flat.data;
-    const mimeType = block.source?.type === "base64" ? block.source.media_type : flat.mimeType;
-    if (typeof data !== "string" || typeof mimeType !== "string") return [];
-
-    const image = { data, mimeType };
-    return isBase64ImageWithinLimits(image) ? [image] : [];
-  });
 }
 
 function revokeImagePreview(image: AttachedImage): void {
@@ -780,6 +764,20 @@ export function WorkspaceUnavailableBanner({ workspace, onRecheck }: { workspace
   );
 }
 
+/** No provider is connected yet: the one step a first message needs, said before it is sent. */
+export function ConnectModelBanner({ onConnect }: { onConnect: () => void }) {
+  const { t } = useI18n();
+  return (
+    <div className="connect-model-banner" role="note">
+      <div className="connect-model-text">
+        <strong>{t("chat.connectModelTitle")}</strong>
+        <span>{t("chat.connectModelBody")}</span>
+      </div>
+      <button type="button" className="connect-model-action" onClick={onConnect}>{t("chat.connectModelAction")}</button>
+    </div>
+  );
+}
+
 export function ModelErrorBanner({ error }: { error?: string | null }) {
   const { t } = useI18n();
   if (!error) return null;
@@ -862,7 +860,7 @@ interface ReadingDocument {
 }
 
 export const ChatInput = forwardRef<ChatInputHandle, Props>(function ChatInput({
-  onClearDraft, onSend, onAttachFiles, onAbort, onSteer, onSideChat, onFollowUp, isStreaming, model, isAutoModelSelection, modelNames, modelList, modelError, workspaceUnavailable, onRecheckWorkspace, modelScopeWarnings, onDismissModelScopeWarnings, onOpenModelsConfig, onModelChange, modelSwitching,
+  onClearDraft, onSend, onAttachFiles, onAbort, onSteer, onSideChat, onFollowUp, isStreaming, model, isAutoModelSelection, modelNames, modelList, modelError, workspaceUnavailable, onRecheckWorkspace, modelScopeWarnings, onDismissModelScopeWarnings, onOpenModelsConfig, onConnectModel, onModelChange, modelSwitching,
   defaultModel, onSetDefaultModel,
   onCompact, onAbortCompaction, isCompacting, compactError, compactNotice, compactResult, summarizationRetry, toolPreset, onToolPresetChange,
   thinkingLevel, isAutoThinkingSelection = false, onThinkingLevelChange, availableThinkingLevels, thinkingLevelMap,
@@ -2340,8 +2338,8 @@ export const ChatInput = forwardRef<ChatInputHandle, Props>(function ChatInput({
   const resolvedThinkingLevel = thinkingLevel && thinkingLevel !== "auto" ? thinkingLevel : null;
   const thinkingDisplayLabel = (() => {
     const lvl = resolvedThinkingLevel ?? "auto";
-    if (lvl === "auto" || !thinkingLevelMap) return lvl;
-    return thinkingLevelMap[lvl] ?? lvl;
+    const mapped = lvl === "auto" ? undefined : thinkingLevelMap?.[lvl];
+    return mapped != null && mapped !== lvl ? mapped : t(`chat.thinkingName.${lvl}`);
   })();
   const rawToolPresetLabel = Object.entries(TOOL_PRESET_MAP).find(([, v]) => v === (toolPreset ?? "configured"))?.[0] ?? "configured";
   // A chat (no folder) and the "Chat only" tool preset of a project are different things.
@@ -2353,7 +2351,7 @@ export const ChatInput = forwardRef<ChatInputHandle, Props>(function ChatInput({
   // One chip for reasoning + tools: the level always, the preset only when it
   // departs from settings.json ("configured" is the unremarkable default).
   const runSettingsLabel = [
-    onThinkingLevelChange ? thinkingDisplayLabel : null,
+    onThinkingLevelChange ? t("chat.reasoningChip", { level: thinkingDisplayLabel }) : null,
     chatOnly ? t(chatUnlocked ? "chat.chatUnlocked" : "chat.chatWorkspace") : null,
     !onThinkingLevelChange && chatOnly ? toolPresetLabel : null,
     chatFolderCount > 0 ? t(chatFolderCount === 1 ? "chat.chatFolderCountOne" : "chat.chatFolderCount", { count: chatFolderCount }) : null,
@@ -2439,7 +2437,9 @@ export const ChatInput = forwardRef<ChatInputHandle, Props>(function ChatInput({
       <div style={{ maxWidth: "var(--chat-content-max-width, 820px)", margin: "0 auto" }}>
         {workspaceUnavailable
           ? <WorkspaceUnavailableBanner workspace={workspaceUnavailable} onRecheck={onRecheckWorkspace} />
-          : <ModelErrorBanner error={modelError} />}
+          : modelError
+            ? <ModelErrorBanner error={modelError} />
+            : onConnectModel && <ConnectModelBanner onConnect={onConnectModel} />}
         <ModelScopeWarningBanner
           warnings={modelScopeWarnings}
           onDismiss={onDismissModelScopeWarnings}
@@ -3257,7 +3257,7 @@ export const ChatInput = forwardRef<ChatInputHandle, Props>(function ChatInput({
               />
             )}
             {/* Model selector — visible always, busy while a switch is pending; a switch during a run applies from its next request (C2) */}
-            {(modelOptions.length > 0 || model || modelError) && onModelChange && (
+            {(modelOptions.length > 0 || (model && !onConnectModel) || modelError) && onModelChange && (
               <ModelSelector
                 options={modelOptions}
                 value={model}
@@ -3402,7 +3402,7 @@ export const ChatInput = forwardRef<ChatInputHandle, Props>(function ChatInput({
                           : !isAutoThinkingSelection && resolvedThinkingLevel === lvl;
                         const desc = t(THINKING_LEVEL_DESC_KEYS[lvl]);
                         const mappedVal = (lvl !== "auto" && thinkingLevelMap) ? thinkingLevelMap[lvl] : undefined;
-                        const displayLabel = (mappedVal != null && mappedVal !== lvl) ? mappedVal : lvl;
+                        const displayLabel = (mappedVal != null && mappedVal !== lvl) ? mappedVal : t(`chat.thinkingName.${lvl}`);
                         const showOriginal = mappedVal != null && mappedVal !== lvl;
                         return (
                           <SelectorRow
@@ -3430,7 +3430,7 @@ export const ChatInput = forwardRef<ChatInputHandle, Props>(function ChatInput({
                           >
                             <span style={{ flex: 1 }}>
                               {displayLabel}
-                              {showOriginal && <span style={{ fontSize: "var(--fs-micro)", color: "var(--text-dim)", fontFamily: "var(--font-mono)", marginLeft: 5 }}>({lvl})</span>}
+                              {showOriginal && <span style={{ fontSize: "var(--fs-micro)", color: "var(--text-dim)", fontFamily: "var(--font-mono)", marginLeft: 5 }}>({t(`chat.thinkingName.${lvl}`)})</span>}
                             </span>
                             <span style={{ fontSize: "var(--fs-micro)", color: "var(--text-dim)", marginLeft: 8 }}>{desc}</span>
                           </SelectorRow>
@@ -3543,12 +3543,6 @@ export const ChatInput = forwardRef<ChatInputHandle, Props>(function ChatInput({
                     {TOOL_PRESETS.map((lvl) => {
                       const preset = TOOL_PRESET_MAP[lvl];
                       const isActive = (toolPreset ?? "configured") === preset;
-                      let desc: string;
-                      if (lvl === "configured") desc = t("chat.configuredTools");
-                      else if (lvl === "chat-only") desc = t("chat.chatOnly");
-                      else if (lvl === "read-only") desc = t("chat.readOnlyTools", { count: 4 });
-                      else if (lvl === "default") desc = t("chat.builtInTools", { count: 4 });
-                      else desc = t("chat.allBuiltInTools");
                       return (
                         <SelectorRow
                           key={lvl}
@@ -3557,7 +3551,7 @@ export const ChatInput = forwardRef<ChatInputHandle, Props>(function ChatInput({
                         >
                           <span className="app-menu-copy">
                             <span>{t(`chat.toolPresetName.${lvl}`)}</span>
-                            <small>{desc}</small>
+                            <small>{t(`chat.toolPresetDesc.${lvl}`)}</small>
                           </span>
                         </SelectorRow>
                       );

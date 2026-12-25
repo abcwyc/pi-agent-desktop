@@ -249,7 +249,8 @@ test("history edits move the branch only when sent, so cancel or reload keeps it
   assert.match(source, /if \(!input\.replaceMessage\(message\)\) \{[\s\S]*?return;\s*\}\s*setEdit\(entryId\)/);
   assert.match(messageViewSource, /onClick=\{onCancelEdit\}/);
   assert.match(source, /const cancelEdit = useCallback\(\(\) => setEdit\(null\)/);
-  assert.match(sendSource, /setEdit\(null\);\s*if \(!\(await handleNavigateRef\.current\?\.\(entryId\)\)\) \{\s*setEdit\(entryId\);\s*restoreSubmission\(/);
+  // "Retry" on a failed reply takes the same path from its own message and leaves an edit alone.
+  assert.match(sendSource, /if \(!branchFromEntryId\) setEdit\(null\);\s*if \(!\(await handleNavigateRef\.current\?\.\(entryId\)\)\) \{\s*if \(!branchFromEntryId\) setEdit\(entryId\);\s*restoreSubmission\(/);
 });
 
 test("an empty persisted session displays the model it will use on first send", () => {
