@@ -1,4 +1,6 @@
-import { isLoadFailure } from "@/lib/chunk-load-error";
+// Imported statically: as a chunk of its own it waited behind the packaged
+// server's busy start, and until then the title bar's buttons did nothing (#373).
+import { getCurrentWindow } from "@tauri-apps/api/window";
 
 export type DesktopPlatform = "macos" | "windows" | "linux" | null;
 
@@ -12,39 +14,24 @@ export function getDesktopPlatform(): DesktopPlatform {
   return null;
 }
 
-/**
- * The window API is a chunk of its own. A failed load is tried once more: the
- * page starts asking while the packaged server is still busy, and without it the
- * title bar's buttons do nothing.
- */
-async function currentWindow() {
-  const load = () => import("@tauri-apps/api/window");
-  const { getCurrentWindow } = await load().catch(async (error: unknown) => {
-    if (!isLoadFailure(error)) throw error;
-    await new Promise((resolve) => setTimeout(resolve, 500));
-    return load();
-  });
-  return getCurrentWindow();
-}
-
 export async function minimizeWindow(): Promise<void> {
-  await (await currentWindow()).minimize();
+  await getCurrentWindow().minimize();
 }
 
 export async function toggleMaximizeWindow(): Promise<void> {
-  await (await currentWindow()).toggleMaximize();
+  await getCurrentWindow().toggleMaximize();
 }
 
 export async function startDraggingWindow(): Promise<void> {
-  await (await currentWindow()).startDragging();
+  await getCurrentWindow().startDragging();
 }
 
 export async function closeWindow(): Promise<void> {
-  await (await currentWindow()).close();
+  await getCurrentWindow().close();
 }
 
 export async function isWindowMaximized(): Promise<boolean> {
-  return (await currentWindow()).isMaximized();
+  return getCurrentWindow().isMaximized();
 }
 
 export { selectDirectoryNative } from "@/lib/desktop-native";
