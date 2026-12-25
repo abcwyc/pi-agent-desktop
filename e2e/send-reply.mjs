@@ -14,9 +14,11 @@ import { join } from "node:path";
 export const FAUX_PROVIDER = "e2e-faux";
 export const FAUX_MODEL = "e2e-faux-model";
 const REPLY_PREFIX = "E2E faux reply to:";
+/** Starts the reply to a chat message whose document the model read (e2e/chat-documents.mjs). */
+export const FULL_TEXT_REPLY = "E2E the full text ends with:";
 
 export const fauxExtensionSource = `
-import { fauxAssistantMessage, fauxProvider } from "@earendil-works/pi-ai";
+import { fauxAssistantMessage, fauxProvider, fauxToolCall } from "@earendil-works/pi-ai";
 
 const faux = fauxProvider({
   provider: ${JSON.stringify(FAUX_PROVIDER)},
@@ -34,7 +36,20 @@ function lastUserText(context) {
 }
 
 // Every call answers, whatever asked (a session title included), in order.
-const answer = (context) => fauxAssistantMessage(${JSON.stringify(REPLY_PREFIX)} + " " + lastUserText(context) + ". " + "Streaming filler. ".repeat(12));
+const answer = (context) => {
+  const text = lastUserText(context);
+  const fullText = /\\[Full text: ([^;\\]]+)/.exec(text)?.[1];
+  const last = context.messages.at(-1);
+  if (fullText && last.role === "toolResult") {
+    const read = last.content.map((block) => block.type === "text" ? block.text : "").join("").trim();
+    return fauxAssistantMessage(${JSON.stringify(FULL_TEXT_REPLY)} + " " + read.slice(-200));
+  }
+  if (fullText && last.role === "user") {
+    const offset = text.includes("only the beginning") ? 5990 : 1;
+    return fauxAssistantMessage([fauxToolCall("read", { path: fullText, offset })], { stopReason: "toolUse" });
+  }
+  return fauxAssistantMessage(${JSON.stringify(REPLY_PREFIX)} + " " + text + ". " + "Streaming filler. ".repeat(12));
+};
 faux.setResponses(Array.from({ length: 200 }, () => answer));
 
 export default function (pi) {

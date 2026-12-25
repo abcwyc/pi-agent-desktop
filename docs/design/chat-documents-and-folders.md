@@ -41,7 +41,7 @@
 
 ```text
 选择/拖入 → POST 上传 → 暂存原件 → 子进程解析 → 返回名称、页数、开头文本
-发送     → 服务端把暂存内容移入 Chat 文件夹 → 再提交消息
+发送     → 服务端把暂存内容复制到 Chat 文件夹 → 再提交消息
 ```
 
 需要暂存，是因为附加文件时新 Chat 可能还没有会话和文件夹。提前 `ensure_session` 也不够：没发过消息的会话会因空闲被回收，草稿却还在，路径就对不上了。
@@ -66,8 +66,9 @@
 
 ```text
 <attached_file name="report.pdf">
-[PDF, 80 pages. Original: attachments/1a2b3c4d/report.pdf]
-[Full text: attachments/1a2b3c4d/report.pdf.txt. Below is only the beginning; use read or grep for the rest.]
+[PDF, 80 pages. Original: attachments/1a2b3c4d5e6f7a8b/report.pdf]
+[Full text: attachments/1a2b3c4d5e6f7a8b/report.pdf.txt]
+[Below is only the beginning. Use read or grep on the full text for the rest.]
 
 --- page 1 ---
 …
@@ -80,7 +81,7 @@
 
 ### 发送时的规则
 
-- `prompt`、`queue_composer`、`steer`、`follow_up` 增加 `attachmentIds`。排队的消息在**入队时**就移入，不依赖之后的投递。
+- 不新增命令字段：服务端从消息里 `<attached_file>` 块的首行读出暂存编号，因此排队、恢复、引导都走同一条路。排队的消息在**入队时**就复制，不依赖之后的投递。
 - 移入必须可重复执行：目标已存在且内容相同，视为成功。
 - 移入失败则拒绝发送，文字和附件还给输入框。这与现有文本附件「副本失败不影响发送」不同，因为消息引用了这些文件。
 - `saveAttachedFilesToFolder()` 必须跳过这类附件，否则会把说明文字存成一个假的 `report.pdf`。
@@ -102,13 +103,13 @@
 ### 依赖选择
 
 - **PDF：`pdfjs-dist`，用 legacy 构建。** Mozilla 维护，Apache-2.0，官方有 Node 提取文本的示例。中文 PDF 常依赖外部 CMap，所以要连 `cmaps/` 一起打包。整包解压约 37 MB，安装包里只放解析器、worker 和 CMap，共 2.9 MB；可选依赖 `@napi-rs/canvas` 只用于渲染，提取文本不需要，不打包。`unpdf` 更小，但它的文档说明，没有本地 `pdfjs-dist` 时就没有 CMap 数据，中文会有风险。
-- **XLSX：用 `jszip` + `@xmldom/xmldom` 写一个小型只读解析器。** 两者已经随 mammoth 安装，改为直接依赖即可。不选 `exceljs`（约 22 MB，npm 上最近一次更新是 2024 年）；不选 npm 上的 `xlsx`（停在 0.18.5，后续版本不在 npm 发布）。代价是日期格式、共享字符串等细节要自己测。
+- **XLSX：用 `jszip` 加一个小型标签扫描器写只读解析器。** `jszip` 已随 mammoth 安装，改为直接依赖即可；不建 DOM，避免大表占满内存。不选 `exceljs`（约 22 MB，npm 上最近一次更新是 2024 年）；不选 npm 上的 `xlsx`（停在 0.18.5，后续版本不在 npm 发布）。代价是日期格式、共享字符串等细节要自己测。
 
 ### 解析子进程
 
 用 `process.execPath` 启动一个独立的 `.mjs`，做法与会话导出路由相同。
 
-- 单个文件 25 MB，一条消息 5 个文件、合计 50 MB。
+- 单个文件 25 MB，一条消息 5 个文件。
 - 超时 30 秒即杀掉；限制 JS 堆 512 MB（不含堆外内存）；同时最多跑 2 个。
 - 输出文本上限 10 MB，超出则截断并注明。
 - 解压时按**实际输出字节**计数，不信任压缩包里声明的大小；拒绝带 DOCTYPE 的 XML。
@@ -119,7 +120,7 @@
 
 分开说明原因，不再统一显示「不支持」：没有可提取的文字（可能是扫描件）、文件有密码、文件过大、解析超时、文件已损坏、暂存已过期需要重新附加。
 
-项目会话的输入框共用这套上传与解析，但没有 Chat 文件夹：不超过 32 KB 时内联，超过时提示把文件放进项目。
+项目会话不走这套流程：拖入的文件照旧复制进项目。没有自己文件夹的旧 Chat 只能内联：文本不超过 80 KB 时整份放进消息，超过则拒绝。
 
 ## 第二部分：按文件夹授权
 
@@ -228,14 +229,14 @@
 
 ### 前置验证：PDF 打包（2026-12-25）
 
-不通过就重新选型。打包逻辑在 `scripts/prepare-desktop.mjs` 的 `stagePdfjs()`，校验是 `scripts/verify-packaged-pdf.mjs`（已并入 `desktop:verify`）。
+不通过就重新选型。打包逻辑在 `scripts/prepare-desktop.mjs` 的 `stagePdfjs()`，校验是 `scripts/verify-packaged-documents.mjs`（已并入 `desktop:verify`）。
 
 | 项目 | 结果 |
 | --- | --- |
 | macOS arm64，`desktop:prepare` 的产物 | 通过：未嵌入字体的简体（UCS2、GBK、仅字形编号）和繁体（Big5）都能读出 |
 | macOS 正式版自带的签名 Node | 通过：能运行同一组文件 |
 | 安装包增量 | 解压 2.9 MB，xz 压缩后约 0.9 MB，低于 10 MB 上限 |
-| Windows | **未验证**：已在 `windows-build-debug.yml` 加入校验步骤，待运行 |
+| Windows x64，`desktop:prepare` 的产物 | 通过：同样四种样本都能读出（[运行记录](https://github.com/abcwyc/pi-agent-desktop/actions/runs/51738109790)） |
 
 验证得到的实现要求：
 

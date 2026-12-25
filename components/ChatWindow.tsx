@@ -35,7 +35,6 @@ import { useScrollbarVisibility } from "@/hooks/useScrollbarVisibility";
 import { useArtifactPublisher } from "@/hooks/useArtifactPublisher";
 import type { SessionStatsInfo } from "@/lib/pi-types";
 import { importDroppedProjectFiles, partitionChatDroppedFiles } from "@/lib/chat-file-drop";
-import { formatAttachmentSize } from "@/lib/chat-attachments";
 import type { ToolEntry } from "@/lib/tool-presets";
 import { rememberModelSettingsFocus, type SettingsSection } from "@/lib/settings-navigation";
 import { findChatScrollAnchor, type ChatScrollPosition } from "@/lib/chat-scroll-position";
@@ -882,17 +881,7 @@ export function ChatWindow({ session, workspaceKind, searchTarget, onSearchTarge
     if (projectFiles.length === 0) return;
     if (chatOnly) {
       // A chat has no project to copy into: text files ride inside the message.
-      void (async () => {
-        const rejected = await chatInputRef?.current?.addTextFiles(projectFiles) ?? [];
-        if (rejected.length === 0) return;
-        const detail = rejected.slice(0, 3).map((item) => {
-          const limit = item.reason === "too-many"
-            ? String(item.limit)
-            : "limit" in item ? formatAttachmentSize(item.limit) : "";
-          return `${item.name}: ${t(`chat.attachReason.${item.reason}`, { limit })}`;
-        }).join("; ");
-        addNotice({ type: "error", message: t("chat.attachRejected", { detail }) });
-      })();
+      void chatInputRef?.current?.addTextFiles(projectFiles);
       return;
     }
     if (!cwd) {

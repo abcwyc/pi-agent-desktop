@@ -174,7 +174,7 @@ async function clearTracedBuildOutput() {
 /**
  * Text extraction needs the parser, its worker and the CJK character maps: about
  * 3 MB of the 37 MB package. No canvas either: `@napi-rs/canvas` only draws pages.
- * `scripts/verify-packaged-pdf.mjs` reads Chinese samples with the result.
+ * `scripts/verify-packaged-documents.mjs` reads Chinese samples with the result.
  */
 async function stagePdfjs(stagedNodeModulesDir) {
   const source = join(rootDir, "node_modules", "pdfjs-dist");
@@ -314,6 +314,16 @@ async function assembleServer() {
   });
 
   await stagePdfjs(stagedNodeModulesDir);
+  // Runs as its own process (lib/document-text.ts), out of the tracer's sight.
+  const documentText = join("bin", "document-text.mjs");
+  await mkdir(join(serverResourcesDir, "bin"), { recursive: true });
+  await copyFile(join(rootDir, documentText), join(serverResourcesDir, documentText));
+  await stageResolvedClosure({
+    importer: join(rootDir, documentText),
+    specifiers: ["mammoth", "jszip"],
+    sourceRoot: rootDir,
+    stagedNodeModulesDir,
+  });
 
   await copyFile(
     join(rootDir, "desktop", "server-launcher.cjs"),

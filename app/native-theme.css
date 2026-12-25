@@ -10166,6 +10166,32 @@ html.native-desktop :is(
   color: var(--text-dim);
 }
 
+.composer-file-chip-size.is-partial,
+.message-attached-file-size.is-partial {
+  color: var(--warning);
+}
+
+.composer-file-chip > .attachment-icon {
+  flex: 0 0 auto;
+}
+
+.composer-file-chip-spinner {
+  flex: 0 0 auto;
+  width: 12px;
+  height: 12px;
+  box-sizing: border-box;
+  border: 1.5px solid var(--border);
+  border-top-color: var(--text-muted);
+  border-radius: 50%;
+  animation: spin 1s linear infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .composer-file-chip-spinner {
+    animation: none;
+  }
+}
+
 .composer-file-chip-remove {
   display: flex;
   align-items: center;

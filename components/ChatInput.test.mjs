@@ -605,7 +605,7 @@ test("locks built-in command submission until it settles", async () => {
     compilerOptions: { target: ts.ScriptTarget.ES2020 },
   }).outputText).runInNewContext({
     attachedImages: [],
-    attachedFilesRef: { current: [] }, composeMessageWithAttachedFiles,
+    attachedFilesRef: { current: [] }, isReadingDocuments: () => false, composeMessageWithAttachedFiles,
     attachedImagesRef: { current: [] },
     builtinCommandPendingRef: { current: false },
     canClearBuiltinCommandInput,
@@ -685,7 +685,7 @@ test("while a run streams, a bare /mcp opens Settings or is queued as before", a
     const calls = { builtin: [], prompts: [], cleared: 0 };
     const sendQueued = chatInputCallback("sendQueued", {
       value,
-      attachedFilesRef: { current: [] }, composeMessageWithAttachedFiles,
+      attachedFilesRef: { current: [] }, isReadingDocuments: () => false, composeMessageWithAttachedFiles,
       attachedImages: images,
       onAudioUnlock() {},
       clearInput() { calls.cleared += 1; },
@@ -722,7 +722,7 @@ test("handleSend lets a handled /mcp through while streaming and sends an unowne
     const calls = { builtin: [], sent: [] };
     const handleSend = chatInputCallback("handleSend", {
       value,
-      attachedFilesRef: { current: [] }, composeMessageWithAttachedFiles,
+      attachedFilesRef: { current: [] }, isReadingDocuments: () => false, composeMessageWithAttachedFiles,
       attachedImages: [],
       onAudioUnlock() {},
       isStreaming,
@@ -963,13 +963,13 @@ test("handleSend sends exactly once and routes builtin commands through the pend
     compilerOptions: { target: ts.ScriptTarget.ES2020 },
   }).outputText);
 
-  function run({ value = "hello", attachedImages = [], builtinHandled = false, resolved = null, workspaceUnavailable = null }) {
+  function run({ value = "hello", attachedImages = [], builtinHandled = false, resolved = null, workspaceUnavailable = null, reading = false }) {
     let sends = 0;
     let cleared = 0;
     let builtinCalls = 0;
     const handler = script.runInNewContext({
       value, attachedImages, isStreaming: false, workspaceUnavailable,
-      attachedFilesRef: { current: [] }, composeMessageWithAttachedFiles,
+      attachedFilesRef: { current: [] }, isReadingDocuments: () => reading, composeMessageWithAttachedFiles,
       onAudioUnlock() {},
       runBuiltinCommand: async () => {
         builtinCalls += 1;
@@ -995,6 +995,10 @@ test("handleSend sends exactly once and routes builtin commands through the pend
   assert.equal(mentioned.sends, 1);
   assert.equal(mentioned.sent.message, "see /path/to/abc123.jsonl");
 
+  // A document still being read holds the message back, and the draft with it.
+  const early = await run({ value: "summarise it", reading: true });
+  assert.deepEqual([early.sends, early.cleared, early.builtinCalls], [0, 0, 0]);
+
   // Handled builtin command stops before onSend; unhandled falls through.
   const builtin = await run({ value: "/compact", builtinHandled: true });
   assert.equal(builtin.builtinCalls, 1);
@@ -1015,7 +1019,7 @@ test("handleSend sends exactly once and routes builtin commands through the pend
 test("a missing workspace replaces the model error and disables Send", () => {
   const source = readFileSync(new URL("./ChatInput.tsx", import.meta.url), "utf8");
   assert.match(source, /workspaceUnavailable\s*\?\s*<WorkspaceUnavailableBanner[\s\S]*?:\s*<ModelErrorBanner error=\{modelError\} \/>/);
-  assert.match(source, /const canSend = canQueueStreamingMessage && !workspaceUnavailable;/);
+  assert.match(source, /const canSend = canQueueStreamingMessage && !workspaceUnavailable && readingHere\.length === 0;/);
   assert.match(source, /disabled=\{!showStop && \(!canSend/);
 });
 
@@ -1107,7 +1111,7 @@ test("reference submission is single-flight and preserves newer drafts", async (
       draftKey: "a", draftKeyRef: { current: "a" },
       submissionPendingRef: { current: false }, submissionGenerationRef: { current: 0 },
       attachmentClearVersionRef: { current: 0 }, valueRef: { current: "original" },
-      attachedImagesRef: { current: images }, attachedFilesRef: { current: files },
+      attachedImagesRef: { current: images }, attachedFilesRef: { current: files }, isReadingDocuments: () => false,
       sessionMentionTargetsRef: { current: new Map([["target", "original-id"]]) },
       composeMessageWithAttachedFiles: (text, attachments) => `${text}:${attachments[0]?.text ?? ""}`,
       async resolveSessionReferences(text, targets) { await pending; return `${text}:${targets.get("target")}`; },

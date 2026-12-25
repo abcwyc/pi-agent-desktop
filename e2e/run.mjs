@@ -17,6 +17,7 @@ import { checkMcpManager } from "./mcp-manager.mjs";
 import { checkMissingWorkspace, MISSING_WORKSPACE, missingWorkspaceReply } from "./missing-workspace.mjs";
 import { checkCodeBackground } from "./code-background.mjs";
 import { checkSendReply } from "./send-reply.mjs";
+import { checkChatDocuments } from "./chat-documents.mjs";
 import { checkThemes } from "./themes.mjs";
 import { checkKeyboardMenus } from "./keyboard-menus.mjs";
 import { checkLoginPage } from "./login-page.mjs";
@@ -584,6 +585,7 @@ try {
   await checkThemes({ browser, base });
   if (mode === "start" && !stagedServer) await checkLoginPage(browser, { root, env: serverEnv });
   await checkSendReply(browser, base, { agentDir, cwd: project });
+  await checkChatDocuments(browser, base, { agentDir, artifacts });
 } catch (error) {
   console.error(error);
   process.exitCode = 1;

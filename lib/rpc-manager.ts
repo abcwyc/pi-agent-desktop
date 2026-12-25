@@ -112,6 +112,7 @@ import {
 } from "./chat-workspace";
 import { appendChatUnlock, readChatUnlocked } from "./chat-unlock";
 import { saveAttachedFilesToFolder } from "./chat-attachment-files";
+import { claimChatDocuments } from "./chat-document-store";
 import { splitAttachedFiles } from "./chat-attachments";
 import { deriveSessionPolicy, type SessionPolicy } from "./session-policy";
 import { chatInstructionsSection, readChatSettings, resolveChatStartDefaults } from "./chat-settings";
@@ -1740,6 +1741,8 @@ export class AgentSessionWrapper {
 
       switch (type) {
       case "queue_composer":
+        // Now, not at delivery: the stage may be pruned while the message waits.
+        if (this.chatFolder && typeof command.message === "string") claimChatDocuments(this.cwd, command.message);
         return this.composerQueue.enqueue(command.message as string, command.images as PendingComposerMessage["images"]);
       case "take_composer_message":
         return {
@@ -1750,8 +1753,9 @@ export class AgentSessionWrapper {
         await this.composerQueue.sendNow(command.id as string);
         return { item: null, pending: this.composerQueue.snapshot(), pendingVersion: this.composerQueue.version };
       case "prompt": {
-        // A chat's folder keeps a copy of the text files attached to the message.
+        // A chat's folder keeps the documents a message names, and a copy of its text files.
         if (this.chatFolder && typeof command.message === "string") {
+          claimChatDocuments(this.cwd, command.message);
           saveAttachedFilesToFolder(this.cwd, command.message);
         }
         // Serialize only admission. Once the preceding prompt has either
