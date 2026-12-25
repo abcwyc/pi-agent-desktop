@@ -20,8 +20,10 @@ import {
   createProjectCommandBashExtension,
   createProjectCommandBashOperations,
   createProjectCommandPowerShellExtension,
+  createProjectCommandShellExtensions,
   preferUserBashExtension,
   preferUserPowerShellExtension,
+  preferUserProjectCommandExtensions,
 } from "./project-command-env";
 import { cacheSessionPath, getLatestModelChange, getLatestResponseModel, getSessionListVersion, invalidateSessionListCache, invalidateSessionManagerCache, invalidateSessionPathCache, readLatestSessionEntryId, resolveSessionPath } from "./session-reader";
 import { computeLiveSessionTotalActiveMs } from "./session-timing";
@@ -1105,6 +1107,34 @@ export class AgentSessionWrapper {
     return { steering, followUp };
   }
 
+  /**
+   * Images on pi's queued steers and follow-ups. `clearQueue()` returns their
+   * texts only; the full user messages (content blocks) sit in the agent's
+   * private PendingMessageQueues, so read them before clearing. An extension's
+   * custom message waits there too, and `clearQueue()` returns no text for it:
+   * its images are not the user's to get back.
+   */
+  private queuedAgentImages(): Array<{ data: string; mimeType: string }> {
+    const agent = this.inner.agent as unknown as {
+      steeringQueue?: { messages?: readonly { role?: unknown; content?: unknown }[] };
+      followUpQueue?: { messages?: readonly { role?: unknown; content?: unknown }[] };
+    };
+    const images: Array<{ data: string; mimeType: string }> = [];
+    for (const queue of [agent.steeringQueue, agent.followUpQueue]) {
+      for (const message of queue?.messages ?? []) {
+        if (message.role !== "user" || !Array.isArray(message.content)) continue;
+        for (const block of message.content) {
+          if (!block || typeof block !== "object") continue;
+          const { type, data, mimeType } = block as { type?: unknown; data?: unknown; mimeType?: unknown };
+          if (type === "image" && typeof data === "string" && typeof mimeType === "string") {
+            images.push({ data, mimeType });
+          }
+        }
+      }
+    }
+    return images;
+  }
+
   /** pi's own queue plus the prompts parked during compaction, as the TUI's `getAllQueuedMessages()`. */
   private mergedQueuedMessages(): { steering: string[]; followUp: string[] } {
     const parked = this.parkedQueueMessages(this.parkedDuringCompaction);
@@ -1960,6 +1990,7 @@ export class AgentSessionWrapper {
         // take at its next turn boundary was still sent, and the rest went out with the
         // next prompt. Prompts parked behind a compaction come back too: Stop ends the
         // compaction, whose end would send them.
+        const agentImages = this.queuedAgentImages();
         const cleared = this.inner.clearQueue();
         const recalled = this.recallParkedPrompts();
         try {
@@ -1967,7 +1998,8 @@ export class AgentSessionWrapper {
           const steering = [...cleared.steering, ...recalled.steering];
           const followUp = [...cleared.followUp, ...recalled.followUp];
           if (!steering.length && !followUp.length) return null;
-          return { steering, followUp, ...(recalled.images ? { images: recalled.images } : {}) };
+          const images = [...agentImages, ...(recalled.images ?? [])];
+          return { steering, followUp, ...(images.length ? { images } : {}) };
         } finally {
           if (!this.isRunning()) this.forceShutdownOnIdle = false;
         }
@@ -2196,13 +2228,14 @@ export class AgentSessionWrapper {
         // Full clear only: pi has no single-item dequeue, and clear+requeue
         // races against the agent loop pulling messages mid-flight. Prompts
         // parked during compaction come back too, as the TUI's clearAllQueues().
+        const agentImages = this.queuedAgentImages();
         const cleared = this.inner.clearQueue();
-        if (this.parkedDuringCompaction.length === 0) return cleared;
         const recalled = this.recallParkedPrompts();
+        const images = [...agentImages, ...(recalled.images ?? [])];
         return {
           steering: [...cleared.steering, ...recalled.steering],
           followUp: [...cleared.followUp, ...recalled.followUp],
-          ...(recalled.images ? { images: recalled.images } : {}),
+          ...(images.length ? { images } : {}),
         };
       }
 
@@ -3486,6 +3519,24 @@ export function getRpcSession(sessionId: string): AgentSessionWrapper | undefine
   return getRegistry().get(sessionId);
 }
 
+/** Commands that append nothing to the session file and branch from nothing. */
+const READ_ONLY_COMMANDS: ReadonlySet<string> = new Set([
+  "get_commands", "get_state", "get_session_stats", "get_last_assistant_text", "get_tools",
+  "extension_ui_response", "extension_ui_input", "take_composer_message",
+]);
+
+/**
+ * The pi CLI and the page can hold the same session file. Once the CLI pushes the session
+ * forward and quits, a live wrapper is behind, and a command sent through it would hang off
+ * its stale leaf, making the CLI's turns a dead branch (pi-web #2075). Drop it before a
+ * command that writes, as a ?force=1 read does, so the start that follows opens the file to
+ * its end. A read-only command keeps the wrapper it has.
+ */
+export function evictStaleRpcSession(sessionId: string, commandType: string): boolean {
+  if (READ_ONLY_COMMANDS.has(commandType)) return false;
+  return getLiveRpcSession(sessionId)?.evictIfDiskAhead() === true;
+}
+
 /**
  * The session's wrapper while it is alive, for reads that should come from its in-memory
  * `SessionManager` rather than the file. A closing wrapper is left out: its replacement may
@@ -4249,6 +4300,13 @@ async function startUnlockedRpcSession(
       skills: subagentResources.skills,
       exactSystemPrompt: subagentExactPrompt,
     }) : undefined;
+    const subagentProjectCommandExtensions = subagentResources && !chatOnly
+      ? createProjectCommandShellExtensions({
+          cwd: sessionCwd,
+          settings: settingsManager,
+          tools: subagentResources.tools,
+        })
+      : [];
     const subagentExtensionFactories = [
       // A shared runtime has the provider already, from the parent's own load.
       ...(parentModelRuntime ? [] : [llamaCppExtension]),
@@ -4257,7 +4315,16 @@ async function startUnlockedRpcSession(
         ? [...subagentMcp.extensions, createSubagentMcpPolicyExtension(() => subagentResources)]
         : []),
       ...(skillsBinding?.loaderOptions.extensionFactories ?? []),
+      ...subagentProjectCommandExtensions,
     ];
+    const subagentBaseLoaderOptions = subagentResources
+      ? subagentExtensionLoaderOptions(subagentResources, configuredPackageRoots(sessionCwd, agentDir, settingsManager))
+      : undefined;
+    const subagentExtensionsOverride = subagentBaseLoaderOptions && subagentProjectCommandExtensions.length > 0
+      ? (base: Parameters<typeof preferUserProjectCommandExtensions>[0]) => preferUserProjectCommandExtensions(
+          subagentBaseLoaderOptions.extensionsOverride ? subagentBaseLoaderOptions.extensionsOverride(base) : base,
+        )
+      : subagentBaseLoaderOptions?.extensionsOverride;
     const services = await createAgentSessionServices({
       cwd: sessionCwd,
       agentDir,
@@ -4265,7 +4332,8 @@ async function startUnlockedRpcSession(
       settingsManager,
       resourceLoaderOptions: subagentResources
         ? {
-            ...subagentExtensionLoaderOptions(subagentResources, configuredPackageRoots(sessionCwd, agentDir, settingsManager)),
+            ...subagentBaseLoaderOptions,
+            ...(subagentExtensionsOverride ? { extensionsOverride: subagentExtensionsOverride } : {}),
             ...skillsBinding!.loaderOptions,
             extensionFactories: subagentExtensionFactories,
             ...subagentPromptLoaderOptions({

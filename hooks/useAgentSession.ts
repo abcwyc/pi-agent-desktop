@@ -381,6 +381,9 @@ type ModelsResponse = {
   modelScopeWarnings?: ModelScopeWarning[];
 };
 
+/** `clear_queue` and `abort`: queued texts and images. */
+type RecalledPrompts = { steering?: string[]; followUp?: string[]; images?: Array<{ data: string; mimeType: string }> };
+
 type SlashCommandsResponse = {
   commands?: SlashCommandInfo[];
 };
@@ -744,7 +747,7 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
 
   const restoreSubmission = useCallback((
     text: string,
-    images: AttachedImage[] | undefined,
+    images: readonly Pick<AttachedImage, "data" | "mimeType">[] | undefined,
     targetDraftKey: string | undefined,
   ) => {
     const draftImages = images?.map(({ data, mimeType }) => ({ data, mimeType }));
@@ -2330,6 +2333,13 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
   }, [addNotice, chatWorkspace, composerDraftKey, ensureEventsConnected, ensureNewSession, loadSession, promoteNewSession, restoreSubmission, session, t]);
   executeBashRef.current = executeBash;
 
+  /** Recall's and Stop's queued texts and images, back in the composer. */
+  const restoreRecalledPrompts = useCallback((recalled: RecalledPrompts | null | undefined) => {
+    const text = [...(recalled?.steering ?? []), ...(recalled?.followUp ?? [])].join("\n\n");
+    if (recalled?.images?.length) restoreSubmission(text, recalled.images, composerDraftKey);
+    else if (text) opts.chatInputRef?.current?.prependText(text);
+  }, [composerDraftKey, opts.chatInputRef, restoreSubmission]);
+
   const handleAbort = useCallback(async () => {
     const sid = sessionIdRef.current;
     if (!sid) return;
@@ -2344,17 +2354,16 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
     try {
       // Stop takes pi's queued messages back for the composer, as Esc does in pi's TUI, with
       // the prompts parked behind a compaction. The fork's own outbox only pauses (it keeps its rows).
-      const recalled = await sendAgentCommand<{ steering?: string[]; followUp?: string[] } | null>(sid, { type: "abort" });
+      const recalled = await sendAgentCommand<RecalledPrompts | null>(sid, { type: "abort" });
       if (recalled) {
         // The server's queue_update only reaches us while SSE is connected; clear locally too.
         setQueuedMessages((previous) => ({ ...previous, steering: [], followUp: [] }));
-        const texts = [...(recalled.steering ?? []), ...(recalled.followUp ?? [])];
-        if (texts.length > 0) opts.chatInputRef?.current?.prependText(texts.join("\n\n"));
+        restoreRecalledPrompts(recalled);
       }
     } catch (e) {
       console.error("Failed to abort:", e);
     }
-  }, [opts.chatInputRef]);
+  }, [restoreRecalledPrompts]);
 
   const handleAbortRetry = useAbortRetry(sessionIdRef);
 
@@ -2900,19 +2909,16 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
     const sid = sessionIdRef.current;
     if (!sid) return;
     try {
-      const result = await sendAgentCommand<{ steering?: string[]; followUp?: string[] }>(sid, { type: "clear_queue" });
+      const result = await sendAgentCommand<RecalledPrompts>(sid, { type: "clear_queue" });
       // clearQueue also emits an empty queue_update, but that only reaches us
       // while SSE is connected — clear locally so idle recalls update the UI.
       setQueuedMessages(previous => ({ ...previous, steering: [], followUp: [] }));
-      const texts = [...(result?.steering ?? []), ...(result?.followUp ?? [])];
-      if (texts.length > 0) {
-        opts.chatInputRef?.current?.prependText(texts.join("\n\n"));
-      }
+      restoreRecalledPrompts(result);
     } catch (e) {
       console.error("Failed to recall queued messages:", e);
       addNotice({ type: "error", message: "Failed to recall queued messages" });
     }
-  }, [opts.chatInputRef, addNotice]);
+  }, [addNotice, restoreRecalledPrompts]);
 
   const handleThinkingLevelChange = useCallback(async (level: ThinkingLevelOption) => {
     if (level === "auto") {

@@ -25,7 +25,8 @@ async function stageLauncher(t, serverSource, manifest) {
   await copyFile(join(rootDir, "desktop", "server-launcher.cjs"), join(dir, "desktop-server.cjs"));
   await writeFile(join(dir, "server.js"), serverSource);
   if (manifest !== undefined) {
-    await mkdir(join(dir, ".next-desktop"), { recursive: true });
+    await mkdir(join(dir, ".next-desktop", "server"), { recursive: true });
+    await writeFile(join(dir, ".next-desktop", "server", "preview-props.json"), JSON.stringify(SHIPPED));
     await writeFile(
       join(dir, ".next-desktop", "prerender-manifest.json"),
       typeof manifest === "string" ? manifest : JSON.stringify(manifest),
@@ -63,6 +64,11 @@ test("the launcher replaces the shipped preview secrets with fresh ones on every
     for (const [key, shipped] of Object.entries(SHIPPED)) {
       assert.notEqual(rotated.preview[key], shipped, `${key} is no longer the shipped value`);
     }
+    // The copy the running server reads (Next 16.4+) carries the same fresh secrets.
+    assert.deepEqual(
+      JSON.parse(await readFile(join(dir, ".next-desktop", "server", "preview-props.json"), "utf8")),
+      rotated.preview,
+    );
     seen.push(rotated.preview.previewModeId);
   }
   assert.notEqual(seen[0], seen[1], "each start gets its own id");

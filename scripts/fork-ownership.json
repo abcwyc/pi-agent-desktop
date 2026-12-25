@@ -816,11 +816,11 @@
       "reason": "Adapted to pi 1.9.1 codemode changes; upstream adapts to the same SDK change."
     },
     "lib/custom-ui-terminal.ts": {
-      "risk": "low",
-      "drift": 13,
-      "structuralDrift": 13,
+      "risk": "medium",
+      "drift": 46,
+      "structuralDrift": 46,
       "disposition": "accepted",
-      "reason": "Backports upstream fix #1870 ahead of the next merge; on merge prefer upstream's version and re-check the fork lines around it."
+      "reason": "Backports upstream fix #1870 ahead of the next merge; on merge prefer upstream's version and re-check the fork lines around it. Backports upstream fix #2021 (see docs/merge-history.md, evolution mode batch 1); on a later port prefer upstream's version and re-check the fork lines around it."
     },
     "lib/debug-types.ts": {
       "risk": "low",
@@ -1313,11 +1313,11 @@
       "reason": "Backports upstream fixes #1833, #1839, #1857 ahead of the next merge; on merge prefer upstream's version and re-check the fork lines around it. Keep SUBAGENT_NOTIFICATION_PREFIX in code (hard rule)."
     },
     "lib/subagent-prompt.ts": {
-      "risk": "low",
-      "drift": 23,
-      "structuralDrift": 23,
+      "risk": "medium",
+      "drift": 139,
+      "structuralDrift": 137,
       "disposition": "accepted",
-      "reason": "Backports upstream fixes #1849, #1896 ahead of the next merge; on merge prefer upstream's version and re-check the fork lines around it. Project context files load in append mode."
+      "reason": "Backports upstream fixes #1849, #1896 ahead of the next merge; on merge prefer upstream's version and re-check the fork lines around it. Project context files load in append mode. Backports upstream fix #2017 (see docs/merge-history.md, evolution mode batch 1); on a later port prefer upstream's version and re-check the fork lines around it."
     },
     "lib/subagent-runtime.ts": {
       "risk": "high",
@@ -1454,6 +1454,13 @@
       "drift": 5,
       "reason": "resolveJsonModule for branding, plus allowImportingTsExtensions: lib/*.test.mjs load .ts sources through Node's native type stripping, which requires explicit extensions on relative imports.",
       "disposition": "accepted"
+    },
+    "bin/rotate-preview-secrets.js": {
+      "risk": "medium",
+      "drift": 129,
+      "structuralDrift": 129,
+      "disposition": "accepted",
+      "reason": "Backports upstream fix 0f36ef55 (see docs/merge-history.md, evolution mode batch 1); on a later port prefer upstream's version and re-check the fork lines around it. scripts/lan-server.mjs, which upstream does not have, uses it too."
     }
   },
   "forkOwnedPaths": [

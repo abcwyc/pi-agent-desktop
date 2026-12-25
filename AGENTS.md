@@ -158,9 +158,19 @@ When one of those assertions fails, the default is to restore the behaviour, not
 
 The third direction is `forbiddenMarkers` on a `FORK_FEATURES` entry: a region the *fork* deleted that upstream still ships. A clean merge re-adds it silently, so the entry asserts those strings stay absent from the file (the new-session branding header in `components/ChatWindow.tsx`, the sidebar header's theme toggle in `components/AppShell.tsx`, and the loopback-Host check in `app/api/open-in-explorer/route.ts`; the full list is the `forbiddenMarkers` entries in `components/fork-extractions.test.mjs`). A failure there means "put the removal back", never "drop the marker".
 
+### Evolution mode: follow the pi SDK, cherry-pick pi-web (decided 2026-12-25)
+This app is moving to independent evolution. It tracks pi SDK releases closely and adapts to them itself, without waiting for pi-web. pi-web is a source of individual changes, no longer a base to merge.
+- **pi SDK**: upgrade to each stable release; read its changelog for behaviour changes and adapt here.
+- **pi-web**: review new releases, then port single commits (`git cherry-pick -x`, or an adapted port that names the upstream commit or PR). No whole-tag merges by default; one needs the user's explicit go-ahead.
+- **What to take**: security, data loss and session correctness first, then extension compatibility, performance, and features the user picks. Anything that changes a page's look or interaction is agreed with the user item by item.
+- **Record each review** in [merge-history.md](docs/merge-history.md), including the upstream commit it reached, so the next one starts there. The merge base stays at pi-web v0.15.0, so ahead/behind counts do not say what is missing.
+- `component-updates.yml` still merges a whole pi-web tag when dispatched: do not dispatch it to follow pi-web.
+
+The merge rules and sentinels here still apply to any port that touches the same code.
+
 ### Upstream merge decisions (standing rules)
 Full per-merge reasoning (segments E, F, G, with what was adopted and what was declined) is in [merge-history.md](docs/merge-history.md). The rules that still bind a future merge:
-- **Upstream owns SDK adaptation.** Exact system prompts go through `lib/exact-system-prompt.ts` (`before_agent_start`); the session list comes from `lib/session-list-scanner.ts`; MCP and Code mode run on ADR 0006's `builtin:*` extensions (`createMcpExtension()` is never passed as a bare inline factory) and `resolveActiveToolNames()` replaced `withExtensionTools()`. Do not re-add a second path for any of these.
+- **One path per SDK adaptation.** The fork adapts to the SDK itself now, but these mechanisms came from upstream and stay the only ones. Exact system prompts go through `lib/exact-system-prompt.ts` (`before_agent_start`); the session list comes from `lib/session-list-scanner.ts`; MCP and Code mode run on ADR 0006's `builtin:*` extensions (`createMcpExtension()` is never passed as a bare inline factory) and `resolveActiveToolNames()` replaced `withExtensionTools()`. Do not re-add a second path for any of these.
 - **Declined upstream UI stays declined**: the sidebar explorer and resizable session/explorer panes (`data-resize-handle="sidebar-sections"`), upstream's rewrites of `DirectoryPicker` and `SessionSearch` (the fork keeps and renders its own versions of both), `ChatMinimap`, `getSessionListIndices` windowing, the second mobile toolbar group, the topbar models/skills/settings quick-buttons, `ExtensionStatusBar` (the fork's `ExtensionStatusLine` replaces it). A merge that brings one back is re-introducing declined UI, not a test to satisfy.
 - **Fork layers that must survive a merge**: `userHome()` routing instead of literal `homedir()`, models-config literal-key redaction, `resolveSessionReferences` in the send/queue paths, the monotonic request-id guards in `useAgentSession`, the project-tree sidebar with the full-height layout, desktop i18n and Settings sections.
 - **`lib/startup-preferences.ts` stays deleted** (new-session model picks are session-scoped); `PUT /api/models/default` is the only writer of global defaults.

@@ -9,6 +9,7 @@ import { fileURLToPath } from "node:url";
 const require = createRequire(import.meta.url);
 const { checkNetworkExposure } = require("../bin/network-exposure-warning.js");
 const { wireChildProcessLifecycle } = require("../bin/process-lifecycle.js");
+const { preparePreviewSecrets } = require("../bin/rotate-preview-secrets.js");
 
 const HOSTNAME = "0.0.0.0";
 const mode = process.argv[2];
@@ -22,6 +23,8 @@ if (exposure) console.warn(exposure.message);
 if (exposure?.fatal) process.exit(1);
 
 const root = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
+// The build's preview-mode id would let a request skip proxy.ts, the password gate included.
+if (mode === "start" && !preparePreviewSecrets(path.join(root, ".next"))) process.exit(1);
 const nextBin = path.join(root, "node_modules", "next", "dist", "bin", "next");
 const child = spawn(process.execPath, [nextBin, mode, "-H", HOSTNAME, "-p", "30141"], {
   cwd: root,

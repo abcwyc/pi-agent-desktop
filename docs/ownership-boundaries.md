@@ -7,8 +7,13 @@ SDK, into a signed desktop app. Three layers, three integration mechanisms:
 | Layer | Source | How it arrives | Who owns the files |
 |---|---|---|---|
 | Agent runtime | `@earendil-works/pi-*` | npm dependency, exact version | upstream |
-| Web UI | `agegr/pi-web` | `git merge` of an upstream release tag | upstream |
+| Web UI | `agegr/pi-web` | selected commits, cherry-picked or ported (since 2026-12-25; whole-tag `git merge` up to v0.15.0) | upstream |
 | Desktop shell | this repo | authored here | fork |
+
+The project follows the pi SDK directly and takes from pi-web only what it needs; the
+rules are in [AGENTS.md](../AGENTS.md) ("Evolution mode"). The merge tooling described
+below still guards files both sides edit, but a whole-tag merge is no longer the normal
+way in.
 
 The whole maintenance cost of this project is concentrated in one place: **files the
 fork edits that upstream also owns.** Everything in this document exists to keep that
