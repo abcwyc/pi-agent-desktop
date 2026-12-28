@@ -2571,6 +2571,7 @@ export class AgentSessionWrapper {
   private async emitSessionShutdown(
     emit: NonNullable<AgentSessionLike["extensionRunner"]["emit"]>,
   ): Promise<void> {
+    this.followDiskIfAhead();
     // A synchronous throw becomes a rejection, and a rejection that arrives
     // after the deadline is still handled by the race.
     const handled = (async () => {
@@ -2580,6 +2581,21 @@ export class AgentSessionWrapper {
       console.warn(
         `[pi-web] extensions did not finish session_shutdown for session ${this.sessionId} within ${SESSION_SHUTDOWN_DEADLINE_MS} ms; disposing it anyway`,
       );
+    }
+  }
+
+  /**
+   * Another process appended since this wrapper loaded (evictIfDiskAhead's case): reload the
+   * file so entries a session_shutdown hook appends hang off its end, not this wrapper's stale leaf.
+   */
+  private followDiskIfAhead(): void {
+    if (this.isRunning() || !this.sessionFile) return;
+    try {
+      const manager = this.inner.sessionManager;
+      const diskLatestId = readLatestSessionEntryId(this.sessionFile);
+      if (diskLatestId && !manager.getEntry(diskLatestId)) manager.setSessionFile(this.sessionFile);
+    } catch (error) {
+      console.warn("[pi-web] could not reload a session file another process moved:", error instanceof Error ? error.message : error);
     }
   }
 
