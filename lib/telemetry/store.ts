@@ -3,6 +3,7 @@ import { existsSync, mkdirSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import { defaultAgentDir as getAgentDir } from "../agent-dir";
+import { APP_VERSION } from "../branding";
 import { writePrivateFileAtomicSync } from "../atomic-file";
 import { userHome } from "../user-home";
 import { getPiWebSettingsPath } from "../artifact-settings";
@@ -38,6 +39,8 @@ export interface TelemetryErrorRecord {
   stack?: string;
   /** Where it happened, as the app names it (a route pattern, a page view). */
   where?: string;
+  /** The version it happened in: a day kept across an update is sent by the next version. */
+  appVersion?: string;
   count: number;
   firstAt: string;
   lastAt: string;
@@ -78,6 +81,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 }
 
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const APP_VERSION_PATTERN = /^[\w.+-]{1,40}$/;
 const DAY_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
 
 /** Whatever of a stored file is well formed; the rest is dropped. */
@@ -112,6 +116,7 @@ export function parseTelemetryFile(raw: unknown): TelemetryFile {
           message: error.message,
           ...(typeof error.stack === "string" ? { stack: error.stack } : {}),
           ...(typeof error.where === "string" ? { where: error.where } : {}),
+          ...(typeof error.appVersion === "string" && APP_VERSION_PATTERN.test(error.appVersion) ? { appVersion: error.appVersion } : {}),
           count: error.count,
           firstAt: typeof error.firstAt === "string" ? error.firstAt : "",
           lastAt: typeof error.lastAt === "string" ? error.lastAt : "",
@@ -140,7 +145,7 @@ export function addUsage(file: TelemetryFile, day: string, name: string, count =
   return true;
 }
 
-/** Records an already-sanitized error; the same kind, message and top frame only count up. */
+/** Records an already-sanitized error; the same kind, message, top frame and version only count up. */
 export function addSanitizedError(
   file: TelemetryFile,
   day: string,
@@ -153,6 +158,7 @@ export function addSanitizedError(
     item.source === error.source
     && item.kind === error.kind
     && item.message === error.message
+    && item.appVersion === error.appVersion
     && (item.stack?.split("\n", 1)[0] ?? "") === topFrame
   ));
   const iso = at.toISOString();
@@ -324,7 +330,7 @@ export function recordError(input: TelemetryErrorInput): void {
   try {
     if (!telemetryEnabledNow()) return;
     const error = sanitizeErrorInput(input, sanitizeContext());
-    if (addSanitizedError(loadTelemetryFile(), localDayKey(), error)) markDirty();
+    if (addSanitizedError(loadTelemetryFile(), localDayKey(), { ...error, appVersion: APP_VERSION })) markDirty();
   } catch {
     // Reporting an error must not raise another one.
   }

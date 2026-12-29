@@ -19,6 +19,11 @@ const path = require("node:path");
 // own, so without this a report like "it hung around 3pm" cannot be matched to
 // anything in the file. UTC ISO, matching desktop.log.
 for (const stream of [process.stdout, process.stderr]) {
+  // A write that fails (server.log on a full disk) makes the stream emit
+  // "error". Unhandled, that is an uncaught exception, which Next prints to this
+  // same stream, which fails again: thousands of times a second. There is
+  // nowhere left to report it, so the line is dropped.
+  stream.on("error", () => {});
   const write = stream.write.bind(stream);
   let atLineStart = true;
   stream.write = (chunk, encoding, callback) => {

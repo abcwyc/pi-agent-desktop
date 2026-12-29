@@ -16,7 +16,7 @@ const report = {
   days: [{
     day: "2026-12-11",
     usage: { "cmd.prompt": 3, "Bad Name": 1, "cmd.fork": -2 },
-    errors: [{ source: "server", kind: "TypeError", message: "m", count: 2, ip: "1.2.3.4" }, { source: "other" }],
+    errors: [{ source: "server", kind: "TypeError", message: "m", appVersion: "0.9.0", count: 2, ip: "1.2.3.4" }, { source: "other" }],
   }],
 };
 
@@ -26,6 +26,7 @@ test("normalizeReport keeps the known shape and drops the rest", () => {
   assert.equal("extra" in normalized, false);
   assert.deepEqual(normalized.days[0].usage, { "cmd.prompt": 3 });
   assert.equal(normalized.days[0].errors.length, 1);
+  assert.equal(normalized.days[0].errors[0].appVersion, "0.9.0");
   assert.equal("ip" in normalized.days[0].errors[0], false);
   assert.equal(normalizeReport({ ...report, schema: 2 }), null);
   assert.equal(normalizeReport({ ...report, installId: "x" }), null);

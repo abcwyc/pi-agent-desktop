@@ -69,7 +69,7 @@ export function collectInstallDays(reports) {
       }
       for (const error of Array.isArray(entry.errors) ? entry.errors : []) {
         if (!error || typeof error !== "object") continue;
-        const errorKey = [error.source, error.kind, error.message, topFrame(error.stack)].join("\u0000");
+        const errorKey = [error.source, error.kind, error.message, topFrame(error.stack), error.appVersion].join("\u0000");
         const previous = record.errors.get(errorKey);
         if (!previous || (error.count ?? 1) > (previous.count ?? 1)) record.errors.set(errorKey, error);
       }
@@ -193,7 +193,10 @@ export function buildReportModel(reports, { windowDays = 30, endDay } = {}) {
       }
       group.times += typeof error.count === "number" && error.count > 0 ? error.count : 1;
       group.installs.add(record.installId);
-      if (record.appVersion) group.versions.add(record.appVersion);
+      // Without its own version (apps up to 0.9.7), an error is only known to be
+      // no newer than the version that sent it.
+      if (error.appVersion) group.versions.add(error.appVersion);
+      else if (record.appVersion) group.versions.add(`≤${record.appVersion}`);
       if (record.day > group.lastDay) group.lastDay = record.day;
     }
   }

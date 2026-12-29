@@ -28,8 +28,10 @@ pi-telemetry.example.com {
 
 ```json
 {"receivedAt":"…","installId":"<uuid>","appVersion":"0.9.1","platform":"darwin","arch":"arm64","channel":"desktop",
- "days":[{"day":"2026-12-12","usage":{"app.start":1,"ui.app.open":3,"cmd.prompt":12},"errors":[{"source":"server","kind":"TypeError","message":"…","stack":"at …","where":"route /api/…","count":2,"firstAt":"…","lastAt":"…"}]}]}
+ "days":[{"day":"2026-12-12","usage":{"app.start":1,"ui.app.open":3,"cmd.prompt":12},"errors":[{"source":"server","kind":"TypeError","message":"…","stack":"at …","where":"route /api/…","appVersion":"0.9.1","count":2,"firstAt":"…","lastAt":"…"}]}]}
 ```
+
+The report's `appVersion` is the version that sent it; an error's own `appVersion` is the one it happened in. Apps up to 0.9.7 do not send the latter, and the report shows `≤` and the sending version instead.
 
 ## One-command report
 
@@ -53,7 +55,7 @@ FROM (
   SELECT *, unnest(days) AS d
   FROM read_json('data/*.jsonl', columns = {
     receivedAt: 'VARCHAR', installId: 'VARCHAR', appVersion: 'VARCHAR', platform: 'VARCHAR', arch: 'VARCHAR', channel: 'VARCHAR',
-    days: 'STRUCT(day VARCHAR, usage MAP(VARCHAR, BIGINT), errors STRUCT(source VARCHAR, kind VARCHAR, message VARCHAR, stack VARCHAR, "where" VARCHAR, count BIGINT, firstAt VARCHAR, lastAt VARCHAR)[])[]'
+    days: 'STRUCT(day VARCHAR, usage MAP(VARCHAR, BIGINT), errors STRUCT(source VARCHAR, kind VARCHAR, message VARCHAR, stack VARCHAR, "where" VARCHAR, appVersion VARCHAR, count BIGINT, firstAt VARCHAR, lastAt VARCHAR)[])[]'
   })
 );
 
@@ -68,8 +70,8 @@ SELECT key AS feature, count(DISTINCT installId) AS installs, sum(value) AS uses
 FROM (SELECT installId, unnest(map_keys(usage)) AS key, unnest(map_values(usage)) AS value FROM days)
 GROUP BY feature ORDER BY installs DESC;
 
--- Most frequent errors by version
-SELECT appVersion, e.source, e.kind, e.message, sum(e.count) AS times, count(DISTINCT installId) AS installs
-FROM (SELECT installId, appVersion, unnest(errors) AS e FROM days)
+-- Most frequent errors by version ("≤": only the sending version is known)
+SELECT coalesce(e.appVersion, '≤' || days.appVersion) AS version, e.source, e.kind, e.message, sum(e.count) AS times, count(DISTINCT installId) AS installs
+FROM (SELECT installId, appVersion, unnest(errors) AS e FROM days) AS days
 GROUP BY ALL ORDER BY installs DESC, times DESC LIMIT 50;
 ```
