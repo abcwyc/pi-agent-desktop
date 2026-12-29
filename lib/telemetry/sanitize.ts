@@ -42,6 +42,8 @@ const SECRET_PATTERNS: RegExp[] = [
   /\beyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]*/g,
   /-----BEGIN [A-Z ]*PRIVATE KEY-----[\s\S]*?(?:-----END [A-Z ]*PRIVATE KEY-----|$)/g,
   /\b(?:api[_-]?key|token|secret|password|passwd|authorization)\b\s*[:=]\s*["']?[^\s"',;]+/gi,
+  // Request, tenant and session ids.
+  /\b[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\b/gi,
   // Long opaque runs: hashes, keys, session ids.
   /\b[A-Fa-f0-9]{32,}\b/g,
   /\b[A-Za-z0-9+_-]{40,}={0,2}/g,
@@ -49,10 +51,21 @@ const SECRET_PATTERNS: RegExp[] = [
 
 const EMAIL_PATTERN = /\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b/g;
 const URL_PATTERN = /\b(?:https?|wss?|file):\/\/[^\s"'`<>()\]]+/gi;
+// A path in quotes, as Node's own fs errors print it: all of it, whatever its
+// folder names hold (spaces, brackets, an apostrophe).
+const QUOTED_PATH_PATTERN = /(["'`])((?:[A-Za-z]:[\\/]|\\\\|~?\/|~\\)[^\r\n]*?)\1(?!\w)/g;
+// Where a stack frame's location starts, with the line and column after it.
+const STACK_LOCATION_PATTERN = /^(at (?:.*? \()?(?:async )?)((?:[A-Za-z]:[\\/]|\\\\|\/).*?)((?::\d+){1,2}\)?)$/;
+// Folders below a path's start. A folder name may hold spaces ("D:\Pi Agent\data");
+// the last name may not, since nothing then tells it from the text after it.
+const FOLDERS = String.raw`(?:[^\s"'\`<>()\[\]{}:,;*?|\\/]+(?: +[^\s"'\`<>()\[\]{}:,;*?|\\/]+)*[\\/]+)`;
+const LAST_NAME = String.raw`[^\s"'\`<>()\[\]{}:,;*?|\\/]*`;
+// A Windows UNC path: \\server\share\... (the server and share are the user's);
+// after a drive letter the doubled backslash is only an escaped one.
+const UNC_PATH_PATTERN = new RegExp(String.raw`(?<!\b[A-Za-z]:)\\\\${FOLDERS}+${LAST_NAME}`, "g");
 // An absolute POSIX path (at least two segments) or a Windows drive path.
-// A Windows UNC path: \\server\share\... (the server and share are the user's).
-const UNC_PATH_PATTERN = /\\\\[^\s"'`<>()\[\]{}:,;*?|\\/]+\\[^\s"'`<>()\[\]{}:,;*?|]*/g;
-const PATH_PATTERN = /(?:\b[A-Za-z]:[\\/]|(?<![\w.~-])\/)(?:[^\s"'`<>()\[\]{}:,;*?|]+[\\/])+[^\s"'`<>()\[\]{}:,;*?|]*/g;
+const PATH_PATTERN = new RegExp(String.raw`(?:\b[A-Za-z]:[\\/]+|(?<![\w.~-])/)${FOLDERS}+${LAST_NAME}`, "g");
+const HOME_RELATIVE_PATTERN = new RegExp(String.raw`~[\\/]+${FOLDERS}*${LAST_NAME}`, "g");
 // A bare file name of the user's (a document, data, an image, a key): code files
 // stay, since they name where in the app something failed.
 const USER_FILE_NAME_PATTERN = /[^\s"'`<>()\[\]{}:,;\\/\u0000]*\.(?:pdf|docx?|xlsx?|pptx?|csv|tsv|txt|md|markdown|json|jsonl|ya?ml|toml|xml|html?|png|jpe?g|gif|webp|heic|svg|mp[34]|mov|wav|zip|tar|gz|7z|rar|key|pem|p12|env|sqlite3?|db|log|ipynb)\b/gi;
@@ -126,30 +139,36 @@ function scrubUrl(url: string, context: SanitizeContext, keepOrigin: boolean): s
 export function sanitizeText(value: string, context: SanitizeContext, options: { keepUrlOrigin?: boolean } = {}): string {
   let text = value;
   const placeholders: string[] = [];
+  const restore = (held: string) => held.replace(/\u0000(\d+)\u0000/g, (_match, index: string) => placeholders[Number(index)] ?? "");
   const hold = (replacement: string) => {
-    placeholders.push(replacement);
+    // A kept path tail may itself hold something replaced earlier.
+    placeholders.push(restore(replacement));
     return `\u0000${placeholders.length - 1}\u0000`;
   };
 
   for (const pattern of SECRET_PATTERNS) text = text.replace(pattern, () => hold("<redacted>"));
   text = text.replace(URL_PATTERN, (url) => hold(scrubUrl(url, context, options.keepUrlOrigin !== false)));
   text = text.replace(EMAIL_PATTERN, () => hold("<email>"));
+  text = text.replace(QUOTED_PATH_PATTERN, (match, quote: string, path: string) => (
+    // One segment after "/" is a command or a route ("/compact"), not a location.
+    /^\/[^\\/]*$/.test(path) ? match : `${quote}${hold(scrubPath(path, context))}${quote}`
+  ));
   // Known roots first, matched literally since they may contain spaces
   // ("/Applications/Pi Agent.app", "C:\\Users\\Jane Doe"), each with the rest of
   // its path; then any other absolute path.
   const roots = [context.appRoot, ...context.homes].filter((root): root is string => Boolean(root && root.length > 1));
   for (const root of roots.sort((a, b) => b.length - a.length)) {
     const literal = escapeRegExp(root.replace(/[\\/]+$/, "")).replace(/\\\\|\//g, "[\\\\/]");
-    const pattern = new RegExp(`${literal}(?:[\\\\/][^\\s"'\`<>()\\[\\]{}:,;*?|]*)?`, "gi");
+    const pattern = new RegExp(`${literal}(?:[\\\\/]+${FOLDERS}*${LAST_NAME})?`, "gi");
     text = text.replace(pattern, (path) => hold(scrubPath(path, context)));
   }
   text = text.replace(UNC_PATH_PATTERN, (path) => hold(scrubPath(path, context)));
   text = text.replace(PATH_PATTERN, (path) => hold(scrubPath(path, context)));
-  text = text.replace(/~[\\/][^\s"'`<>()\[\]{}:,;]*/g, () => hold("<path>"));
+  text = text.replace(HOME_RELATIVE_PATTERN, () => hold("<path>"));
   text = text.replace(HOME_FALLBACK_PATTERN, () => hold("<path>"));
   text = text.replace(USER_FILE_NAME_PATTERN, () => hold("<file>"));
 
-  return text.replace(/\u0000(\d+)\u0000/g, (_match, index: string) => placeholders[Number(index)] ?? "");
+  return restore(text);
 }
 
 function clip(value: string, max: number): string {
@@ -230,7 +249,14 @@ export function sanitizeStack(value: unknown, context: SanitizeContext): string 
     .map((line) => line.trim())
     .filter((line) => /^at\s/.test(line) || /^[^\s@]*@\S+:\d+(?::\d+)?$/.test(line))
     .slice(0, MAX_STACK_LINES)
-    .map((line) => sanitizeText(line, context, { keepUrlOrigin: false }));
+    .map((line) => {
+      const scrub = (text: string) => sanitizeText(text, context, { keepUrlOrigin: false });
+      const [, before = "", path = "", position = ""] = STACK_LOCATION_PATTERN.exec(line) ?? [];
+      // A second position inside (an eval frame) means it is not one path.
+      if (!path || /:\d/.test(path)) return scrub(line);
+      const kept = scrubPath(path, context);
+      return `${scrub(before)}${kept.startsWith("<app>") ? kept : scrub(kept)}${position}`;
+    });
   if (frames.length === 0) return undefined;
   return clip(frames.join("\n"), MAX_STACK_LENGTH);
 }

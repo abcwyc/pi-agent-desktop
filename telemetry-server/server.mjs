@@ -49,6 +49,7 @@ export function normalizeReport(body) {
         message: str(error.message, 500) ?? "",
         stack: str(error.stack, 4000),
         where: str(error.where, 120),
+        appVersion: str(error.appVersion, 40),
         count: count(error.count) || 1,
         firstAt: str(error.firstAt, 40),
         lastAt: str(error.lastAt, 40),

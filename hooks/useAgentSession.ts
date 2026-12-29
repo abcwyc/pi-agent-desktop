@@ -18,6 +18,7 @@ import { attachmentAwareTitle, splitAttachedFiles } from "@/lib/chat-attachments
 import { getUserMessageDraftImages, getUserMessageText } from "@/lib/user-message-content";
 import { isMissingModelCredentials, planFailedTurnRetry } from "@/lib/provider-error";
 import { isPromptRejectedError, sendAgentCommand } from "@/lib/agent-client";
+import { missingCwdFromBody } from "@/lib/missing-cwd";
 import { mergeComposerQueueSnapshot, type ComposerQueueActionResult, type PendingComposerMessage } from "@/lib/composer-queue-types";
 import { fetchWithRetry } from "@/lib/fetch-timeout";
 import type { ModelScopeWarning } from "@/lib/model-scope-warnings";
@@ -1133,7 +1134,11 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
             : {}),
         }),
       });
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      if (!res.ok) {
+        const refusal = await res.json().catch(() => null) as { error?: string } | null;
+        const missingCwd = missingCwdFromBody(refusal);
+        throw new Error(missingCwd ? t("chat.cwdMissingBody", { cwd: missingCwd }) : refusal?.error ?? `HTTP ${res.status}`);
+      }
       const result = await res.json() as {
         sessionId: string;
         model?: SelectedModel | null;
@@ -1151,7 +1156,7 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
     } finally {
       ensuringNewSessionRef.current = null;
     }
-  }, [applyNewSessionStartState, chatWorkspace, isNew, newSessionCwd, toolPreset]);
+  }, [applyNewSessionStartState, chatWorkspace, isNew, newSessionCwd, t, toolPreset]);
 
   // Opening the System or Tools panel may initialize an otherwise dormant
   // session. This is deliberately a non-prompt command: it creates no message
@@ -2677,7 +2682,6 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
       if (error) addNotice({ type: "error", message: error });
       return error ? { handled: true, error } : { handled: true, action: "openSideChat" };
     }
-    const sid = sessionIdRef.current ?? await ensureNewSession();
     const complete = (result: BuiltinSlashCommandResult): BuiltinSlashCommandResult => {
       if (!result.handled) return result;
       if (result.error) {
@@ -2690,6 +2694,8 @@ export function useAgentSession(opts: UseAgentSessionOptions) {
     };
 
     try {
+      // Inside the try: a refusal (the project folder is gone) is shown, and the draft stays.
+      const sid = sessionIdRef.current ?? await ensureNewSession();
       switch (commandName) {
         case "compact": {
           if (!sid || isCompacting) return complete({ handled: true, error: "No active session to compact" });

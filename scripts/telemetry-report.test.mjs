@@ -60,6 +60,17 @@ test("daily actives, new installs, features, versions and errors", () => {
   assert.deepEqual({ installs: model.errors[0].installs, times: model.errors[0].times, lastDay: model.errors[0].lastDay }, { installs: 1, times: 4, lastDay: "2026-12-03" });
 });
 
+test("an error is shown under the version it happened in, or as no newer than the sender", () => {
+  const error = { source: "server", kind: "Error", message: "x", count: 1 };
+  const model = buildReportModel([
+    report(A, "2026-12-01", {}, { appVersion: "0.9.9", errors: [{ ...error, appVersion: "0.9.8" }, { ...error, appVersion: "0.9.9", count: 2 }] }),
+    report(B, "2026-12-01", {}, { appVersion: "0.9.7", errors: [error] }),
+  ]);
+  assert.equal(model.errors.length, 1);
+  assert.equal(model.errors[0].times, 4);
+  assert.deepEqual(model.errors[0].versions, ["0.9.8", "0.9.9", "≤0.9.7"]);
+});
+
 test("the window fills days without data with zeros", () => {
   const model = buildReportModel([report(A, "2026-12-05", { "cmd.prompt": 1 })], { windowDays: 4 });
   assert.deepEqual(model.series.map((point) => [point.day, point.dau]), [["2026-12-02", 0], ["2026-12-03", 0], ["2026-12-04", 0], ["2026-12-05", 1]]);
